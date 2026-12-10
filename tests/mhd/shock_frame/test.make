@@ -1,4 +1,5 @@
-TESTS := oblique.log wave_fast.log wave_entropy.log wave_alfven.log
+TESTS := oblique.log oblique_blend.log wave_fast.log wave_entropy.log \
+         wave_alfven.log
 
 include ../../test_rules.make
 
@@ -6,13 +7,15 @@ include ../../test_rules.make
 # each run also checks itself at time_max and stops (no final log line, so
 # the test fails) if the check is off. oblique.log: the steady shock, every
 # cell against the exact Rankine-Hugoniot state once the start-up error has
-# left through the sponge layer, and the shock still at x_shock0. With a wave
+# left through the sponge layer, and the shock still at x_shock0;
+# oblique_blend.log is the same with flux_scheme 'hlld_blend'. With a wave
 # in the inflow (wave_*): the upstream perturbation must have the shape of the
 # incident eigenmode (to wave_tol) and stay within 0.5 of the exact wave, and
 # the shock must be where it should be (wave_entropy.log moves it, with
 # shock_speed). wave_alfven.log: an Alfven wave varying along z, where B has
 # no z component, so that B_n swings through zero on the z-faces.
 oblique.log: oblique.par
+oblique_blend.log: oblique_blend.par
 wave_fast.log: wave_fast.par
 wave_entropy.log: wave_entropy.par
 wave_alfven.log: wave_alfven.par
