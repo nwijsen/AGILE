@@ -19,7 +19,8 @@ as in [Getting Started](getting_started.html#first-run), e.g.
 Beyond the examples below, `tests/` contains further regression and
 verification setups (e.g. the `rho/` cases, `hd/RT3D`, `hd/KH3D-SMR`, `hd/KH3D_tracer`,
 `hd/sphere_advection`, `srhd/shockTube`, `mhd/blast_wave_Cartesian_3D`,
-`mhd/Orszag-Tang_3D`, `mhd/doubleGEM3D`, `srmhd/shock_tube`) that aren't individually described in
+`mhd/Orszag-Tang_3D`, `mhd/doubleGEM3D`, `mhd/shock_wall`, `mhd/shock_frame`,
+`srmhd/shock_tube`) that aren't individually described in
 the paper and so aren't covered here.
 
 # Hydrodynamics (`tests/hd/`) {: #hd-tests }

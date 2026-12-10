@@ -1,0 +1,160 @@
+# shock_wall: an MHD shock driven by an inflow against a wall
+
+Plasma flows in at x = xprobmin1 and hits a perfectly conducting wall at
+x = xprobmax1. A fast shock runs back upstream from the wall, leaving the
+plasma at rest behind it. You set the upstream plasma in physical units and
+the shock by its obliquity and Alfven Mach number:
+
+```fortran
+ &usr_list
+   n_up     = 5.0d0      ! cm^-3   (defaults: solar wind at 1 AU)
+   t_up     = 1.0d5      ! K
+   b_up     = 5.0d0      ! nT
+   l_unit   = 1.0d4      ! km, unit of length
+   theta_bn = 45.0d0     ! angle between B and the shock normal x (degrees)
+   mach_a   = 3.0d0      ! Alfven Mach number of the shock, upstream frame
+   init_mode = 'shock'   ! start from the exact jump (the default)
+   x_shock0 = 0.875d0    ! where; at rest between it and the wall
+ /
+```
+
+The run starts from the exact solution: at rest from the wall to
+`x_shock0`, the inflow beyond, the jump smoothed over `shock_width = 0.75`
+cells. That width leaves the smallest start-up error, a 1.7% density defect
+at `x_shock0` that stays there. `init_mode = 'inflow'` instead fills the
+domain with the inflow and lets the shock form at the wall. That is closer
+to a piston, but it leaves a 5% wall-heating layer at the wall and a larger
+slow wave.
+
+The run solves the oblique Rankine-Hugoniot relations for the inflow speed
+that gives this shock, and prints the result. See the top of `mod_usr.fpp`
+for the physics, in particular why the wall is no-slip and why the inflow
+has a tangential velocity when theta_bn is oblique.
+
+[`../shock_frame`](../shock_frame/README.md) runs the same shock at rest, in
+its own frame, with an outflow behind a sponge layer instead of the wall.
+The Python scripts here serve both cases: they read the frame from the
+boundary at xprobmax1 (a wall there has `'asymm'` momentum; `--frame`
+overrides it).
+
+## Run
+
+```bash
+make arch=gnu                  # OPENACC=1 / OPENMP=1 for GPUs
+mkdir -p output
+mpirun -np 4 ./agile -i agile.par
+```
+
+At `time_max` the run checks itself against the exact solution (`check_rh`)
+and for conservation of mass and energy, and stops if either is off.
+`amr.par` is the same oblique shock on three AMR levels that follow it
+(Lohner on density, with `amr_wavefilter = 0.1` so that small features
+behind the shock are not refined); copy its `&meshlist` to refine a run of
+your own.
+
+## Plot
+
+The Python environment comes from `uv sync --extra analysis` (add
+`--extra viz3d` for the 3D viewer).
+
+Use `shock_rh.py` to see what a set of parameters gives before you run:
+
+```bash
+python shock_rh.py -i agile.par --theta 60 --mach 4
+```
+
+`plot_shock.py` plots profiles along x from the `.dat` files, averaged over
+y-z or along one row (`--cut Y Z`). The exact solution and, on AMR runs, the
+refinement level are drawn too. It also prints the largest deviation from
+the exact downstream state more than 25 cells behind the shock (`--ncut`):
+the start-up defect and slow waves, the background a later perturbation has
+to stand out from.
+
+```bash
+python plot_shock.py -i agile.par output/shock_wall0007.dat
+python plot_shock.py -i agile.par output/shock_wall000[1357].dat --physical
+python plot_shock.py -i agile.par output/shock_wall*.dat --xt rho   # x-t diagram
+```
+
+`view_shock_3d.py` is an interactive 3D view of the `.vtu` files, with a
+time slider. In the window, `v` cycles the variable and `e` toggles the
+AMR mesh:
+
+```bash
+python view_shock_3d.py output/shock_wall*.vtu --scale 1 8 8 --edges
+python view_shock_3d.py output/shock_wall*.vtu --mode slices --var b2
+python view_shock_3d.py output/shock_wall*.vtu --mode contour --iso 1.7 --color-by x
+python view_shock_3d.py output/shock_wall*.vtu --movie shock.mp4
+```
+
+The contour of rho between the upstream and downstream densities is the
+shock front; `--color-by x` colours it by its position, which shows ripples.
+
+## Waves through the shock
+
+The inflow can carry one linear eigenmode of the upstream plasma into the
+shock:
+
+```fortran
+ &usr_list
+   wave_mode = 'fast'              ! 'fast', 'alfven', 'slow', 'entropy' ('none')
+   wave_amp  = 1.0d-2              ! |dv|/phase speed; drho/rho1 for entropy
+   wave_k    = 6.0d0, 4.0d0, 0.0d0 ! wave vector / 2 pi; y, z: whole wavelengths
+   wave_dir  = 1                   ! phase along +k (1) or -k (-1), plasma frame
+ /
+```
+
+The eigenvector is exact for any k (the run checks it against the
+linearised equations). By default the wave fills the upstream at t = 0;
+`wave_front` and `wave_width` start a train at a given x instead. A wave
+vector with a y or z component ripples the shock. At `time_max` the run
+checks the shape of the upstream perturbation against the eigenvector (to
+`wave_tol`, 2%) instead of the Rankine-Hugoniot solution: the scheme damps
+the amplitude on the way in, but not the shape.
+
+In the linear limit the shock answers with a displacement xi and six
+downstream modes: entropy, the two Alfven and the two slow waves, and the
+one fast wave that leaves the shock (some may be evanescent).
+`shock_waves.py` solves the linearised jump conditions for them:
+
+```bash
+python shock_waves.py -i agile.par -i wave.par
+python shock_waves.py -i agile.par --mode slow --k 6 4 0     # override
+```
+
+`plot_waves.py` measures the same in a run: the shock surface row by row
+(a mass-deficit estimate), its Fourier component at the wave's (k_y, k_z),
+and a least-squares fit of the six downstream modes. It prints run against
+theory, plots the profiles and the ripple, and over several snapshots the
+coherent mean of each amplitude (`--tmin` sets the first snapshot,
+`--quiet` prints only that); `--reflected yes` adds the backward fast wave a
+wall or an outflow sends back:
+
+```bash
+python plot_waves.py -i agile.par -i wave.par output/wave00*.dat --save w.png
+```
+
+For normal incidence (k along x) the shock oscillates instead of
+rippling; give many snapshots (`dtsave_dat` a fraction of the period). The
+table gives each downstream mode's cells per wavelength: the backward slow
+and Alfven waves are compressed several-fold behind the shock, and the
+scheme damps them. With k in the plane of B and the normal, the Alfven
+waves (polarised along z) decouple from the rest.
+
+`shock_waves.py --sweep xy` (or `xz`) plots the theory against the angle of
+incidence for `--mode`: the ripple |xi| |k| / eps and each transmitted
+mode. The response does not depend on |k| otherwise, ideal MHD having no
+length scale.
+
+The ripple is small: |xi| |k| is 0.2-0.3 eps for fast and entropy waves
+away from the critical angles (0.02-0.03 cells for eps = 0.01 at 35 cells
+per wavelength). To see it in `view_shock_3d.py`, take eps ~ 0.1, a longer
+wavelength or a critical angle (a fast wave at 80 degrees in the x-y plane
+gives |xi| |k| = 3 eps).
+
+**Parallel shocks need HLL at the shock once anything varies across it.**
+The tests here are planar. With 0.1% density noise in the inflow (32 cells
+across), plain `hlld` decouples the rows of cells behind a shock within
+about 5 degrees of parallel into density streaks one cell wide, 2-7% of
+rho2: on the faces along the normal B_n vanishes, and HLLD resolves
+contacts and shear exactly there.

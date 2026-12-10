@@ -1,0 +1,77 @@
+ ! shock_frame test: the oblique (theta_Bn = 45) fast shock at rest, from the
+ ! exact jump. By time_max the start-up error has left through the sponge
+ ! layer, and check_shock compares every downstream and upstream cell with the
+ ! exact state (rh_tol) and the shock position with x_shock0 (drift_tol).
+ ! What is left downstream is the noise of the shock at rest (about 1e-3).
+ &usr_list
+   n_up     = 5.0d0
+   t_up     = 1.0d5
+   b_up     = 5.0d0
+   l_unit   = 1.0d4
+   theta_bn = 45.0d0
+   mach_a   = 3.0d0
+   x_shock0 = 0.25d0
+   sponge_width  = 0.25d0
+   sponge_efolds = 2.0d0
+   rh_tol    = 5.0d-3
+   drift_tol = 0.5d0
+ /
+
+ &filelist
+   base_filename    = 'oblique'
+   typefilelog      = 'regression_test'
+   autoconvert      = F
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   dtsave_log       = 0.1d0
+   dtsave_dat       = 1.0d10
+ /
+
+ &stoplist
+   time_max         = 0.8d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+ /
+
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 8*'cont'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 16
+   refine_max_level   = 1
+   block_nx1          = 32
+   block_nx2          = 4
+   block_nx3          = 4
+   domain_nx1         = 256
+   domain_nx2         = 4
+   domain_nx3         = 4
+   xprobmin1          = 0.0d0
+   xprobmax1          = 1.0d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.015625d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.015625d0
+ /
+
+ &paramlist
+   courantpar       = 0.5d0
+ /
+
+ &mhd_list
+   mhd_gamma      = 1.6666666666666667d0
+   mhd_source_usr = T
+ /

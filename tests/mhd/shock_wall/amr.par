@@ -1,0 +1,85 @@
+ ! shock_wall test: the oblique case (theta_Bn = 45) of oblique.par on an AMR
+ ! mesh that follows the shock: three levels on a 64-cell base, so the finest
+ ! level has oblique.par's resolution. It starts from the exact jump at
+ ! x = 0.875 (smoothed over 0.75 cells), which leaves the wall alone: an
+ ! inflow start leaves a wall-heating layer there that Lohner keeps at the
+ ! finest level for good. The shock moves upstream through coarse-fine faces
+ ! all the way, and check_shock's conservation check is the refluxing test.
+ ! amr_wavefilter = 0.1 (default 0.01) lets Lohner ignore features of a few
+ ! percent, so the plateau behind the shock coarsens to level 1 except for
+ ! the start-up defect at x = 0.875; the shock is a factor 2.4 in density.
+ ! The transverse blocks are 4 cells wide, because each level refines them
+ ! as well: with 8 the run took three times as long for the same result.
+ &usr_list
+   n_up     = 5.0d0
+   t_up     = 1.0d5
+   b_up     = 5.0d0
+   l_unit   = 1.0d4
+   theta_bn = 45.0d0
+   mach_a   = 3.0d0
+   rh_tol   = 2.0d-3   ! the check against the exact solution at time_max
+   init_mode = 'shock'
+   x_shock0 = 0.875d0
+   shock_width = 0.75d0
+ /
+
+ &filelist
+   base_filename    = 'amr'
+   typefilelog      = 'regression_test'
+   autoconvert      = F
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   dtsave_log       = 0.05d0
+   dtsave_dat       = 1.0d10
+ /
+
+ &stoplist
+   time_max         = 0.35d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+ /
+
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 'symm','asymm','asymm','asymm','symm','symm','symm','symm'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 512
+   refine_max_level   = 3
+   refine_criterion   = 3          ! Lohner, on density (w_refine_weight default)
+   refine_threshold   = 20*0.1d0
+   amr_wavefilter     = 20*0.1d0
+   block_nx1          = 8
+   block_nx2          = 4
+   block_nx3          = 4
+   domain_nx1         = 64
+   domain_nx2         = 4
+   domain_nx3         = 4
+   xprobmin1          = 0.0d0
+   xprobmax1          = 1.0d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.0625d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.0625d0
+ /
+
+ &paramlist
+   courantpar       = 0.5d0
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /

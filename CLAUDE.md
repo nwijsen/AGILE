@@ -428,6 +428,67 @@ round-off except under onestep, which amplifies round-off. A single plane
 wave, `setup = 'diag'` included, is blind to the O(h^2) face-quadrature error
 of the 3D update: its errors match the quasi-1D wave's to 0.1%.
 
+## MHD shock against a wall (`tests/mhd/shock_wall`)
+
+A planar fast shock: an inflow (`'special'` boundary at min1) hits a wall at
+max1 and the shock runs back upstream; the base case for shock-wave,
+shock-turbulence and shock-current-sheet studies. `&usr_list` gives the
+upstream plasma in physical units (`n_up`, `t_up`, `b_up`; solar wind at
+1 AU by default), `theta_bn` and `mach_a` (Alfven Mach number, upstream
+frame). `usr_init` sets the units from the upstream plasma, so
+`rho1 = p1 = 1` in code units; `solve_rh` gives the inflow from the oblique
+Rankine-Hugoniot relations. Anything the inflow carries goes in
+`upstream_prim`, the per-cell device routine of both the inflow boundary
+and the initial state.
+
+- **The wall is no-slip** (all momenta `'asymm'`, the rest `'symm'`): in
+  1D that mirror is an exact symmetry of ideal MHD, so it gives the single
+  fast shock. The frame is the downstream rest frame, so an oblique inflow
+  is `(vin, -vy2, 0)`.
+- **Runs start from the exact jump** (`init_mode = 'shock'`), blended over
+  a tanh of `shock_width = 0.75` cells, which leaves the smallest start-up
+  defect (1.7% in density, at rest at `x_shock0`). `init_mode = 'inflow'`
+  lets the shock form at the wall instead.
+- **Each test checks itself at `time_max`** and stops before the last log
+  line if it is off. `check_shock`: the shock position and plateaus against
+  the exact solution (`rh_tol`), and total mass and energy against t = 0
+  plus the inflow (1e-10; on `amr.par`, three levels, this tests
+  refluxing). `check_wave`: the shape of the incident wave, its projection
+  on the eigenvector, to `wave_tol` (the scheme damps the amplitude, not
+  the shape).
+- **Waves:** the inflow can carry one linear eigenmode (`wave_mode`,
+  `wave_amp`, `wave_k` = k/2pi, `wave_dir`, `wave_front`), from the
+  closed-form eigenvectors in `upstream_eigenmode`, checked against the
+  linearised equations at start-up.
+- **The tests are planar.** With transverse structure, plain HLLD decouples
+  the rows of cells behind a (nearly) parallel shock into density streaks
+  one cell wide (2-7% of rho2 from 0.1% inflow noise at theta_Bn = 0), so
+  such runs need HLL at the shock.
+- **Python next to the case, for both cases:** `shock_rh.py` (the exact
+  solution; keep it in step with `solve_rh`), `plot_shock.py` (profiles,
+  x-t diagrams), `shock_waves.py` (the linear shock-wave interaction; keep
+  its `eigenmode` in step with `upstream_eigenmode`), `plot_waves.py` (a run
+  against that theory) and `view_shock_3d.py` (pyvista, the `viz3d` extra).
+  They read the frame from `typeboundary_max1`.
+
+## MHD shock in its own frame (`tests/mhd/shock_frame`)
+
+The `shock_wall` shock at rest in its normal incidence frame: inflow
+(u1,0,0) at min1, zero-gradient outflow at max1 behind a sponge layer
+(`addsource_usr`, `mhd_source_usr = T`) that relaxes rho, v and p to the
+exact downstream state. Its `mod_usr.fpp` copies `shock_wall`'s `solve_rh`
+and wave code: keep the two, and the Python, in step.
+
+- **A shock at rest locks to its sub-cell position**, which biases the
+  entropy and slow waves it emits by a resolution-independent factor
+  (0.7-1.8 of the theory). When those waves matter, make the shock cross
+  the grid: `shock_speed = -u2` gives `shock_wall`'s numbers.
+- With HLLD and van Leer a shock at rest keeps a limit cycle of about
+  0.003 cells, sending ~1e-3 noise downstream, so `oblique.par` checks the
+  downstream to `rh_tol = 5e-3`.
+- `plot_waves.py` averages each mode's complex amplitude over the
+  snapshots; the mean of the moduli would keep the noise.
+
 ## Writing a new simulation case (`mod_usr.fpp`)
 
 Every case directory has a `mod_usr.fpp` defining `module mod_usr` with a

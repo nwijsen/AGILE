@@ -1,0 +1,627 @@
+"""Linear theory of a small wave hitting the shock_wall or shock_frame shock.
+
+The inflow of a shock_wall or shock_frame run can carry one linear eigenmode
+of the upstream plasma toward the shock (&usr_list wave_mode, see
+mod_usr.fpp). In
+the linear limit the shock answers with a displacement, a ripple when the
+wave has a wave vector along the shock surface, and sends six modes into
+the downstream plasma: entropy, the two Alfven waves, the two slow waves and
+the fast wave running away from the shock. Some of them can be evanescent
+(complex k_x), confined to the shock. The upstream plasma, super-fast in the
+shock frame, carries nothing back.
+
+This script reproduces the incident wave exactly as mod_usr.fpp injects it,
+finds the downstream modes from the dispersion relation at the frequency
+and tangential wave vector the shock imposes, and solves the linearised
+Rankine-Hugoniot conditions for their amplitudes and the shock
+displacement:
+
+    python shock_waves.py -i agile.par -i wave.par
+
+Everything is computed in the normal incidence frame of the shock and
+returned in the frame of the run: the wall (downstream rest) frame of
+shock_wall or the shock frame of shock_frame, which shock_rh.py reads from
+the par files (--frame overrides it). Needs numpy and f90nml.
+"""
+
+import argparse
+import math
+
+import numpy as np
+
+from shock_rh import ShockSolution, read_par
+
+NAMES = ['rho', 'v1', 'v2', 'v3', 'p', 'b1', 'b2', 'b3']
+WAVE_DEFAULTS = dict(wave_mode='none', wave_amp=1.0e-2, wave_k=[4.0, 0.0, 0.0],
+                     wave_dir=1, wave_phase=0.0, wave_front=1.0e30,
+                     wave_width=0.0)
+MODES = ('fast', 'alfven', 'slow', 'entropy')
+
+
+# ---------------------------------------------------------------------------
+# linearised ideal MHD
+# ---------------------------------------------------------------------------
+
+def matrix(q, gamma, k):
+    """A(k), with omega dq = A(k) dq for a perturbation dq exp(i(k.x -
+    omega t)) of the uniform state q = (rho, v1, v2, v3, p, b1, b2, b3):
+    ideal MHD in primitive variables, Powell form, B^2/2 the magnetic
+    pressure (AGILE's code units)."""
+    rho, v, p, b = q[0], np.asarray(q[1:4]), q[4], np.asarray(q[5:8])
+    k = np.asarray(k, dtype=complex)
+    kb, kv = k @ b, k @ v
+    a = kv * np.eye(8, dtype=complex)
+    a[0, 1:4] += rho * k
+    a[1:4, 4] += k / rho
+    a[1:4, 5:8] += (np.outer(k, b) - kb * np.eye(3)) / rho
+    a[4, 1:4] += gamma * p * k
+    a[5:8, 1:4] += np.outer(b, k) - kb * np.eye(3)
+    return a
+
+
+def flux(q, gamma, d):
+    """Flux of (rho, m1, m2, m3, e, b1, b2, b3) along direction d (0, 1, 2),
+    from primitive q; complex-safe, for complex-step derivatives"""
+    rho, v, p, b = q[0], q[1:4], q[4], q[5:8]
+    pt = p + 0.5 * (b @ b)
+    e = p / (gamma - 1) + 0.5 * rho * (v @ v) + 0.5 * (b @ b)
+    f = np.zeros(8, dtype=complex)
+    f[0] = rho * v[d]
+    f[1:4] = rho * v[d] * v - b[d] * b
+    f[1 + d] += pt
+    f[4] = (e + pt) * v[d] - b[d] * (v @ b)
+    f[5:8] = v[d] * b - b[d] * v
+    return f
+
+
+def conserved(q, gamma):
+    rho, v, p, b = q[0], q[1:4], q[4], q[5:8]
+    e = p / (gamma - 1) + 0.5 * rho * (v @ v) + 0.5 * (b @ b)
+    return np.concatenate([[rho], rho * v, [e], b]).astype(complex)
+
+
+def flux_jacobian(q, gamma, d, h=1e-30):
+    """d flux / d primitive, by complex step (exact to round-off)"""
+    q = np.asarray(q, dtype=complex)
+    jac = np.zeros((8, 8))
+    for j in range(8):
+        dq = q.copy()
+        dq[j] += 1j * h
+        jac[:, j] = flux(dq, gamma, d).imag / h
+    return jac
+
+
+def fast_slow_speeds(rho, p, b, gamma, n):
+    """Sound speed squared, fast and slow phase speeds squared along unit n"""
+    a2 = gamma * p / rho
+    ca2 = (b @ b) / rho
+    can2 = (b @ n)**2 / rho
+    d = math.sqrt(max((a2 + ca2)**2 - 4 * a2 * can2, 0.0))
+    return a2, 0.5 * (a2 + ca2 + d), max(0.5 * (a2 + ca2 - d), 0.0)
+
+
+def eigenmode(rho, p, b, gamma, kv, mode, s):
+    """Phase speed c >= 0 in the plasma frame and the eigenvector (drho, dv,
+    dp, dB) of a mode with wave vector kv, its phase moving along s*kv
+    (s = +-1), normalised to |dv| = c (drho = rho for the entropy mode).
+    The same formulas as upstream_eigenmode in mod_usr.fpp."""
+    b = np.asarray(b, dtype=float)
+    kv = np.asarray(kv, dtype=float)
+    n = kv / np.linalg.norm(kv)
+    bn = b @ n
+    bt = b - bn * n
+    if np.linalg.norm(bt) > 1e-12 * max(np.linalg.norm(b), 1e-300):
+        et = bt / np.linalg.norm(bt)
+    else:
+        # k along B: the transverse polarisation is free; take the part of
+        # y normal to k (z if k is along y)
+        et = np.array([0.0, 1.0, 0.0]) - n[1] * n
+        if np.linalg.norm(et) < 1e-6:
+            et = np.array([0.0, 0.0, 1.0]) - n[2] * n
+        et /= np.linalg.norm(et)
+    eg = np.cross(n, et)
+    a2, cf2, cs2 = fast_slow_speeds(rho, p, b, gamma, n)
+    if cf2 - cs2 > 1e-12 * cf2:
+        af = math.sqrt(max(a2 - cs2, 0.0) / (cf2 - cs2))
+        als = math.sqrt(max(cf2 - a2, 0.0) / (cf2 - cs2))
+    else:
+        af, als = 1.0, 0.0
+    sg = 1.0 if bn >= 0 else -1.0
+    sr = math.sqrt(rho)
+    dq = np.zeros(8)
+    if mode == 'fast':
+        c = math.sqrt(cf2)
+        dq[0] = rho * af
+        dq[1:4] = s * (af * c * n - als * math.sqrt(cs2) * sg * et)
+        dq[4] = rho * a2 * af
+        dq[5:8] = als * math.sqrt(a2) * sr * et
+    elif mode == 'slow':
+        c = math.sqrt(cs2)
+        dq[0] = rho * als
+        dq[1:4] = s * (als * c * n + af * math.sqrt(cf2) * sg * et)
+        dq[4] = rho * a2 * als
+        dq[5:8] = -af * math.sqrt(a2) * sr * et
+    elif mode == 'alfven':
+        c = abs(bn) / sr
+        dq[1:4] = -s * sg * eg
+        dq[5:8] = sr * eg
+    elif mode == 'entropy':
+        return 0.0, np.array([rho, 0, 0, 0, 0, 0, 0, 0], dtype=float)
+    else:
+        raise ValueError(mode)
+    vnorm = np.linalg.norm(dq[1:4])
+    if c < 1e-8 * math.sqrt(cf2) or vnorm == 0:
+        raise ValueError(f'the {mode} mode does not propagate along this k '
+                         '(k normal to B?)')
+    return c, dq * (c / vnorm)
+
+
+# ---------------------------------------------------------------------------
+# the incident wave
+# ---------------------------------------------------------------------------
+
+class IncidentWave:
+    """The wave the inflow carries, in the frame of the run:
+    dq(x, t) = dq0 cos(k.x - omega t + phi0) times the front envelope."""
+
+    def __init__(self, sol, par):
+        usr = dict(WAVE_DEFAULTS, **par.get('usr_list', {}))
+        mesh = par.get('meshlist', {})
+        self.mode = str(usr['wave_mode']).strip().lower()
+        if self.mode not in MODES:
+            raise ValueError(f"wave_mode = '{self.mode}': nothing to analyse")
+        self.amp = float(usr['wave_amp'])
+        self.s = int(usr['wave_dir'])
+        self.ly = (float(mesh.get('xprobmax2', 1.0)) - float(mesh.get('xprobmin2', 0.0)))
+        self.lz = (float(mesh.get('xprobmax3', 1.0)) - float(mesh.get('xprobmin3', 0.0)))
+        kc = np.zeros(3)
+        kin = np.atleast_1d(np.asarray(usr['wave_k'], dtype=float))
+        kc[:kin.size] = kin
+        self.kvec = 2 * math.pi * kc
+        self.phi0 = math.radians(float(usr['wave_phase']))
+        self.rho, self.p = sol.rho1, sol.p1
+        self.b = np.array([sol.bx, sol.by1, 0.0])
+        self.u = sol.upstream()[1:4]            # inflow velocity in the run's frame
+        self.u1, self.frame = sol.u1, sol.frame
+        self.gamma = sol.gamma
+        self.c, dq = eigenmode(self.rho, self.p, self.b, self.gamma, self.kvec,
+                               self.mode, self.s)
+        self.dq = self.amp * dq
+        self.omega = self.kvec @ self.u + self.s * self.c * np.linalg.norm(self.kvec)
+        self.vgx = self.group_velocity_x()
+        self.x0 = float(usr['wave_front'])
+        w = float(usr['wave_width'])
+        self.width = w if w > 0 else 2 * math.pi / np.linalg.norm(self.kvec)
+
+    def omega_of(self, kv):
+        c, _ = eigenmode(self.rho, self.p, self.b, self.gamma, kv, self.mode, self.s)
+        return kv @ self.u + self.s * c * np.linalg.norm(kv)
+
+    def group_velocity_x(self):
+        h = 1e-5 * np.linalg.norm(self.kvec)
+        e = np.array([h, 0.0, 0.0])
+        return (self.omega_of(self.kvec + e) - self.omega_of(self.kvec - e)) / (2 * h)
+
+    def state(self, x, y, z, t):
+        """Primitive upstream state at points (x, y, z) and time t, shape
+        (..., 8): the uniform inflow plus the wave"""
+        q0 = np.array([self.rho, *self.u, self.p, *self.b])
+        x, y, z = np.broadcast_arrays(x, y, z)
+        ph = self.kvec[0] * x + self.kvec[1] * y + self.kvec[2] * z - self.omega * t + self.phi0
+        env = 0.5 * (1 - np.tanh((x - self.x0 - self.vgx * t) / self.width))
+        return q0 + (env * np.cos(ph))[..., None] * self.dq
+
+    def summary(self):
+        k = self.kvec
+        kn = np.linalg.norm(k)
+        bmag = np.linalg.norm(self.b)
+        rows = [
+            ('mode', f"{self.mode}, {'+' if self.s > 0 else '-'}k"),
+            ('wave vector / 2 pi', ' '.join(f'{v:.6g}' for v in k / (2 * math.pi))),
+            ('wavelength', f'{2 * math.pi / kn:.6g}'),
+            ('angle of k to the shock normal (deg)',
+             f'{math.degrees(math.acos(abs(k[0]) / kn)):.4g}'),
+            ('angle of k to B1 (deg)',
+             f'{math.degrees(math.acos(np.clip(k @ self.b / (kn * bmag), -1, 1))):.4g}'),
+            ('phase speed, plasma frame', f'{self.c:.6g}'),
+            (f'frequency, {self.frame} frame', f'{self.omega:.6g}'),
+            (f'group velocity along x, {self.frame} frame', f'{self.vgx:.6g}'),
+            ('drho/rho1', f'{abs(self.dq[0]) / self.rho:.4e}'),
+            ('|dv|/u1', f'{np.linalg.norm(self.dq[1:4]) / self.u1:.4e}'),
+            ('dp/p1', f'{abs(self.dq[4]) / self.p:.4e}'),
+            ('|dB|/|B1|', f'{np.linalg.norm(self.dq[5:8]) / bmag:.4e}'),
+        ]
+        return '\n'.join(f'{a:>36s}  {b}' for a, b in rows)
+
+
+# ---------------------------------------------------------------------------
+# the linear response of the shock
+# ---------------------------------------------------------------------------
+
+class Interaction:
+    """Linear interaction of the incident wave with the shock.
+
+    Works in the normal incidence frame (NIF), where the shock sits at
+    x_N = 0, the upstream flows in at (u1, 0, 0) and the downstream out at
+    (u2, vy2, 0). The frame of the run moves at V relative to it ((u2, vy2,
+    0) for shock_wall, zero for shock_frame): x_N = x - xs(t), y_N = y +
+    V_y t, z_N = z, and a wave keeps its k while its frequency becomes
+    omega_N = omega + k.V. The shock imposes omega_N and (k_y, k_z) on
+    everything it emits; each downstream mode m has its own k_x from the
+    dispersion relation, and is kept if it carries energy away from the
+    shock (real k_x, group velocity > 0 in the NIF) or decays away from it
+    (Im k_x > 0). For a fast shock there are six, which with the shock
+    displacement xi are the seven unknowns of the seven linearised jump
+    conditions (mass, momentum, energy, tangential E). The two roots left
+    over (besides div B) run toward the shock or grow away from it: nothing
+    the shock emits, but what a wall or an outflow boundary reflects
+    (`incoming`, the backward fast wave in a propagating case).
+    """
+
+    def __init__(self, sol, wave):
+        self.sol, self.wave = sol, wave
+        self.q1 = np.array([sol.rho1, sol.u1, 0, 0, sol.p1, sol.bx, sol.by1, 0.0])
+        self.q2 = np.array([sol.rho2, sol.u2, sol.vy2, 0, sol.p2, sol.bx, sol.by2, 0.0])
+        self.V = np.asarray(sol.V, dtype=float)
+        k = wave.kvec
+        self.kt = k[1:3]
+        self.omega_n = wave.omega + k @ self.V
+        # complex amplitude of the incident wave at x_N = 0, y_N = z_N = 0,
+        # t = 0: its phase k.x - omega t + phi0 at x = x_start
+        self.inc = wave.dq * np.exp(1j * (wave.phi0 + k[0] * sol.x_start))
+        self._modes()
+        self._solve()
+
+    # -- the downstream modes ------------------------------------------------
+    def _modes(self):
+        g, q2, om = self.sol.gamma, self.q2, self.omega_n
+        ky, kz = self.kt
+        ax = matrix(q2, g, [1, 0, 0])
+        kt = matrix(q2, g, [0, ky, kz])
+        roots, vecs = np.linalg.eig(np.linalg.solve(ax, om * np.eye(8) - kt))
+        # the entropy mode and Powell's div B mode share the root
+        # k_x = (omega_N - k_t.v_t)/u2; keep one, as pure density
+        ke = (om - ky * q2[2] - kz * q2[3]) / q2[1]
+        order = np.argsort(np.abs(roots - ke))
+        modes = [dict(kx=complex(ke), r=np.eye(8)[0].astype(complex), label='entropy',
+                      vgx=q2[1])]
+        incoming = []
+        knorm = math.hypot(abs(ke), math.hypot(ky, kz)) or 1.0
+        for j in order[2:]:
+            kx = complex(roots[j])
+            r = vecs[:, j]
+            r = r / r[np.argmax(np.abs(r))]
+            m = dict(kx=kx, r=r)
+            if abs(kx.imag) > 1e-9 * max(abs(kx), knorm):
+                m['vgx'] = None
+                keep = kx.imag > 0
+            else:
+                m['kx'] = complex(kx.real, 0.0)
+                m['vgx'] = self._group_velocity(kx.real)
+                keep = m['vgx'] > 0
+            m['label'] = self._label(m['kx'], m.get('vgx'))
+            (modes if keep else incoming).append(m)
+        if len(modes) != 6:
+            raise RuntimeError(f'found {len(modes)} outgoing downstream modes, '
+                               'expected 6 (is this a fast shock?)')
+        self.modes = modes
+        self.incoming = incoming
+
+    def _group_velocity(self, kx):
+        g, q2, om = self.sol.gamma, self.q2, self.omega_n
+        h = 1e-6 * max(abs(kx), np.linalg.norm(self.kt), 1.0)
+
+        def omega_at(k):
+            ev = np.linalg.eigvals(matrix(q2, g, [k, *self.kt]))
+            return ev[np.argmin(np.abs(ev - om))].real
+
+        return (omega_at(kx + h) - omega_at(kx - h)) / (2 * h)
+
+    def _label(self, kx, vgx):
+        """alfven or fast/slow from which factor of the dispersion relation
+        the root satisfies; real roots get fast/slow from the phase speed and
+        a sign: + if the group velocity relative to the downstream plasma
+        points away from the shock"""
+        q2, g = self.q2, self.sol.gamma
+        k = np.array([kx, *self.kt], dtype=complex)
+        rho, v, p, b = q2[0], q2[1:4], q2[4], q2[5:8]
+        w = self.omega_n - k @ v
+        k2, kb = k @ k, k @ b
+        a2, ca2 = g * p / rho, (b @ b) / rho
+        tiny = 1e-300
+        res_a = abs(w**2 - kb**2 / rho) / (abs(w**2 + kb**2 / rho) + tiny)
+        ms = w**4 - w**2 * k2 * (a2 + ca2) + a2 * k2 * kb**2 / rho
+        res_m = abs(ms) / (abs(w**4) + abs(w**2 * k2 * (a2 + ca2)) + tiny)
+        if vgx is None:
+            return 'alfven (evanescent)' if res_a < res_m else 'magnetosonic (evanescent)'
+        sign = '+' if vgx - v[0] > 0 else '-'
+        if res_a < res_m:
+            return 'alfven' + sign
+        n = k.real / np.linalg.norm(k.real)
+        _, cf2, cs2 = fast_slow_speeds(rho, p, b, g, n)
+        vph = abs(w.real) / np.linalg.norm(k.real)
+        kind = 'fast' if abs(vph**2 - cf2) < abs(vph**2 - cs2) else 'slow'
+        return kind + sign
+
+    # -- the jump conditions -------------------------------------------------
+    def _solve(self):
+        g = self.sol.gamma
+        rows = [0, 1, 2, 3, 4, 6, 7]       # mass, momentum, energy, B_y, B_z
+        j1 = flux_jacobian(self.q1, g, 0)
+        j2 = flux_jacobian(self.q2, g, 0)
+        ky, kz = self.kt
+        om = self.omega_n
+        jump = lambda f: f(self.q2) - f(self.q1)               # noqa: E731
+        dG = jump(lambda q: flux(q.astype(complex), g, 1)).real
+        dH = jump(lambda q: flux(q.astype(complex), g, 2)).real
+        dU = jump(lambda q: conserved(q, g)).real
+        cxi = -1j * ky * dG - 1j * kz * dH + 1j * om * dU
+        mat = np.zeros((8, 7), dtype=complex)
+        for m, mode in enumerate(self.modes):
+            mat[:, m] = j2 @ mode['r']
+        mat[:, 6] = cxi
+        rhs = j1 @ self.inc
+        sol = np.linalg.solve(mat[rows], rhs[rows])
+        self.amps = sol[:6]
+        self.xi = sol[6]
+        # The B_x jump condition is empty at first order (its x flux vanishes
+        # and [E_t] = 0), and [n.B] = 0 must follow from the others with
+        # div B = 0 on both sides: check it
+        bx2 = sum(a * m['r'][5] for a, m in zip(self.amps, self.modes))
+        dbn = (bx2 - self.inc[5] - 1j * self.xi * (ky * (self.q2[6] - self.q1[6])
+                                                     + kz * (self.q2[7] - self.q1[7])))
+        self.residual_bn = abs(dbn) / max(np.abs(self.inc[5:8]).max(),
+                                          abs(self.xi) * np.linalg.norm(self.kt)
+                                          * self.sol.bmag, 1e-300)
+        if not self.residual_bn < 1e-6:
+            # e.g. k normal to B downstream: entropy, slow and Alfven roots
+            # coincide and their eigenvectors no longer span the space
+            raise RuntimeError(f'[n.B] residual {self.residual_bn:.2g}: the '
+                               'downstream modes are degenerate (k normal to '
+                               'the downstream field?), no unique solution')
+
+    # -- fields in the frame of the run -------------------------------------
+    def nif_coords(self, x, y, z, t):
+        return x - self.sol.shock_position(t), y + self.V[1] * t, z
+
+    def shock_displacement(self, y, z, t):
+        """xi(y, z, t): where the shock is, minus where the unperturbed one is"""
+        _, yn, zn = self.nif_coords(0.0, y, z, t)
+        ph = self.kt[0] * yn + self.kt[1] * zn - self.omega_n * t
+        return (self.xi * np.exp(1j * ph)).real
+
+    def _shape(self, mode, x, y, z, t):
+        xn, yn, zn = self.nif_coords(x, y, z, t)
+        ph = mode['kx'] * xn + self.kt[0] * yn + self.kt[1] * zn - self.omega_n * t
+        return np.exp(1j * ph)[..., None] * mode['r']
+
+    def mode_shape(self, m, x, y, z, t):
+        """complex field of downstream mode m at unit amplitude, (..., 8)"""
+        return self._shape(self.modes[m], x, y, z, t)
+
+    def incoming_shape(self, j, x, y, z, t):
+        """complex field of incoming mode j at unit amplitude, (..., 8)"""
+        return self._shape(self.incoming[j], x, y, z, t)
+
+    def mode_field(self, m, x, y, z, t):
+        """complex field of downstream mode m, shape (..., 8); the physical
+        perturbation is its real part"""
+        return self.amps[m] * self.mode_shape(m, x, y, z, t)
+
+    def arrival_time(self):
+        """When the front of the wave train reaches the shock (0 when the wave
+        fills the upstream at t = 0), plus three front widths"""
+        w, s = self.wave, self.sol
+        if w.x0 >= s.x_start:
+            return 0.0
+        return (s.x_start - w.x0 + 3 * w.width) / (w.vgx + self.V[0])
+
+    def downstream(self, x, y, z, t, fronts=True):
+        """Perturbation of the primitive variables behind the shock, (..., 8).
+        With fronts, each propagating mode only where it has arrived since
+        the wave reached the shock: x_N < v_gx,NIF (t - arrival)."""
+        x, y, z = np.broadcast_arrays(*(np.asarray(a, dtype=float) for a in (x, y, z)))
+        xn = x - self.sol.shock_position(t)
+        dt = max(t - self.arrival_time(), 0.0)
+        out = np.zeros(x.shape + (8,))
+        for m, mode in enumerate(self.modes):
+            f = self.mode_field(m, x, y, z, t).real
+            if fronts and mode['vgx'] is not None:
+                f = f * (xn < mode['vgx'] * dt)[..., None]
+            out += f
+        return out
+
+    def mode_amplitudes(self, m, amps=None, modes=None):
+        """|drho|/rho2, |dv|/u1, |dp|/p2, |dB|/|B1| of mode m (or of given
+        complex amplitudes; of self.incoming with modes=self.incoming)
+        relative to wave_amp"""
+        modes = self.modes if modes is None else modes
+        a = (self.amps if amps is None else amps)[m]
+        r = a * modes[m]['r']
+        s = self.sol
+        return np.array([abs(r[0]) / s.rho2, np.linalg.norm(r[1:4]) / s.u1,
+                         abs(r[4]) / s.p2, np.linalg.norm(r[5:8]) / s.bmag]) / self.wave.amp
+
+    def summary(self):
+        s, w = self.sol, self.wave
+        out = [f'{"frequency, shock (NIF) frame":>36s}  {self.omega_n:.6g}',
+               f'{"shock displacement |xi|":>36s}  {abs(self.xi):.4e}'
+               f'  ({abs(self.xi) / w.amp:.4g} wave_amp, phase '
+               f'{math.degrees(np.angle(self.xi)):.1f} deg)',
+               f'{"|xi| k_t (ripple slope)":>36s}  '
+               f'{abs(self.xi) * np.linalg.norm(self.kt):.4e}',
+               f'{"[n.B] residual (should be ~0)":>36s}  {self.residual_bn:.1e}',
+               '', '  downstream modes, amplitudes relative to wave_amp:',
+               f'  {"mode":<26s}{"k_x":>22s}{"v_gx,NIF":>10s}'
+               f'{"drho/rho2":>11s}{"|dv|/u1":>10s}{"dp/p2":>10s}{"|dB|/B1":>10s}'
+               f'{"wavelength":>12s}']
+        for m, mode in enumerate(self.modes):
+            kx = mode['kx']
+            kxs = (f'{kx.real:.5g}' if kx.imag == 0 else
+                   f'{kx.real:.4g}{kx.imag:+.4g}i')
+            vg = '' if mode['vgx'] is None else f'{mode["vgx"]:.4g}'
+            a = self.mode_amplitudes(m)
+            lam = 2 * math.pi / np.linalg.norm([kx.real, *self.kt])
+            out.append(f'  {mode["label"]:<26s}{kxs:>22s}{vg:>10s}'
+                       + ''.join(f'{v:>10.4g} ' for v in a) + f'{lam:>11.4g}')
+        for mode in self.incoming:
+            kx = mode['kx']
+            kxs = (f'{kx.real:.5g}' if kx.imag == 0 else
+                   f'{kx.real:.4g}{kx.imag:+.4g}i')
+            vg = '' if mode['vgx'] is None else f'{mode["vgx"]:.4g}'
+            lam = 2 * math.pi / np.linalg.norm([kx.real, *self.kt])
+            out.append(f'  {"(" + mode["label"] + ", incoming)":<26s}{kxs:>22s}'
+                       f'{vg:>10s}{"":>44s}{lam:>11.4g}')
+        return '\n'.join(out)
+
+
+# fixed order and colours of the downstream modes in the sweep figure. Only
+# one fast mode leaves the shock; at grazing incidence it is the one running
+# backward relative to the downstream plasma (fast-), still carried away
+FAMILIES = ['entropy', 'fast', 'slow+', 'slow-', 'alfven+', 'alfven-']
+COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17']
+
+
+def families(inter):
+    """{family: (mode index, evanescent)} for the six downstream modes; an
+    evanescent mode takes the place of the propagating one it replaces"""
+    out, ev = {}, []
+    for m, mode in enumerate(inter.modes):
+        if mode['vgx'] is None:
+            ev.append((m, 'alfven' if mode['label'].startswith('alfven') else 'ms'))
+        else:
+            label = 'fast' if mode['label'].startswith('fast') else mode['label']
+            out[label] = (m, False)
+    for m, kind in ev:
+        cands = (['alfven+', 'alfven-'] if kind == 'alfven' else
+                 ['fast', 'slow+', 'slow-'])
+        free = [c for c in cands if c not in out]
+        out[free[0] if free else f'evanescent {m}'] = (m, True)
+    return out
+
+
+def sweep(files, mode, plane='xy', s=1, nang=179):
+    """Theory against the angle of incidence (k in the x-y or x-z plane,
+    from -89 to 89 degrees to the normal). The response does not depend on
+    |k| beyond xi ~ 1/|k|, so it returns |xi| |k| / wave_amp and, per
+    family, the largest of drho/rho2, |dv|/u1, dp/p2, |dB|/|B1| per
+    wave_amp, NaN where the mode is not there."""
+    par = read_par(files)
+    angles = np.linspace(-89.0, 89.0, nang)
+    ripple = np.full(nang, np.nan)
+    amps = {f: np.full(nang, np.nan) for f in FAMILIES}
+    evan = {f: np.zeros(nang, bool) for f in FAMILIES}
+    sol = ShockSolution(par)
+    for i, ang in enumerate(angles):
+        a = math.radians(ang)
+        k = [math.cos(a), math.sin(a), 0.0] if plane == 'xy' else [math.cos(a), 0.0, math.sin(a)]
+        usr = dict(par.get('usr_list', {}), wave_mode=mode, wave_k=k, wave_dir=s)
+        try:
+            wave = IncidentWave(sol, dict(par, usr_list=usr))
+            inter = Interaction(sol, wave)
+        except (ValueError, RuntimeError):
+            continue
+        ripple[i] = abs(inter.xi) * np.linalg.norm(wave.kvec) / wave.amp
+        for fam, (m, ev) in families(inter).items():
+            if fam in amps:
+                amps[fam][i] = inter.mode_amplitudes(m).max()
+                evan[fam][i] = ev
+    return sol, angles, ripple, amps, evan
+
+
+def plot_sweep(sol, angles, ripple, amps, evan, mode, plane):
+    import matplotlib.pyplot as plt
+    ink, ink2, grid = '#191919', '#666666', '#e6e6e6'
+    fig, (ax0, ax1) = plt.subplots(2, 1, sharex=True, figsize=(8, 7),
+                                   height_ratios=[1, 2])
+    ax0.plot(angles, ripple, color=ink, lw=1.6)
+    ax0.set_ylabel('ripple |ξ| |k| / ε', color=ink)
+    for fam, col in zip(FAMILIES, COLORS):
+        y = amps[fam]
+        if np.all(np.isnan(y)) or np.nanmax(y) < 1e-8:      # decoupled
+            continue
+        prop = np.where(evan[fam], np.nan, y)
+        ax1.plot(angles, prop, color=col, lw=1.8, label=fam)
+        if evan[fam].any():
+            ax1.plot(angles, np.where(evan[fam], y, np.nan), color=col, lw=1.4,
+                     ls=':')
+        j = np.nanargmax(np.where(evan[fam], np.nan, y)) if np.any(~np.isnan(prop)) else None
+        if j is not None:
+            ax1.annotate(fam, (angles[j], prop[j]), textcoords='offset points',
+                         xytext=(4, 4), fontsize=8, color=ink)
+    ax1.set_ylabel('transmitted amplitude / ε\n(largest of δρ/ρ₂, |δv|/u₁, δp/p₂, |δB|/|B₁|)',
+                   color=ink, fontsize=9)
+    ax1.set_xlabel(f'angle of incidence, k in the {plane[0]}-{plane[1]} plane (deg)',
+                   color=ink)
+    ax1.legend(frameon=False, fontsize=8, ncol=2, loc='upper left')
+    for ax in (ax0, ax1):
+        ax.grid(color=grid, lw=0.6)
+        ax.set_axisbelow(True)
+        for side in ('top', 'right'):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=ink2, labelsize=9)
+    fig.suptitle(f'incident {mode} wave on the θ_Bn = {sol.theta:g}°, M_A = '
+                 f'{sol.mach_a:g}, β = {sol.beta:.3g} shock (dotted: evanescent)',
+                 x=0.01, ha='left', fontsize=11, color=ink)
+    fig.tight_layout()
+    return fig
+
+
+def from_files(files, frame=None, **override):
+    par = read_par(files)
+    par.setdefault('usr_list', {}).update(override)
+    sol = ShockSolution(par, frame)
+    wave = IncidentWave(sol, par)
+    return sol, wave, Interaction(sol, wave)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('-i', action='append', required=True, metavar='PAR',
+                    help='a par file of the run; repeat -i for each')
+    ap.add_argument('--mode', choices=MODES, help='override wave_mode')
+    ap.add_argument('--k', nargs=3, type=float, metavar=('KX', 'KY', 'KZ'),
+                    help='override wave_k (wave vector / 2 pi)')
+    ap.add_argument('--dir', type=int, choices=[1, -1], help='override wave_dir')
+    ap.add_argument('--theta', type=float, help='override theta_bn (deg)')
+    ap.add_argument('--mach', type=float, help='override mach_a')
+    ap.add_argument('--sweep', choices=['xy', 'xz'],
+                    help='instead: plot the response against the angle of '
+                    'incidence, k in this plane, for --mode (or the par file\'s)')
+    ap.add_argument('--save', metavar='PATH', help='--sweep: write the figure here')
+    ap.add_argument('--frame', choices=['wall', 'shock'],
+                    help='override the frame of the run read from the par files')
+    args = ap.parse_args()
+    override = {}
+    for key, name in (('mode', 'wave_mode'), ('k', 'wave_k'), ('dir', 'wave_dir'),
+                      ('theta', 'theta_bn'), ('mach', 'mach_a')):
+        if getattr(args, key) is not None:
+            override[name] = getattr(args, key)
+    if args.sweep:
+        if args.save:
+            import matplotlib
+            matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        files = args.i
+        par = read_par(files)
+        mode = args.mode or dict(WAVE_DEFAULTS, **par.get('usr_list', {}))['wave_mode']
+        if 'theta_bn' in override or 'mach_a' in override:
+            raise SystemExit('--sweep: set theta_bn and mach_a in a par file')
+        res = sweep(files, mode, args.sweep, args.dir or 1)
+        fig = plot_sweep(*res, mode, args.sweep)
+        if args.save:
+            fig.savefig(args.save, dpi=130)
+            print(f'wrote {args.save}')
+        else:
+            plt.show()
+        return
+    sol, wave, inter = from_files(args.i, args.frame, **override)
+    print(sol.summary())
+    print('  ---- incident wave ----')
+    print(wave.summary())
+    print('  ---- linear response of the shock ----')
+    print(inter.summary())
+
+
+if __name__ == '__main__':
+    main()
