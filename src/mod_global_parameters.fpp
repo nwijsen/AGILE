@@ -654,6 +654,28 @@ module mod_global_parameters
   integer, parameter :: fs_hllc=2
   integer, parameter :: fs_hlld=3
   integer, parameter :: fs_tvdlf=5
+  integer, parameter :: fs_hlld_blend=6
+
+  !> 'hlld_blend': the face flux is alpha F_HLL + (1 - alpha) F_HLLD, alpha
+  !> the larger of its two cells' shock weights S(r) S(c). S rises smoothly
+  !> (a smoothstep) from 0 at the first value of its range to 1 at the
+  !> second. r is the largest relative jump of the thermal pressure,
+  !> (max - min)/min, over a cell and its neighbours up to hlld_blend_width
+  !> cells away along any direction, c the compression across the cell
+  !> relative to the fast speed, -sum_d (v_d(i+1) - v_d(i-1))/2 / c_f. A
+  !> shock has both; a contact has no pressure jump and a rarefaction no
+  !> compression
+  double precision :: hlld_blend_pjump(2) = [0.1d0, 0.5d0]
+  ${GPU_DECLARE_CREATE('hlld_blend_pjump')}$
+  double precision :: hlld_blend_compress(2) = [0.02d0, 0.1d0]
+  ${GPU_DECLARE_CREATE('hlld_blend_compress')}$
+  !> 'hlld_blend': how far the pressure jump looks along each direction, in
+  !> cells (1: a cell and its two neighbours, 2: two on either side). The
+  !> weight then reaches that many cells beyond the jump on either side;
+  !> 2 needs, and gets, nghostcells = 3, which costs ghost-cell memory and
+  !> exchange (+10% per step on 16^3 blocks against +6% for 1)
+  integer :: hlld_blend_width = 1
+  ${GPU_DECLARE_CREATE('hlld_blend_width')}$
 
   !> Finite-volume layout (fv_face_flux in &methodlist): fv_per_cell, the
   !> default, has every cell compute both of its faces, so each face twice,

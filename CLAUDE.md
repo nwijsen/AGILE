@@ -566,6 +566,13 @@ fypp define consumed by `src/physics/mod_physics.fpp` and the per-physics
   physics' `fix_prim_state` (each state alone) and `modify_face_states`
   (both together: in mhd the GLM values of B_n and psi, which srmhd still
   lacks). Do not build face states anywhere else.
+  A scheme tag ending in `_blend` (only `muscl_hlld_blend`, MHD builds)
+  also gets a pass after the primitives that fills `sblend` with each
+  cell's shock weight, and `FACE_FLUX` hands the face flux routine the
+  larger of its two cells' weights (`flux_scheme = 'hlld_blend'`,
+  `doc/par.md`). The weight reads only a cell's neighbours up to
+  `hlld_blend_width` away, so `read_par_files` keeps `nghostcells` above it
+  and both blocks at a face compute the same flux.
 - `src/amr/` — the block-based octree AMR machinery: forest/tree bookkeeping
   (`mod_forest.fpp`), refinement/coarsening, load balancing, space-filling
   curve ordering, flux correction at refinement boundaries
@@ -707,6 +714,13 @@ fypp define consumed by `src/physics/mod_physics.fpp` and the per-physics
   (`tests/mhd/alfven_flow`) was a step AGILE had lost, the GLM face values
   of B_n and psi (`modify_face_states`); switching AGILE's differences from
   upstream on one at a time found it.
+
+- **Run shocks with `flux_scheme = 'hlld_blend'`, not plain `'hlld'`.**
+  Along a (nearly) parallel shock B_n vanishes on the faces parallel to the
+  normal, where HLLD resolves contacts and shear exactly, so the rows of
+  cells behind the shock decouple into density streaks one cell wide (2-7%
+  of rho2 from 0.1% inflow noise; upstream MPI-AMRVAC's HLLD does the same).
+  `tests/mhd/parallel_shock` checks the blend.
 
 ## API documentation (FORD)
 

@@ -389,7 +389,10 @@ the step counter.
  ssprk_order= 3 | 2
  rk2_alfa= 0.5d0 | DOUBLE in (0,1]
  rk3_switch= 3 | 1 | 2 | 4
- flux_scheme= nlevelshi*'tvdlf' | 'hll' | 'hllc' | 'hlld'   ! only the first entry is used
+ flux_scheme= nlevelshi*'tvdlf' | 'hll' | 'hllc' | 'hlld' | 'hlld_blend'   ! only the first entry is used
+ hlld_blend_pjump= 0.1d0, 0.5d0 | DOUBLE, DOUBLE            ! hlld_blend only
+ hlld_blend_compress= 0.02d0, 0.1d0 | DOUBLE, DOUBLE        ! hlld_blend only
+ hlld_blend_width= 1 | 2                                    ! hlld_blend only
  fv_face_flux= 'per_cell' | 'shared'
  fv_max_batch= 4096 | INTEGER >= 1
  limiter= nlevelshi*'minmod' | 'vanleer' | 'mcbeta' | 'koren' | 'cada3' ! per level
@@ -452,12 +455,41 @@ reconstruction of the primitive variables:
 - `'hlld'`: the five-wave MHD solver of Miyoshi & Kusano (2005), which also
   restores the rotational (Alfvén) discontinuities. `mhd` only, with an
   energy equation (`mhd_energy = T`) and not with `MHD_ENERGY_ONLY`.
+- `'hlld_blend'`: `'hlld'` blended with `'hll'` at shocks, see
+  [below](#par_hlld_blend). Same restrictions as `'hlld'`.
 
 Any other name stops the run, and so does a scheme the physics module does
 not support. In `mhd`, GLM's `psi` and the normal field take the same flux
 under every scheme, from their GLM face values (Dedner et al. 2002, Eq. 42),
 as upstream. See the
 [table of solvers per module](equations.html#eq_list_physics).
+
+### hlld_blend {: #par_hlld_blend }
+`flux_scheme = 'hlld_blend'` takes F = alpha F_HLL + (1 - alpha) F_HLLD at
+every face, alpha in [0, 1] the larger of the two cells' shock weights. Use
+it for shocks. Along a (nearly) parallel shock B_n vanishes on the faces
+parallel to the normal, where plain HLLD resolves contacts and shear
+exactly, so the rows of cells behind the shock decouple into density
+streaks one cell wide: with 0.1% density noise in the inflow, 2-7% of rho2
+at theta_Bn = 0 (M_A = 3-10) under `'hlld'`, below 1e-4 under
+`'hlld_blend'` (`tests/mhd/parallel_shock`). Away from shocks alpha = 0 and
+the flux is HLLD's; at an oblique shock the transmitted waves change by
+1-4%.
+
+A cell's weight is S(r) S(c), S a smoothstep from 0 at the first value of
+its range to 1 at the second:
+
+- r = (p_max - p_min)/p_min, the largest relative jump of the thermal
+  pressure over the cell and its neighbours up to `hlld_blend_width` cells
+  away along any direction; range `hlld_blend_pjump`.
+- c = -(1/2) sum_d (v_d(i+1) - v_d(i-1)) / c_f, the compression across the
+  cell over its fast speed; range `hlld_blend_compress`.
+
+A contact has no pressure jump and a rarefaction no compression, so both
+keep HLLD. The weights use only a cell's own neighbours, so the two blocks
+at a face agree and the scheme stays conservative. `hlld_blend_width = 2`
+needs a third ghost layer (`nghostcells` is raised to 3). A step costs 6%
+more on 16^3 blocks (CPU) with width 1, 10% with width 2.
 
 `flux_scheme` is an array with one entry per refinement level, as upstream,
 but **only the first entry is used, on every level**. Upstream's `'tvd'`,
