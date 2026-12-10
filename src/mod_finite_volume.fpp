@@ -48,6 +48,13 @@ contains
   ('muscl_hll',  'fs_hll',   'reconflux_muscl_hll_prim'), &
   ('muscl_hllc', 'fs_hllc',  'reconflux_muscl_hllc_prim'), &
   ('muscl_hlld', 'fs_hlld',  'reconflux_muscl_hlld_prim')]
+  ! HLLD blended with HLL at shocks (hlld_blend_* in &methodlist); its shock
+  ! indicator reads the MHD primitives, so only an MHD build has it. A scheme
+  ! tag ending in _blend gets the indicator pass and hands each face its
+  ! weight (FV_KERNEL, FACE_FLUX).
+#:if PHYS == 'mhd'
+#:set schemes = schemes + [('muscl_hlld_blend', 'fs_hlld_blend', 'reconflux_muscl_hlld_blend_prim')]
+#:endif
   ! finite-volume layouts, selected at run time by fv_face_flux
 #:set layouts = ['shared', 'per_cell']
 
@@ -105,16 +112,21 @@ end subroutine finite_volume_local
 ! Index strings for the direction-d loops below: the lower neighbour of cell
 ! (ix1,ix2,ix3), and what fix_conserve indexes pflux and fC* by.
 #:set lower = {1: 'ix1-1, ix2, ix3', 2: 'ix1, ix2-1, ix3', 3: 'ix1, ix2, ix3-1'}
+#:set upper = {1: 'ix1+1, ix2, ix3', 2: 'ix1, ix2+1, ix3', 3: 'ix1, ix2, ix3+1'}
 #:set pfx = {1: '1,ix2-nghostcells,ix3-nghostcells', 2: 'ix1-nghostcells,1,ix3-nghostcells', 3: 'ix1-nghostcells,ix2-nghostcells,1'}
 #:set fcx = {1: 'ix2,ix3', 2: 'ix1,ix3', 3: 'ix1,ix2'}
 
 #! The numerical flux f on one face in direction d of cell (ix1,ix2,ix3): its
 #! upper face ix_d+1/2 for s = 0, its lower face ix_d-1/2 for s = -1. Both
 #! layouts build every face through this, so they hand the flux routine the
-#! same stencil and position for the same face.
-#:def FACE_FLUX(d, s, f, faceflux_proc)
+#! same stencil and position for the same face. With blend (the _blend
+#! schemes) the flux routine also gets the face's blend weight, the larger
+#! of its two cells' shock weights in sblend.
+#:def FACE_FLUX(d, s, f, faceflux_proc, blend=False)
 #:set lo = '-1' if s == -1 else ''
+#:set up = '+1' if s == 0 else ''
 #:set cell = ', '.join('ix%d%s' % (k, lo if k == d else '') for k in range(1, 4))
+#:set cellup = ', '.join('ix%d%s' % (k, up if k == d else '') for k in range(1, 4))
 #:set sten = ', '.join('ix%d%+d:ix%d%+d' % (k, s-1, k, s+2) if k == d else 'ix%d' % k for k in range(1, 4))
                    ! face ix${d}$${lo}$+1/2, between cell ix${d}$${lo}$ and cell ix${d}$${lo}$+1
                    tmp4 = uprim(1:nw_phys, ${sten}$)
@@ -133,8 +145,13 @@ end subroutine finite_volume_local
 #:endif
                    ! cada3's smoothness radius times the logical cell size
                    ! (a length only on a Cartesian grid, as upstream's dxlevel)
+#:if blend
+                   call ${faceflux_proc}$(tmp4, xC, ${d}$, ${f}$, typelim, &
+                        cada3_radius*dr(${d}$), max(sblend(${cell}$), sblend(${cellup}$)))
+#:else
                    call ${faceflux_proc}$(tmp4, xC, ${d}$, ${f}$, typelim, &
                         cada3_radius*dr(${d}$))
+#:endif
 #:enddef
 
 #! Update cell (ix1,ix2,ix3) with the difference of its lower and upper face
@@ -196,6 +213,7 @@ end subroutine finite_volume_local
 #! it; 'per_cell' has each cell compute both of its faces, which costs a
 #! second flux per face but needs no fface (fv_face_flux in &methodlist).
 #:def FV_KERNEL(scheme_tag, faceflux_proc, layout)
+#:set blend = scheme_tag.endswith('_blend')
   subroutine finite_volume_local_${scheme_tag}$_${layout}$(qdt, dtfactor, ixImin1,ixImin2,&
      ixImin3,ixImax1,ixImax2,ixImax3, ixOmin1,ixOmin2,ixOmin3,ixOmax1,ixOmax2,&
      ixOmax3, idimsmin,idimsmax, qtC, bga, qt, bgb)
@@ -222,6 +240,14 @@ end subroutine finite_volume_local
     real(dp)               :: tmp4(nw_phys,4)
     real(dp)               :: xC(ndim)
     real(dp)               :: fx(nw_flux)
+#:if blend
+    ! The shock weight of every cell of the block and its first ghost layer
+    ! (per gang, like uprim), and the scratch of the pass that computes it
+    real(dp)               :: sblend(ixImin1:ixImax1, ixImin2:ixImax2,&
+       ixImin3:ixImax3)
+    real(dp)               :: pjump, compress, pmin, pmax, ramp
+    integer                :: io
+#:endif
 #:if layout == 'shared'
     ! The numerical fluxes of one direction's faces, indexed by the cell on
     ! the face's lower side: face ix+1/2 is fface(ix). Reused for all three
@@ -275,7 +301,7 @@ end subroutine finite_volume_local
        igrid_beg = (ibatch-1) * fv_max_batch + 1
        igrid_end = min(ibatch * fv_max_batch, igridstail_active)
 
-       ${GPU_PARALLEL_LOOP_GANG("private(uprim" + (", fface" if layout == 'shared' else "") + ", inv_dr, dr, n, xlo, typelim, ix1, ix2, ix3, fC1, fC2, fC3, neighbor_type_1m, neighbor_type_1p, neighbor_type_2m, neighbor_type_2p, neighbor_type_3m, neighbor_type_3p)")}$
+       ${GPU_PARALLEL_LOOP_GANG("private(uprim" + (", fface" if layout == 'shared' else "") + (", sblend" if blend else "") + ", inv_dr, dr, n, xlo, typelim, ix1, ix2, ix3, fC1, fC2, fC3, neighbor_type_1m, neighbor_type_1p, neighbor_type_2m, neighbor_type_2p, neighbor_type_3m, neighbor_type_3p)")}$
        do iigrid = igrid_beg, igrid_end
           n = igrids_active(iigrid)
 
@@ -306,6 +332,50 @@ end subroutine finite_volume_local
              end do
           end do
 
+#:if blend
+          ! The shock weight of every cell a face flux reads: the block and its
+          ! first ghost layer. It uses each cell's neighbours along each
+          ! direction up to hlld_blend_width cells away and nothing further,
+          ! which the two blocks on either side of a face both have
+          ! (read_par_files makes nghostcells exceed hlld_blend_width; edge and
+          ! corner ghost cells included, as MHD fills them), so they give that
+          ! face the same flux. The weight is S(r) S(c): r the largest relative
+          ! jump of the thermal pressure along any direction, c the velocity
+          ! drop across the cell over its largest fast speed, S a smoothstep
+          ! across hlld_blend_pjump and hlld_blend_compress.
+          ${GPU_LOOP_VECTOR("collapse(ndim) private(pjump, compress, pmin, pmax, ramp, io)")}$
+          do ix3=ixImin3+hlld_blend_width,ixImax3-hlld_blend_width
+             do ix2=ixImin2+hlld_blend_width,ixImax2-hlld_blend_width
+                do ix1=ixImin1+hlld_blend_width,ixImax1-hlld_blend_width
+                   pjump = 0.0_dp
+                   compress = 0.0_dp
+#:for k in range(1, 4)
+#:set off = {1: 'ix1+io, ix2, ix3', 2: 'ix1, ix2+io, ix3', 3: 'ix1, ix2, ix3+io'}[k]
+                   pmin = uprim(iw_e, ix1, ix2, ix3)
+                   pmax = pmin
+                   do io = -hlld_blend_width, hlld_blend_width
+                      pmin = min(pmin, uprim(iw_e, ${off}$))
+                      pmax = max(pmax, uprim(iw_e, ${off}$))
+                   end do
+                   pjump = max(pjump, (pmax - pmin) / max(pmin, tiny(1.0_dp)))
+                   compress = compress + uprim(iw_mom(${k}$), ${lower[k]}$) &
+                        - uprim(iw_mom(${k}$), ${upper[k]}$)
+#:endfor
+                   compress = 0.5_dp*compress / sqrt((mhd_gamma*uprim(iw_e, ix1, ix2, ix3) &
+                        + uprim(iw_mag(1), ix1, ix2, ix3)**2 &
+                        + uprim(iw_mag(2), ix1, ix2, ix3)**2 &
+                        + uprim(iw_mag(3), ix1, ix2, ix3)**2) / uprim(iw_rho, ix1, ix2, ix3))
+                   ramp = min(max((pjump - hlld_blend_pjump(1)) &
+                        / (hlld_blend_pjump(2) - hlld_blend_pjump(1)), 0.0_dp), 1.0_dp)
+                   pjump = ramp*ramp*(3.0_dp - 2.0_dp*ramp)
+                   ramp = min(max((compress - hlld_blend_compress(1)) &
+                        / (hlld_blend_compress(2) - hlld_blend_compress(1)), 0.0_dp), 1.0_dp)
+                   sblend(ix1, ix2, ix3) = pjump*ramp*ramp*(3.0_dp - 2.0_dp*ramp)
+                end do
+             end do
+          end do
+#:endif
+
 #:for d in range(1, 4)
           ! ---------------------------------------------------------------
 #:if layout == 'shared'
@@ -316,7 +386,7 @@ end subroutine finite_volume_local
           do ix3=ixOmin3${'-1' if d == 3 else ''}$,ixOmax3
              do ix2=ixOmin2${'-1' if d == 2 else ''}$,ixOmax2
                 do ix1=ixOmin1${'-1' if d == 1 else ''}$,ixOmax1
-$:FACE_FLUX(d, 0, 'fx', faceflux_proc)
+$:FACE_FLUX(d, 0, 'fx', faceflux_proc, blend)
                    fface(ix1, ix2, ix3, 1:nw_flux) = fx
                 end do
              end do
@@ -338,8 +408,8 @@ $:FV_CELL_UPDATE(d, 'fface(%s, 1:nw_flux)' % lower[d], 'fface(ix1, ix2, ix3, 1:n
           do ix3=ixOmin3,ixOmax3
              do ix2=ixOmin2,ixOmax2
                 do ix1=ixOmin1,ixOmax1
-$:FACE_FLUX(d, -1, 'fxlo', faceflux_proc)
-$:FACE_FLUX(d, 0, 'fx', faceflux_proc)
+$:FACE_FLUX(d, -1, 'fxlo', faceflux_proc, blend)
+$:FACE_FLUX(d, 0, 'fx', faceflux_proc, blend)
 $:FV_CELL_UPDATE(d, 'fxlo(1:nw_flux)', 'fx(1:nw_flux)')
                 end do
              end do
@@ -763,6 +833,68 @@ $:FV_CELL_UPDATE(d, 'fxlo(1:nw_flux)', 'fx(1:nw_flux)')
 $:STAR_SOLVER(solver)
 
 #:endfor
+
+#:if PHYS == 'mhd'
+  !> One-face HLLD flux blended with HLL, F = alpha F_HLL + (1 - alpha)
+  !> F_HLLD, alpha in [0, 1] the face's shock weight (FV_KERNEL). HLL comes
+  !> almost for free: HLLD already has its outer speeds (the same Davis
+  !> bounds) and both face fluxes and states. Written with sL- = min(sL, 0)
+  !> and sR+ = max(sR, 0), HLL needs no branch and is the upwind flux where
+  !> the fan lies on one side of the face, as HLLD is, so the blend changes
+  !> nothing there. Where hlld_flux falls back (a degenerate fan, or the
+  !> contact outside it), both are the same fallback.
+  subroutine riemann_hlld_blend_prim(uL, uR, xC, flux_dim, alpha, F)
+    ${GPU_ROUTINE_SEQ()}$
+    real(dp), intent(inout) :: uL(nw_phys), uR(nw_phys)
+    real(dp), intent(in)    :: xC(ndim)
+    integer,  intent(in)    :: flux_dim
+    real(dp), intent(in)    :: alpha
+    real(dp), intent(out)   :: F(nw_flux)
+
+    real(dp) :: flux_l(nw_flux), flux_r(nw_flux)
+    real(dp) :: sL, sR, wmax, sLm, sRp
+    logical  :: degenerate
+
+    call get_flux(uL, xC, flux_dim, flux_l)
+    call get_flux(uR, xC, flux_dim, flux_r)
+
+    call estimate_speeds_hlld(uL, uR, xC, flux_dim, sL, sR)
+    wmax = max(abs(sL), abs(sR))
+
+    ! converts uL/uR to conservative
+    call hlld_flux(uL, uR, flux_l, flux_r, sL, sR, flux_dim, F, degenerate)
+
+    if (degenerate) then
+      F = 0.5_dp * ((flux_l + flux_r) - wmax * (uR(1:nw_flux) - uL(1:nw_flux)))
+    else
+      sLm = min(sL, 0.0_dp)
+      sRp = max(sR, 0.0_dp)
+      F = F + alpha * ((sRp*flux_l - sLm*flux_r + sLm*sRp*(uR(1:nw_flux) &
+           - uL(1:nw_flux))) / max(sRp - sLm, tiny(1.0_dp)) - F)
+    end if
+
+    call apply_flux_type_tvdlf(flux_l, flux_r, uL, uR, wmax, flux_dim, F)
+
+  end subroutine riemann_hlld_blend_prim
+
+
+  !> MUSCL (primitive-variable) reconstruction with slope limiter; HLLD
+  !> blended with HLL by the face's shock weight alpha.
+  subroutine reconflux_muscl_hlld_blend_prim(u, xC, flux_dim, flux, typelim, cada3_dx, alpha)
+    ${GPU_ROUTINE_SEQ()}$
+    real(dp), intent(in)  :: u(nw_phys, 4)
+    real(dp), intent(in)  :: xC(1:ndim)
+    integer, intent(in)   :: flux_dim, typelim
+    real(dp), intent(out) :: flux(nw_flux)
+    real(dp), intent(in)  :: cada3_dx
+    real(dp), intent(in)  :: alpha
+
+    real(dp) :: uL(nw_phys), uR(nw_phys)
+
+    call muscl_reconstruct_prim(u, flux_dim, typelim, cada3_dx, uL, uR)
+    call riemann_hlld_blend_prim(uL, uR, xC, flux_dim, alpha, flux)
+  end subroutine reconflux_muscl_hlld_blend_prim
+#:endif
 
 
   !> MUSCL (primitive-variable) reconstruction with slope limiter; HLL two-wave approximate Riemann flux at faces.

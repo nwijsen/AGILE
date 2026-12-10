@@ -1,0 +1,71 @@
+ ! parallel_shock test: a parallel fast shock (theta_Bn = 0, M_A = 6) with
+ ! 0.1% density noise in the inflow, under hlld_blend. check_stripes fails
+ ! the run above stripe_tol: hlld_blend gives 4.8e-5, plain 'hlld' 2.9e-2.
+ &usr_list
+   theta_bn   = 0.0d0
+   mach_a     = 6.0d0
+   noise_amp  = 1.0d-3
+   stripe_tol = 1.0d-3
+ /
+
+ &filelist
+   base_filename    = 'blend'
+   typefilelog      = 'regression_test'
+   autoconvert      = F
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   dtsave_log       = 0.025d0
+   dtsave_dat       = 1.0d10
+ /
+
+ &stoplist
+   time_max         = 0.1d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld_blend'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+ /
+
+ ! inflow at min1; at max1 a perfectly conducting no-slip wall (v -> -v, B -> B)
+ ! for rho, m1, m2, m3, e, b1, b2, b3
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 'symm','asymm','asymm','asymm','symm','symm','symm','symm'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ ! 256 cells per unit length; the shock starts 32 cells from the wall and
+ ! crosses ~48 by time_max
+ &meshlist
+   max_blocks         = 16
+   refine_max_level   = 1
+   block_nx1          = 32
+   block_nx2          = 16
+   block_nx3          = 4
+   domain_nx1         = 128
+   domain_nx2         = 32
+   domain_nx3         = 4
+   xprobmin1          = 0.5d0
+   xprobmax1          = 1.0d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.125d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.015625d0
+ /
+
+ &paramlist
+   courantpar       = 0.5d0
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /

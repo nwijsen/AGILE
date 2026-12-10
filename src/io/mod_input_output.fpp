@@ -283,7 +283,8 @@ contains
        typediv,typecurl,&
        rk2_alfa,imex222_lambda,ssprk_order,rk3_switch,imex_switch,&
        phys,&
-       flux_adaptive_diffusion, flux_ad_min, flux_ad_scale
+       flux_adaptive_diffusion, flux_ad_min, flux_ad_scale,&
+       hlld_blend_pjump, hlld_blend_compress, hlld_blend_width
 
     namelist /boundlist/ nghostcells,ghost_copy,internalboundary,&
         typeboundary_min1,typeboundary_min2,typeboundary_min3,&
@@ -841,8 +842,9 @@ contains
           ! only reconflux_muscl_llf_prim zeroes the non-energy fluxes
           call mpistop(trim(flux_scheme(level))//" flux scheme is not compatible with MHD_ENERGY_ONLY")
 #:endif
-       case ('hlld')
+       case ('hlld', 'hlld_blend')
           flux_method(level)=fs_hlld
+          if (flux_scheme(level) == 'hlld_blend') flux_method(level)=fs_hlld_blend
           if (physics_type/='mhd') then
              call mpistop(trim(flux_scheme(level))//" flux scheme is not compatible with "//trim(physics_type))
           end if
@@ -871,6 +873,18 @@ contains
     end select
 
     if (fv_max_batch < 1) call mpistop("fv_max_batch must be at least 1")
+
+    if (any(flux_method == fs_hlld_blend)) then
+       if (hlld_blend_pjump(2) <= hlld_blend_pjump(1) .or. &
+            hlld_blend_compress(2) <= hlld_blend_compress(1)) &
+            call mpistop("hlld_blend_pjump and hlld_blend_compress must each &
+            &rise: (start, end) with end > start")
+       if (hlld_blend_width < 1 .or. hlld_blend_width > 2) &
+            call mpistop("hlld_blend_width must be 1 or 2")
+       ! the shock weight of the first ghost layer reads hlld_blend_width
+       ! cells beyond it
+       nghostcells = max(nghostcells, hlld_blend_width + 1)
+    end if
 
     ! =========================================================================
     ! Limiter and spatial operator parsing
@@ -1920,6 +1934,7 @@ contains
     ${GPU_UPDATE_DEVICE('block_nx1, block_nx2, block_nx3')}$
     ${GPU_UPDATE_DEVICE('courantpar, dtdiffpar')}$
     ${GPU_UPDATE_DEVICE('flux_adaptive_diffusion, flux_ad_min, flux_ad_scale')}$
+    ${GPU_UPDATE_DEVICE('hlld_blend_pjump, hlld_blend_compress, hlld_blend_width')}$
 
   end subroutine read_par_files
 
