@@ -1,0 +1,69 @@
+ ! One fast wave in a uniform plasma, in a periodic box (see mod_usr.fpp and
+ ! README.md): the upstream state of the theta_Bn = 45, M_A = 3 shock as
+ ! shock_frame has it with shock_speed = -u2, the fast wave at the critical
+ ! angle, 32 cells per wavelength. make_pars.py writes the par files of the
+ ! study. This is the build reference and a runnable example:
+ !    mkdir -p output && mpirun -np 4 ./agile -i agile.par
+ &usr_list
+   q0         = 1.00000000000000000d+00, 1.93255919469888515d+00, -0.00000000000000000d+00, 0.00000000000000000d+00, 1.00000000000000000d+00, 7.91515719612356894d-01, 7.91515719612356783d-01, 0.00000000000000000d+00
+   dq         = 9.27407302264582172d-03, -2.97935801141619230d-03, 1.48744725436265463d-02, 0.00000000000000000d+00, 1.54567883710763718d-02, 9.15538642470112470d-03, -1.71989039672386791d-03, 0.00000000000000000d+00
+   wave_k     = 1.84626119513739195d+00, 9.82808829830755215d+00, 0.0d0
+   fourier_dt = 0.01d0
+ /
+
+ &filelist
+   base_filename    = 'output/wave_damping'
+   autoconvert      = F
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   itsave(1,2)      = 0
+   dtsave_log       = 0.1d0
+   dtsave_dat       = 2.0d0
+ /
+
+ &stoplist
+   time_max         = 2.0d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld_blend'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+ /
+
+ &boundlist
+   typeboundary_min1 = 8*'periodic'
+   typeboundary_max1 = 8*'periodic'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 16
+   refine_max_level   = 1
+   block_nx1          = 58
+   block_nx2          = 32
+   block_nx3          = 4
+   domain_nx1         = 174
+   domain_nx2         = 32
+   domain_nx3         = 4
+   xprobmin1          = 0.0d0
+   xprobmax1          = 5.41635172008034127d-01
+   xprobmin2          = 0.0d0
+   xprobmax2          = 1.01749187598589766d-01
+   xprobmin3          = 0.0d0
+   xprobmax3          = 1.25000000000000007d-02
+ /
+
+ &paramlist
+   courantpar       = 4.67464713903288809d-01
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /

@@ -519,6 +519,33 @@ Lessons for runs like these:
 - At 64 cells per incident wavelength the backward slow wave (15–20 cells
   per wavelength) arrives at 0.74–0.86 of the theory.
 
+## Fast-wave damping (`tests/mhd/wave_damping`)
+
+A study, not part of any suite: the pilot's θ_c fast wave (λ = 0.1) in the
+uniform upstream and downstream states, moving as in shock_frame with
+`shock_speed = -u2`, in a periodic box to t = 2, at 32, 64 and 128 cells
+per wavelength. `mod_usr.fpp` writes the Fourier components at k, 2k and
+3k every 0.01, so the runs keep only their first and last snapshot, and
+`damping.py` projects them on the eigenvectors. `run_damping.sh` runs all
+twenty (about 8 h on 6 cores) into `tests/mhd/output/wave_damping/`. What
+it means for the shock runs:
+
+- Measure the scheme at ε = 10⁻⁴. At 0.01 the wave breaks after
+  t_b = 0.45–0.8 (∝ 1/ε) and loses more than the scheme takes, but that
+  loss is physics: the fundamental follows the inviscid simple wave
+  (`damping.inviscid`: Fubini, then Blackstock) to 4% at N = 64 and 1% at
+  128, and past t_b the scheme's own damping no longer adds.
+- A young wave's damping rate falls as N^−3.1: 0.042 upstream and 0.063
+  downstream at N = 64, 2% and 3% of the amplitude by t = 0.5. It then
+  grows 1.5–2.3 times as the van Leer limiter clips the crests (the third
+  harmonic reaches 0.11, by t ≈ 1.2 at N = 64), so give ν with the wave's
+  age.
+- At 64 cells per wavelength the scheme can leave a θ_c run up to 9%
+  below the linear theory by t = 1 (2% on the incident wave, 7% on the
+  transmitted one); 128 cells cut that to an eighth. The pilot's ε = 0.0025
+  θ_c run is 3% below; the further 17–20% at ε = 0.01 is nonlinear (the
+  trapped transmitted wave breaks), not the scheme.
+
 ## Writing a new simulation case (`mod_usr.fpp`)
 
 Every case directory has a `mod_usr.fpp` defining `module mod_usr` with a

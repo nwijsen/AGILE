@@ -23,7 +23,7 @@ config.mk
 *.log.shfp.*
 # the rho convergence study's runs (tests/rho/convergence/run_convergence.sh)
 tests/rho/output/
-# the shock-wave pilot's runs (tests/mhd/shock_wave_pilot/run_pilot.sh)
+# runs of the studies tests/mhd/shock_wave_pilot and tests/mhd/wave_damping
 tests/mhd/output/
 !**/correct_output/**
 
