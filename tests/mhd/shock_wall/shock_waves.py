@@ -620,16 +620,23 @@ class SwitchOn:
     on Im omega = sigma, sampled uniformly in Re omega over omega_N +- span
     |omega_N|. The sampling makes the result periodic in t with period
     2.5 tmax, and sigma = alias/period damps the periodic copies by
-    exp(-alias): use it up to t = tmax."""
+    exp(-alias): use it up to t = tmax.
 
-    def __init__(self, inter, tmax, span=60.0, alias=14.0):
+    nu > 0 damps the shock's response at the rate nu, as a scheme damps the
+    waves it carries: the response at omega is the undamped one at omega +
+    i nu, D(Omega + i nu/k_t) at the trace speed Omega = omega/k_t, while
+    the forcing stays at omega. The modes the shock emits then decay at nu
+    in time; the incident wave, the input, is not damped."""
+
+    def __init__(self, inter, tmax, span=60.0, alias=14.0, nu=0.0):
         self.inter = inter
+        self.nu = nu
         period = 2.5 * tmax
         self.dw = 2 * math.pi / period
         self.sigma = alias / period
         m = int(math.ceil(span * abs(inter.omega_n) / self.dw))
         self.n = np.arange(-m, m + 1)
-        om = inter.omega_n + self.n * self.dw + 1j * self.sigma
+        om = inter.omega_n + self.n * self.dw + 1j * (self.sigma + nu)
         resp = Response(inter)
         out = [resp.solve(w) for w in om]
         self.kx = np.array([o[0] for o in out])            # (nw, 6)
