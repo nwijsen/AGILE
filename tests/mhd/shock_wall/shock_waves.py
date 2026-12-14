@@ -18,6 +18,14 @@ displacement:
 
     python shock_waves.py -i agile.par -i wave.par
 
+That is the steady response. A run whose wave fills the upstream at t = 0
+starts from a flat shock that the wave hits everywhere at once; SwitchOn is
+the linear response to that, which tends to the steady one, slowly near the
+angle of incidence where the transmitted fast wave turns evanescent.
+--switch-on T prints its ripple up to t = T, and when it settles:
+
+    python shock_waves.py -i agile.par -i wave.par --switch-on 2
+
 Everything is computed in the normal incidence frame of the shock and
 returned in the frame of the run: the wall (downstream rest) frame of
 shock_wall or the shock frame of shock_frame, which shock_rh.py reads from
@@ -89,6 +97,17 @@ def flux_jacobian(q, gamma, d, h=1e-30):
         dq[j] += 1j * h
         jac[:, j] = flux(dq, gamma, d).imag / h
     return jac
+
+
+def jump_terms(q1, q2, gamma):
+    """What the linearised jump conditions are made of: the x flux
+    Jacobians upstream and downstream, and the jumps of the y and z fluxes
+    and of the conserved variables across the unperturbed shock"""
+    jump = lambda f: f(q2) - f(q1)               # noqa: E731
+    return (flux_jacobian(q1, gamma, 0), flux_jacobian(q2, gamma, 0),
+            jump(lambda q: flux(q.astype(complex), gamma, 1)).real,
+            jump(lambda q: flux(q.astype(complex), gamma, 2)).real,
+            jump(lambda q: conserved(q, gamma)).real)
 
 
 def fast_slow_speeds(rho, p, b, gamma, n):
@@ -345,16 +364,10 @@ class Interaction:
 
     # -- the jump conditions -------------------------------------------------
     def _solve(self):
-        g = self.sol.gamma
         rows = [0, 1, 2, 3, 4, 6, 7]       # mass, momentum, energy, B_y, B_z
-        j1 = flux_jacobian(self.q1, g, 0)
-        j2 = flux_jacobian(self.q2, g, 0)
+        j1, j2, dG, dH, dU = jump_terms(self.q1, self.q2, self.sol.gamma)
         ky, kz = self.kt
         om = self.omega_n
-        jump = lambda f: f(self.q2) - f(self.q1)               # noqa: E731
-        dG = jump(lambda q: flux(q.astype(complex), g, 1)).real
-        dH = jump(lambda q: flux(q.astype(complex), g, 2)).real
-        dU = jump(lambda q: conserved(q, g)).real
         cxi = -1j * ky * dG - 1j * kz * dH + 1j * om * dU
         mat = np.zeros((8, 7), dtype=complex)
         for m, mode in enumerate(self.modes):
@@ -500,6 +513,231 @@ def families(inter):
     return out
 
 
+# ---------------------------------------------------------------------------
+# the response to a wave switched on at t = 0
+# ---------------------------------------------------------------------------
+
+def root_family(inter, om, kx):
+    """FAMILIES index of the downstream root kx at a complex frequency om:
+    which factor of the dispersion relation it satisfies (Alfven or
+    magnetosonic), which magnetosonic phase speed w/k it is closer to (fast
+    or slow) and the sign of Re(w sqrt(rho)/k.B) (+/-), with w = om - k.v.
+
+    For complex k the fast and slow branches meet at branch points. Near
+    one, a fast and a slow root sit on the same branch and take the same
+    family, leaving the other one empty at that frequency. That is wanted:
+    their amplitudes there partly cancel, and split between two families
+    they would put that part into both."""
+    q2, g = inter.q2, inter.sol.gamma
+    k = np.array([kx, *inter.kt], dtype=complex)
+    rho, v, p, b = q2[0], q2[1:4], q2[4], q2[5:8]
+    w = om - k @ v
+    k2, kb = k @ k, k @ b
+    a2, ca2 = g * p / rho, (b @ b) / rho
+    res_a = abs(w**2 - kb**2 / rho) / (abs(w)**2 + abs(kb)**2 / rho)
+    v2 = w**2 / k2
+    # the magnetosonic phase speeds squared for this (complex) k
+    cos2 = kb**2 / (k2 * (b @ b))
+    disc = np.sqrt((a2 + ca2)**2 - 4 * a2 * ca2 * cos2)
+    vf2, vs2 = 0.5 * (a2 + ca2 + disc), 0.5 * (a2 + ca2 - disc)
+    if abs(vf2) < abs(vs2):
+        vf2, vs2 = vs2, vf2
+    res_m = min(abs(v2 - vf2), abs(v2 - vs2)) / abs(vf2)
+    sign = '+' if (w * math.sqrt(rho) / kb).real > 0 else '-'
+    if res_a < res_m:
+        return FAMILIES.index('alfven' + sign)
+    if abs(v2 - vf2) < abs(v2 - vs2):
+        return FAMILIES.index('fast')
+    return FAMILIES.index('slow' + sign)
+
+
+class Response:
+    """The linear response of the shock at a complex NIF frequency omega,
+    Im omega > 0: the jump conditions of Interaction, with the six
+    downstream modes that decay away from the shock (Im k_x > 0, the causal
+    ones), forced by the incident wave.
+
+    Interaction drops the B_x row, which is empty, and checks [n.B] = 0
+    after the solve: [E_t] = 0 makes d[n.B]/dt vanish. That fixes [n.B] for
+    omega /= 0 only. At omega = 0 the seven rows admit a static ripple with
+    [n.B] /= 0, a pole of the response that a div-free run cannot excite. So
+    [n.B] = 0 is an eighth row here (scaled by u1 to the size of the flux
+    rows), and the consistent 8 x 7 system is solved by least squares."""
+
+    ROWS = [0, 1, 2, 3, 4, 6, 7]       # mass, momentum, energy, B_y, B_z
+
+    def __init__(self, inter):
+        self.inter = inter
+        g, q1, q2 = inter.sol.gamma, inter.q1, inter.q2
+        self.ax = matrix(q2, g, [1, 0, 0])
+        self.at = matrix(q2, g, [0, *inter.kt])
+        j1, self.j2, self.dG, self.dH, self.dU = jump_terms(q1, q2, g)
+        self.u1 = inter.sol.u1
+        self.dbt = q2[6:8] - q1[6:8]
+        self.rhs = np.concatenate([(j1 @ inter.inc)[self.ROWS], [self.u1 * inter.inc[5]]])
+
+    def solve(self, om):
+        """At frequency om: the six k_x (the entropy mode first), the modes'
+        fields (6, 8) times their amplitudes, and the shock displacement"""
+        ky, kz = self.inter.kt
+        q2 = self.inter.q2
+        roots, vecs = np.linalg.eig(np.linalg.solve(self.ax, om * np.eye(8) - self.at))
+        # entropy and div B share a root, as in Interaction._modes
+        ke = (om - ky * q2[2] - kz * q2[3]) / q2[1]
+        order = np.argsort(np.abs(roots - ke))
+        kxs, cols = [ke], [np.eye(8, dtype=complex)[0]]
+        for j in order[2:]:
+            if roots[j].imag > 0:
+                kxs.append(roots[j])
+                cols.append(vecs[:, j])
+        if len(cols) != 6:
+            raise RuntimeError(f'{len(cols)} downstream modes decay away from the '
+                               f'shock at omega = {om}, expected 6')
+        mat = np.zeros((8, 7), dtype=complex)
+        for m, r in enumerate(cols):
+            mat[:, m] = self.j2 @ r
+        mat[:, 6] = -1j * ky * self.dG - 1j * kz * self.dH + 1j * om * self.dU
+        a = np.zeros((8, 7), dtype=complex)
+        a[:7] = mat[self.ROWS]
+        a[7, :6] = [self.u1 * r[5] for r in cols]
+        a[7, 6] = -1j * self.u1 * (ky * self.dbt[0] + kz * self.dbt[1])
+        x = np.linalg.lstsq(a, self.rhs, rcond=None)[0]
+        return np.array(kxs), np.array(cols) * x[:6, None], x[6]
+
+
+class SwitchOn:
+    """The linear response when the incident wave starts hitting the flat
+    shock at t = 0, as in a run whose wave fills the upstream at t = 0.
+
+    In the NIF phase convention of plot_waves.py the shock displacement is
+    Re(c(t) exp(i(k_t.x_tN - omega_N t))) and the downstream perturbation
+    Re(q(t, x_N) exp(i(k_t.x_tN - omega_N t))). c tends to Interaction.xi
+    and q to the six-mode field as t grows, where there is a steady state;
+    q also holds each mode's front.
+
+    The forcing exp(-i omega_N t) H(t) has the Laplace transform i/(omega -
+    omega_N); the response is the Bromwich integral of that times Response,
+    on Im omega = sigma, sampled uniformly in Re omega over omega_N +- span
+    |omega_N|. The sampling makes the result periodic in t with period
+    2.5 tmax, and sigma = alias/period damps the periodic copies by
+    exp(-alias): use it up to t = tmax."""
+
+    def __init__(self, inter, tmax, span=60.0, alias=14.0):
+        self.inter = inter
+        period = 2.5 * tmax
+        self.dw = 2 * math.pi / period
+        self.sigma = alias / period
+        m = int(math.ceil(span * abs(inter.omega_n) / self.dw))
+        self.n = np.arange(-m, m + 1)
+        om = inter.omega_n + self.n * self.dw + 1j * self.sigma
+        resp = Response(inter)
+        out = [resp.solve(w) for w in om]
+        self.kx = np.array([o[0] for o in out])            # (nw, 6)
+        self.vec = np.array([o[1] for o in out])           # (nw, 6, 8)
+        self.xi = np.array([o[2] for o in out])            # (nw,)
+        self.fam = np.array([[root_family(inter, w, kx) for kx in row]
+                             for w, row in zip(om, self.kx)])
+        self.fam[:, 0] = 0                                  # the entropy mode
+        # the forcing, times exp(i omega_N t) for the envelope
+        self.f = 1j / (self.n * self.dw + 1j * self.sigma)
+
+    def _invert(self, ts, g):
+        ts = np.asarray(ts, dtype=float)
+        ph = np.exp(-1j * np.outer(ts, self.n * self.dw))
+        return ((np.exp(self.sigma * ts) / (2 * math.pi) * self.dw)[:, None]
+                * (ph @ g.reshape(len(self.n), -1)))
+
+    def ripple(self, ts):
+        """c(t) at the times ts"""
+        return self._invert(ts, self.f * self.xi)[:, 0]
+
+    def field(self, ts, xn, family=None, taper=0.25, chunk=256):
+        """q(t, x_N) at the times ts and distances xn >= 0 behind the shock,
+        shape (len(ts), len(xn), 8); with family (a FAMILIES name) only that
+        family's modes. A Gaussian taper of width taper span |omega_N| in
+        frequency removes the Gibbs ripples of the truncated integral at the
+        mode fronts, smoothing them over a time of order 1/(taper span
+        omega_N), far below a wave period."""
+        ts = np.atleast_1d(np.asarray(ts, dtype=float))
+        xn = np.atleast_1d(np.asarray(xn, dtype=float))
+        w = self.f * np.exp(-(self.n / (taper * self.n.max()))**2) * self.dw / (2 * math.pi)
+        coef = np.exp(self.sigma * ts)[:, None] * np.exp(-1j * np.outer(ts, self.n * self.dw)) * w
+        # the roots to sum over, (frequency, mode) pairs
+        iw, im = np.nonzero(self.fam >= 0 if family is None
+                            else self.fam == FAMILIES.index(family))
+        kx, vec, coef = self.kx[iw, im], self.vec[iw, im], coef[:, iw]
+        out = np.empty((len(ts), len(xn), 8), dtype=complex)
+        for i in range(0, len(xn), chunk):
+            e = np.exp(1j * kx[:, None] * xn[None, i:i + chunk])
+            for j, c in enumerate(coef):
+                out[j, i:i + chunk] = (c[:, None] * e).T @ vec
+        return out
+
+    def downstream(self, x, y, z, t):
+        """Perturbation of the primitive variables behind the shock at time
+        t, (..., 8), as Interaction.downstream; where x_N < 0 the value at
+        the shock"""
+        x, y, z = np.broadcast_arrays(*(np.asarray(a, dtype=float) for a in (x, y, z)))
+        xn, yn, zn = self.inter.nif_coords(x, y, z, t)
+        u, inv = np.unique(np.maximum(xn, 0.0), return_inverse=True)
+        q = self.field([t], u)[0][inv.reshape(xn.shape)]
+        kt = self.inter.kt
+        ph = np.exp(1j * (kt[0] * yn + kt[1] * zn - self.inter.omega_n * t))
+        return (q * ph[..., None]).real
+
+    def shock_displacement(self, y, z, t):
+        """xi(y, z, t), as Interaction.shock_displacement"""
+        _, yn, zn = self.inter.nif_coords(0.0, y, z, t)
+        ph = self.inter.kt[0] * yn + self.inter.kt[1] * zn - self.inter.omega_n * t
+        return (self.ripple([t])[0] * np.exp(1j * ph)).real
+
+
+def switch_on_summary(inter, tmax, n=10, tol=0.1):
+    """The ripple of SwitchOn against the steady xi up to tmax, as text"""
+    swon = SwitchOn(inter, tmax)
+    ts = tmax * np.arange(1, n + 1) / n
+    c = swon.ripple(ts) / inter.xi
+    out = ['  ripple c(t) of a wave that starts hitting the flat shock at t = 0, '
+           'against the steady xi:',
+           f'  {"t":>10s}{"|c/xi|":>9s}{"phase":>9s}']
+    out += [f'  {t:>10.4g}{abs(v):>9.3f}{math.degrees(np.angle(v)):>+8.1f}°'
+            for t, v in zip(ts, c)]
+    tt = tmax * np.arange(1, 401) / 400
+    off = np.abs(swon.ripple(tt) / inter.xi - 1) > tol
+    if off[-1]:
+        out.append(f'  |c/xi - 1| > {tol:g} still at t = {tmax:g}')
+    else:
+        settled = tt[np.nonzero(off)[0][-1] + 1] if off.any() else 0.0
+        out.append(f'  |c/xi - 1| < {tol:g} from t = {settled:.3g} on')
+    return '\n'.join(out)
+
+
+def critical_angle(par, step=0.25, iterations=50):
+    """The angle of incidence of a fast wave (k in the x-y plane, degrees)
+    above which a mode the shock transmits is evanescent: the transmitted
+    fast wave's group velocity along the normal has gone to zero. The first
+    such angle in steps of step from 60 degrees, then bisection; returns the
+    last angle at which every transmitted mode still propagates."""
+    sol = ShockSolution(par)
+
+    def evanescent(ang):
+        a = math.radians(ang)
+        usr = dict(par.get('usr_list', {}), wave_mode='fast', wave_dir=1,
+                   wave_k=[math.cos(a), math.sin(a), 0.0])
+        inter = Interaction(sol, IncidentWave(sol, dict(par, usr_list=usr)))
+        return any(m['vgx'] is None for m in inter.modes)
+
+    hi = next(a for a in np.arange(60.0, 90.0, step) if evanescent(a))
+    lo = hi - step
+    for _ in range(iterations):
+        mid = 0.5 * (lo + hi)
+        if evanescent(mid):
+            hi = mid
+        else:
+            lo = mid
+    return lo
+
+
 def sweep(files, mode, plane='xy', s=1, nang=179):
     """Theory against the angle of incidence (k in the x-y or x-z plane,
     from -89 to 89 degrees to the normal). The response does not depend on
@@ -591,6 +829,9 @@ def main():
     ap.add_argument('--save', metavar='PATH', help='--sweep: write the figure here')
     ap.add_argument('--frame', choices=['wall', 'shock'],
                     help='override the frame of the run read from the par files')
+    ap.add_argument('--switch-on', type=float, metavar='T',
+                    help='also print the ripple of a wave that starts hitting '
+                    'the flat shock at t = 0, up to t = T')
     args = ap.parse_args()
     override = {}
     for key, name in (('mode', 'wave_mode'), ('k', 'wave_k'), ('dir', 'wave_dir'),
@@ -621,6 +862,9 @@ def main():
     print(wave.summary())
     print('  ---- linear response of the shock ----')
     print(inter.summary())
+    if args.switch_on:
+        print()
+        print(switch_on_summary(inter, args.switch_on))
 
 
 if __name__ == '__main__':

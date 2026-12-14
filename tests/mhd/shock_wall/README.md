@@ -122,17 +122,39 @@ python shock_waves.py -i agile.par -i wave.par
 python shock_waves.py -i agile.par --mode slow --k 6 4 0     # override
 ```
 
+That is the steady response. A wave that fills the upstream at t = 0 (no
+`wave_front`) hits the flat shock everywhere at once, and the shock and
+the downstream take a while to settle: at 75 degrees in the x-y plane
+until t ~ 6 for a wavelength of 0.1 (it scales with the wavelength). At
+the critical angle, where the transmitted fast wave turns evanescent
+(79.4 degrees here), they never settle. `--switch-on T` prints the
+response to that start up to t = T, and when it comes within 10% of the
+steady one:
+
+```bash
+python shock_waves.py -i agile.par -i wave.par --switch-on 2
+```
+
 `plot_waves.py` measures the same in a run: the shock surface row by row
 (a mass-deficit estimate), its Fourier component at the wave's (k_y, k_z),
-and a least-squares fit of the six downstream modes. It prints run against
-theory, plots the profiles and the ripple, and over several snapshots the
-coherent mean of each amplitude (`--tmin` sets the first snapshot,
-`--quiet` prints only that); `--reflected yes` adds the backward fast wave a
-wall or an outflow sends back:
+and the downstream perturbation behind the shock. A wave that fills the
+upstream at t = 0 and ripples the shock is compared with the switch-on
+response: the downstream is fitted family by family (entropy, fast,
+slow±, Alfvén±) with that response's fields. Any other wave, or
+`--steady`, is compared with the steady response, a least-squares fit of
+the six downstream modes. `plot_waves.py` prints run against theory and
+the largest |∇·B|Δx/|B|, and plots the profiles and the ripple. Over
+several snapshots it prints
+the coherent mean of each amplitude (`--tmin` sets the first snapshot,
+`--quiet` prints only that). `--reflected yes` adds the backward fast wave
+a wall or an outflow sends back:
 
 ```bash
 python plot_waves.py -i agile.par -i wave.par output/wave00*.dat --save w.png
 ```
+
+[`../shock_wave_pilot`](../shock_wave_pilot/README.md) runs a fast wave at
+three angles of incidence in both cases against this theory.
 
 For normal incidence (k along x) the shock oscillates instead of
 rippling; give many snapshots (`dtsave_dat` a fraction of the period). The

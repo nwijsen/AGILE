@@ -64,7 +64,9 @@ The waves the shock emits leave the domain, so the downstream becomes
 periodic and a run can be analysed over many wave periods. `plot_waves.py
 --tmin` sets where that starts; it prints the coherent mean of each mode's
 complex amplitude and, with `--reflected yes` (the default here), the
-backward fast wave the outflow sends back.
+backward fast wave the outflow sends back. Once the downstream is
+periodic, `--steady` compares it with the steady response, which costs
+less over a long run than the default switch-on response.
 
 ## A shock at rest locks to its cell
 

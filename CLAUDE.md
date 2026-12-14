@@ -470,6 +470,19 @@ and the initial state.
   its `eigenmode` in step with `upstream_eigenmode`), `plot_waves.py` (a run
   against that theory) and `view_shock_3d.py` (pyvista, the `viz3d` extra).
   They read the frame from `typeboundary_max1`.
+- **Compare a run with the switch-on response, not the steady one.** A
+  wave that fills the upstream at t = 0 hits the flat shock everywhere at
+  once. `shock_waves.SwitchOn` is the linear response to that: a Bromwich
+  integral of the jump conditions at complex frequency (`Response`). The
+  steady `Interaction` is its limit as t → ∞. Near the critical angle of
+  the transmitted fast wave that limit comes late (t ~ 6 at 75° for
+  λ = 0.1) or never (at the critical angle). `plot_waves.py` uses
+  `SwitchOn` for such runs, both for the downstream density its shock
+  locator subtracts and to fit the transmitted waves family by family.
+  `Response` has [n·B] = 0 as an eighth row: the seven rows alone admit a
+  static ripple at ω = 0, a pole that adds an undamped oscillation.
+  `root_family` gives a fast and a slow root the same family near their
+  branch point on purpose, because their amplitudes partly cancel there.
 
 ## MHD shock in its own frame (`tests/mhd/shock_frame`)
 
@@ -488,6 +501,23 @@ and wave code: keep the two, and the Python, in step.
   downstream to `rh_tol = 5e-3`.
 - `plot_waves.py` averages each mode's complex amplitude over the
   snapshots; the mean of the moduli would keep the noise.
+
+## Shock-wave pilot (`tests/mhd/shock_wave_pilot`)
+
+A study, not part of any suite: a fast wave into the θ_Bn = 45°, M_A = 3
+shock at 53°, 75° and the critical angle θ_c = 79.36°. It runs in
+shock_wall and in shock_frame with `shock_speed = -u2`, with pure HLLD and
+ε = 0.0025 as checks. `run_pilot.sh` builds both cases in their own
+directories and runs the nine runs (4.5 h on 4 cores) into
+`tests/mhd/output/shock_wave_pilot/`; `make_results.sh` analyses them.
+Lessons for runs like these:
+
+- Compare with the switch-on response; then t = 0.4 is enough at every
+  angle.
+- Near θ_c keep ε ≤ 0.0025, or t ≲ 0.35 at ε = 0.01: the trapped fast
+  wave makes the response nonlinear.
+- At 64 cells per incident wavelength the backward slow wave (15–20 cells
+  per wavelength) arrives at 0.74–0.86 of the theory.
 
 ## Writing a new simulation case (`mod_usr.fpp`)
 
