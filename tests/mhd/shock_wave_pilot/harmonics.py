@@ -36,7 +36,8 @@ phase convention of plot_waves.py:
      2 k_y ripple and 2 k_t field made at the shock, and how they scale
      with eps;
   6. the trapped transmitted fast wave's own steepening: sigma_tr(t), the
-     integral of its amplitude at the front over the amplitude at which it
+     integral of its amplitude at the front (FRONT_LAMBDA behind the
+     shock, the same stretch at every resolution) over the amplitude at which it
      breaks after its t_b (that of wave_damping's trans runs), against its
      harmonic 2 k_t / k_t at the front;
   7. the phase of the fundamental ripple against the driven theory and
@@ -48,7 +49,9 @@ phase convention of plot_waves.py:
     python harmonics.py --replot        # report from the caches
 
 writes <run>/harmonics.npz per run, and OUTDIR/harmonics.txt (also
-printed) and OUTDIR/harmonics.png.
+printed), OUTDIR/harmonics.png (the pilot's runs) and, once any of them is
+analysed, OUTDIR/harmonics_scan.png (the amplitude scan at theta_c, SCAN)
+and OUTDIR/harmonics_breaking.png ((A) across the scan).
 """
 
 import argparse
@@ -72,18 +75,28 @@ from damping import inviscid  # noqa: E402  (before anything imports this direct
 
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_wave_pilot')
 DAMPING = os.path.join(HERE, '..', 'output', 'wave_damping')
-RUNS = ['wall_ac_hlld_blend', 'frame_ac_hlld_blend', 'wall_ac_hlld',
-        'wall_ac_hlld_blend_e00025', 'wall_a53_hlld_blend', 'frame_a53_hlld_blend',
-        'wall_a75_hlld_blend', 'frame_a75_hlld_blend']
+PILOT = ['wall_ac_hlld_blend', 'frame_ac_hlld_blend', 'wall_ac_hlld',
+         'wall_ac_hlld_blend_e00025', 'wall_a53_hlld_blend', 'frame_a53_hlld_blend',
+         'wall_a75_hlld_blend', 'frame_a75_hlld_blend']
+# the amplitude scan at theta_c (make_pars.SCAN, CHECKS), with the pilot's
+# eps = 0.01 run among them; the smallest eps is the reference
+SCAN = ['wall_ac_hlld_blend_e002_t06', 'wall_ac_hlld_blend', 'wall_ac_hlld_blend_e0005_t15',
+        'wall_ac_hlld_blend_e00025_t2', 'wall_ac_hlld_blend_e0001_t25', 'wall_ac_hlld_blend_n128']
+RUNS = PILOT + [n for n in SCAN if n not in PILOT]
 UP_CELLS = 16           # the upstream window
 FRONT_CELLS = 16        # the downstream fit behind the window's start, for locate()
+FRONT_LAMBDA = (0.125, 0.375)   # the trapped wave's front, in incident wavelengths behind the
+                                # shock beyond 2|xi|: 8 to 24 cells at 64 per wavelength
 NU_1K = (0.0, 0.08)     # the scheme's damping at 64 cells per wavelength (wave_damping)
 NU_2K = (0.0, 0.55)     # and at 32, the 2 k modes: a bracket
 EPS_TRANS = 0.01        # wave_damping's transmitted wave: amplitude
 FAMS = sw.FAMILIES
 INK, INK2, GRID = '#191919', '#666666', '#e6e6e6'
 COLOURS = {'wall_ac_hlld_blend': '#257de0', 'frame_ac_hlld_blend': '#f47230',
-           'wall_ac_hlld': '#00b894', 'wall_ac_hlld_blend_e00025': '#6a4ce2'}
+           'wall_ac_hlld': '#00b894', 'wall_ac_hlld_blend_e00025': '#6a4ce2',
+           'wall_ac_hlld_blend_e002_t06': '#ee7fac', 'wall_ac_hlld_blend_e0005_t15': '#f2a600',
+           'wall_ac_hlld_blend_e00025_t2': '#6a4ce2', 'wall_ac_hlld_blend_e0001_t25': '#008a17',
+           'wall_ac_hlld_blend_n128': '#00b894'}
 
 
 # ---------------------------------------------------------------------------
@@ -315,6 +328,7 @@ def process(name, quiet=False):
     scale = pw.scales(sol)
     x_end = sol.sponge_start if sol.frame == 'shock' else sol.xmax
     k_tr, l_tr, tb_tr = trapped_mode(inter)
+    lam = 2 * math.pi / np.linalg.norm(wave.kvec)
     # pass 1: what the snapshots give without the driven theory
     snaps = []
     for fname in files:
@@ -366,12 +380,14 @@ def process(name, quiet=False):
         envs = envs_single = []
         if t > 0 and win.sum() >= 4:
             front = xn[win] <= lo + FRONT_CELLS * dx
+            at = ((xn[win] >= FRONT_LAMBDA[0] * lam + 2 * abs(inter.xi))
+                  & (xn[win] <= FRONT_LAMBDA[1] * lam + 2 * abs(inter.xi)))
             F1 = family_fields(th1[0.0], t, xn[win])
             r1 = fit(s['E1'][win], F1, scale)
             out['f1'][j] = [r1['amps'].get(f, nan) for f in FAMS]
             out['f1_share'][j] = [r1['share'][f] for f in FAMS]
             out['f1_proj'][j], out['f1_mis'][j] = r1['proj'], r1['misfit']
-            fast1 = np.mean(F1['fast'][front] @ l_tr)
+            fast1 = np.mean(F1['fast'][at] @ l_tr)
             out['tr1'][j] = r1['amps'].get('fast', nan) * fast1
             fronts = {}
             for i_nu, nu in enumerate(NU_2K):
@@ -380,7 +396,7 @@ def process(name, quiet=False):
                 out['f2'][i_nu, j] = [r2['amps'].get(f, nan) for f in FAMS]
                 out['f2_proj'][i_nu, j], out['f2_mis'][i_nu, j] = r2['proj'], r2['misfit']
                 out['f2_rms'][i_nu, j] = r2['rms_run'], r2['rms_th'], r2['rms_res']
-                fast2 = np.mean(F2['fast'][front] @ l_tr)
+                fast2 = np.mean(F2['fast'][at] @ l_tr)
                 out['tr2'][i_nu, j] = r2['amps'].get('fast', nan) * fast2
                 out['tr2_drv'][i_nu, j] = fast2
                 fronts[nu] = {f: v[front] for f, v in F2.items()}
@@ -444,7 +460,8 @@ def label(r):
     ang = 'θ_c' if r['angle'] > 79 else f'{r["angle"]:.0f}°'
     scheme = 'hlld' if r['name'].endswith('hlld') else 'hlld_blend'
     setup = 'wall' if r['frame'] == 'wall' else 'shock_frame'
-    return f'{setup}, {scheme}, {ang}, ε = {r["eps"]:g}'
+    res = '' if cells(r) == 64 else f', {cells(r)} cells/λ'
+    return f'{setup}, {scheme}, {ang}, ε = {r["eps"]:g}{res}'
 
 
 def capped(dws, nus, ts):
@@ -466,23 +483,28 @@ def capped(dws, nus, ts):
     return out, inter.omega_n
 
 
+def cells(r):
+    """cells per incident wavelength (0.1)"""
+    return int(round(0.1 / r['dx']))
+
+
 def reference(r, ages):
-    """What the scheme makes of the incident wave at the ages: at 0.01 the
-    wave_damping run up_n64 (|A_1|, |A_2|, |A_3|), at other amplitudes the
-    simple wave's B_1 times |A_1| of up_n64_e00001 (the scheme alone; NaN
-    for the harmonics)"""
+    """What the scheme makes of the incident wave at the ages, at the run's
+    resolution N: at 0.01 the wave_damping run up_nN (|A_1|, |A_2|, |A_3|),
+    at other amplitudes the simple wave's B_1 times |A_1| of up_nN_e00001
+    (the scheme alone; NaN for the harmonics)"""
     sig = np.asarray(ages) / r['t_b']
     if abs(r['eps'] - 0.01) < 1e-12:
-        t, a = damping_reference('up_n64')
+        t, a = damping_reference(f'up_n{cells(r)}')
         return [np.interp(ages, t, np.abs(a[m])) for m in range(3)]
-    t, a = damping_reference('up_n64_e00001')
+    t, a = damping_reference(f'up_n{cells(r)}_e00001')
     return [simple_wave(sig, 1) * np.interp(ages, t, np.abs(a[0])),
             np.full(np.shape(ages), np.nan), np.full(np.shape(ages), np.nan)]
 
 
 def run_report(r):
     t, dx, eps = r['t'], r['dx'], r['eps']
-    step = 0.1 if t[-1] > 0.5 else 0.05
+    step = 0.05 if t[-1] <= 0.5 else (0.1 if t[-1] <= 1.5 else 0.2)
     rows = rows_at(t, step)
     sig = r['age'] / r['t_b']
     ref = reference(r, r['age'])
@@ -491,8 +513,8 @@ def run_report(r):
            f'after {r["tb_tr"]:.3f}',
            '  1. arriving at the shock, per wave_amp: |A_m| against the inviscid simple wave B_m at '
            'sigma = age/t_b and what the scheme makes of it at that age (ref: '
-           + ('the wave_damping run up_n64' if abs(eps - 0.01) < 1e-12 else
-              'B_1 times |A_1| of wave_damping\'s up_n64_e00001') + '); arg(A_2/A_1^2) (the simple '
+           + (f'the wave_damping run up_n{cells(r)}' if abs(eps - 0.01) < 1e-12 else
+              f'B_1 times |A_1| of wave_damping\'s up_n{cells(r)}_e00001') + '); arg(A_2/A_1^2) (the simple '
            'wave: +-90)',
            '        t    age  sigma   |A1|    B1   ref1   |A2|    B2   ref2  arg    |A3|    B3   ref3']
     for j in rows:
@@ -549,6 +571,39 @@ def run_report(r):
             '    phase  ' + '  '.join(f'{deg(r["c"][j, 0] / r["c_4a"][0, j]):+6.1f}' for j in rows),
             '   offset  ' + '  '.join(f'{r["offset"][j] / dx:+6.3f}' for j in rows)]
     return '\n'.join(out)
+
+
+def breaking_numbers(r, res):
+    """When a theta_c run leaves the driven theory and its trapped wave
+    breaks (summary, (A)); NaN where it does not happen within the run"""
+    t = r['t']
+
+    def leaves(v):
+        return next((t[j] for j in range(len(t)) if t[j] > 0.05 and np.all(v[j:] < 0.95)), np.nan)
+
+    rat = np.abs(r['c'][:, 0] / r['c_4a'][0])
+    small = [m for m in res.values() if m['angle'] > 79 and cells(m) == 64 and m['frame'] == 'wall'
+             and m['name'].startswith('wall_ac_hlld_blend')]
+    ref = min(small, key=lambda m: (m['eps'], -m['t'][-1])) if small else None
+    leaves_ref = np.nan
+    if ref is not None and ref is not r and ref['eps'] < r['eps']:
+        ok = t <= ref['t'][-1]
+        rr = rat[ok] / np.interp(t[ok], ref['t'], np.abs(ref['c'][:, 0] / ref['c_4a'][0]))
+        leaves_ref = next((t[j] for j in range(len(rr)) if t[j] > 0.05 and np.all(rr[j:] < 0.95)), np.nan)
+    sigma1 = np.interp(1.0, r['sigma_tr'], t) if r['sigma_tr'][-1] > 1 else np.nan
+    a = np.abs(r['tr1']) / r['eps']
+    j = int(np.nanargmax(a))
+    grow = (t >= 0.1) & (t <= 0.6 * (sigma1 if np.isfinite(sigma1) else t[-1])) & np.isfinite(a)
+    p = np.polyfit(np.log(t[grow]), np.log(a[grow]), 1)[0] if grow.sum() >= 3 else np.nan
+    end = (t >= 0.75 * t[-1]) & np.isfinite(a)
+    p_end = np.polyfit(np.log(t[end]), np.log(a[end]), 1)[0] if end.sum() >= 3 else np.nan
+    # the driven theory's |A_tr|/eps at the front: the run's over its fast family factor
+    with np.errstate(invalid='ignore', divide='ignore'):
+        a_th = np.abs(r['tr1'] / r['f1'][:, FAMS.index('fast')]) / r['eps']
+    ok = np.isfinite(a_th)
+    th1 = np.interp(sigma1, t[ok], a_th[ok]) if np.isfinite(sigma1) else np.nan
+    return dict(leaves=leaves(rat), leaves_ref=leaves_ref, field=leaves(np.abs(r['f1_proj'])),
+                sigma1=sigma1, cap=a[j], t_cap=t[j], p=p, p_end=p_end, th1=th1)
 
 
 def summary(res):
@@ -631,19 +686,28 @@ def summary(res):
                    f'({deg(np.mean(r["f2_proj"][0, sel])):+.0f} deg)')
     # (A) and (C)
     out.append('')
-    out.append('(A), the transmitted fast wave at theta_c breaking: when sigma_tr reaches 1, and when the '
-               'run leaves the driven theory (|c1/c1_4a| and the k_t field projection below 0.95 for good):')
-    for n, r in res.items():
-        if r['angle'] < 79:
-            continue
-        t = r['t']
-        tb1 = np.interp(1.0, r['sigma_tr'], t) if r['sigma_tr'][-1] > 1 else np.nan
-        rat = np.abs(r['c'][:, 0] / r['c_4a'][0])
-        below = lambda v: next((t[j] for j in range(len(t)) if t[j] > 0.05 and np.all(v[j:] < 0.95)),  # noqa: E731
-                               np.nan)
-        out.append(f'   {n:<28s} sigma_tr = 1 at t = {tb1:.3f}; ripple below 0.95 from t = '
-                   f'{below(rat):.3f}, field from t = {below(np.abs(r["f1_proj"])):.3f}; |A_tr|/eps at '
-                   f't = 0.5, 1: {abs(at(r, "tr1", 0.5)) / r["eps"]:.2f}, {abs(at(r, "tr1", 1.0)) / r["eps"]:.2f}')
+    out.append('(A), the transmitted fast wave at theta_c breaking. Measured: when the run leaves the '
+               'driven theory for good (|c1/c1_4a| below 0.95; against the smallest eps run at 64 cells, '
+               'below 0.95 of its ratio, the scheme cancelling; the k_t field projection below 0.95), when '
+               'sigma_tr reaches 1, the largest |A_tr|/eps (the cap, and when), and p in |A_tr| ~ t^p over '
+               '0.1 <= t <= 0.6 t(sigma_tr = 1) and p_end over the last quarter of the run (a cap still '
+               'growing has p_end > 0.1), and th1, the driven theory\'s |A_tr|/eps at sigma_tr = 1. Predicted '
+               'from wall_ac_hlld_blend with sigma_tr ~ eps t^(3/2): the times times (0.01/eps)^(2/3), the cap '
+               'times (0.01/eps)^(1/3).')
+    breaking = {n: breaking_numbers(r, res) for n, r in res.items() if r['angle'] > 79}
+    base = breaking.get('wall_ac_hlld_blend')
+    out.append(f'   {"run":<30s}{"leaves 4a":>10s}{"smallest":>10s}{"field":>8s}{"sigma=1":>9s}'
+               f'{"cap":>7s}{"at t":>7s}{"p":>6s}{"p_end":>7s}{"th1":>6s}   predicted: leaves, sigma=1, cap')
+    for n, b in breaking.items():
+        r = res[n]
+        pred = ''
+        if base is not None and n != 'wall_ac_hlld_blend':
+            f = (0.01 / r['eps'])**(2 / 3)
+            pred = (f'{base["leaves"] * f:9.3f}{base["sigma1"] * f:9.3f}'
+                    f'{base["cap"] * (0.01 / r["eps"])**(1 / 3):7.2f}')
+        out.append(f'   {n:<30s}{b["leaves"]:10.3f}{b["leaves_ref"]:10.3f}{b["field"]:8.3f}'
+                   f'{b["sigma1"]:9.3f}{b["cap"]:7.2f}{b["t_cap"]:7.2f}{b["p"]:6.2f}{b["p_end"]:7.2f}'
+                   f'{b["th1"]:6.2f}  {pred}')
     out.append('')
     out.append('(C), detuning: the drift of arg(c1/c1_4a) over t >= 0.5 (deg per unit time), at theta_c:')
     for n, r in res.items():
@@ -679,15 +743,17 @@ def report(res):
 # the figure
 # ---------------------------------------------------------------------------
 
-def figure(res, path):
+def figure(res, names, path, ref, title):
+    """One row per run of names (those analysed), against the run ref in
+    grey"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
-    names = list(res)
-    fig, axes = plt.subplots(len(names), 4, figsize=(14.5, 2.15 * len(names) + 1.7),
-                             squeeze=False)
-    lo, hi = res.get('wall_ac_hlld_blend_e00025'), res.get('wall_ac_hlld_blend')
+    names = [n for n in names if n in res]
+    height = 2.15 * len(names) + 1.7
+    fig, axes = plt.subplots(len(names), 4, figsize=(14.5, height), squeeze=False)
+    lo = res.get(ref)
     for row, n in zip(axes, names):
         r = res[n]
         t, dx, eps = r['t'], r['dx'], r['eps']
@@ -728,11 +794,10 @@ def figure(res, path):
         # the second harmonic made at the shock, per (eps/0.01)^2
         ax = row[3]
         ax.set_yscale('log')
-        other = hi if r is lo else lo
-        if other is not None and r['angle'] > 79 and abs(other['eps'] - eps) > 1e-12:
-            ok2 = other['t'] > 0
-            ax.plot(other['t'][ok2], np.abs(other['c'][ok2, 1] - other['c_4b'][0, ok2]) / other['dx']
-                    / (other['eps'] / 0.01)**2, color=INK2, lw=1.0)
+        if lo is not None and r['angle'] > 79 and r is not lo:
+            ok2 = lo['t'] > 0
+            ax.plot(lo['t'][ok2], np.abs(lo['c'][ok2, 1] - lo['c_4b'][0, ok2]) / dx   # this run's cells
+                    / (lo['eps'] / 0.01)**2, color=INK2, lw=1.0)
         s2 = (eps / 0.01)**2
         made = [np.abs(r['c'][ok, 1] - r['c_4b'][i, ok]) / dx / s2 for i in (0, 1)]
         ax.fill_between(t[ok], made[0], made[1], color=col, alpha=0.3, lw=0)
@@ -763,16 +828,94 @@ def figure(res, path):
          ['k_y', '2k_y', 'switch-on', 'driven by A₁ (4a)', 'by A₂ (4b, ν = 0–0.55)']),
         ([Line2D([], [], marker='o', lw=0.8, ms=3.5, color=INK2), mk('D', mfc='none'),
           Line2D([], [], color=INK2, lw=1.0)],
-         ['ripple', 'field at k_t', 'ripple, ε = 0.0025']),
+         ['ripple', 'field at k_t', f'ripple, ε = {lo["eps"]:g}' if lo else '']),
         ([mk('s', mfc='none'), Line2D([], [], color=INK2, lw=1.0)],
-         ['measured − 4b, ν = 0–0.55', 'the other ε, θ_c'])]
-    fig.suptitle('The second harmonic in the shock-wave pilot: what arrives, the ripple at k_y and 2k_y, '
-                 'and what the arrival does not explain', x=0.01, ha='left', fontsize=11.5, color=INK)
-    fig.tight_layout(rect=(0, 0.055, 1, 0.985), h_pad=1.6)
+         ['measured − 4b, ν = 0–0.55', f'ε = {lo["eps"]:g}' if lo else ''])]
+    fig.suptitle(title, x=0.01, ha='left', fontsize=11.5, color=INK)
+    fig.tight_layout(rect=(0, 1.04 / height, 1, 0.985), h_pad=1.6)    # the legends below, in inches
     for ax, (h, lab) in zip(axes[-1], legends):
-        fig.legend(h, lab, loc='upper left', bbox_to_anchor=(ax.get_position().x0 - 0.02, 0.038),
+        fig.legend(h, lab, loc='upper left', bbox_to_anchor=(ax.get_position().x0 - 0.02, 0.72 / height),
                    ncol=2 if len(h) > 3 else 1, fontsize=7.5, frameon=False, labelcolor=INK,
                    columnspacing=1.0, handlelength=1.8)
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+
+
+def breaking_figure(res, names, path):
+    """(A) across the amplitude scan: the trapped wave at the front against
+    the driven theory, then over the theory at sigma_tr = 1 against
+    sigma_tr, and its harmonic 2 k_t / k_t over the inviscid simple
+    wave's"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import FixedLocator, FuncFormatter, NullFormatter
+    names = [n for n in names if n in res]
+    fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.6))
+    handles = []
+    for n in names:
+        r = res[n]
+        t, eps, st = r['t'], r['eps'], r['sigma_tr']
+        b = breaking_numbers(r, res)
+        col = COLOURS.get(n, '#257de0')
+        with np.errstate(invalid='ignore', divide='ignore'):
+            run = np.abs(r['tr1']) / eps
+            th = run / np.abs(r['f1'][:, FAMS.index('fast')])
+            k2 = np.abs(r['tr2'][0] / r['tr1'])
+        ok = (t > 0) & np.isfinite(th)
+        axes[0].loglog(t[ok], th[ok], color=col, lw=1.0)
+        axes[0].loglog(t[ok], run[ok], 'o', ms=2.6, color=col)
+        if np.isfinite(b['sigma1']):
+            axes[0].loglog([b['sigma1']], [b['th1']], 'D', ms=5.5, mfc='none', mew=1.1, color=INK)
+            axes[1].semilogx(st[ok], run[ok] / b['th1'], 'o-', ms=2.6, lw=0.8, color=col)
+        sel = ok & (st >= 0.2)
+        inviscid_ratio = simple_wave(st[sel], 2) / simple_wave(st[sel], 1)
+        axes[2].semilogx(st[sel], k2[sel] / inviscid_ratio, 'o-', ms=2.6, lw=0.8, color=col)
+        res_txt = '' if cells(r) == 64 else f', {cells(r)} cells/λ'
+        handles.append((Line2D([], [], marker='o', ms=3.5, lw=0.8, color=col), f'ε = {eps:g}{res_txt}'))
+    ref = next((res[n] for n in reversed(names) if cells(res[n]) == 64), None)
+    if ref is not None:                 # a sqrt(t) guide through the smallest eps run's theory at t = 0.4
+        with np.errstate(invalid='ignore', divide='ignore'):
+            th = np.abs(ref['tr1'] / ref['f1'][:, FAMS.index('fast')]) / ref['eps']
+        ok = np.isfinite(th) & (ref['t'] > 0)
+        c = np.interp(0.4, ref['t'][ok], th[ok]) / np.sqrt(0.4)
+        tt = np.array([0.08, 2.6])
+        axes[0].loglog(tt, c * np.sqrt(tt), color=INK2, lw=1.0, ls='--')
+        axes[0].annotate('∝ √t', (2.0, c * np.sqrt(2.0)), xytext=(-4, 6), textcoords='offset points',
+                         ha='right', fontsize=8.5, color=INK2)
+    axes[0].set(xlim=(0.08, 2.6), ylim=(0.6, 5.0), xlabel='t', ylabel='|A_tr| / ε')
+    axes[0].set_title('trapped wave at the front: run (dots), driven theory (lines),\n'
+                      '◇ the theory at σ_tr = 1', loc='left', fontsize=9.5, color=INK)
+    axes[1].axhline(1.0, color=INK2, lw=0.8)
+    axes[1].axvline(1.0, color=INK2, lw=0.8, ls=':')
+    axes[1].set(xlim=(0.05, 4.0), ylim=(0.3, 1.2), xlabel='σ_tr')
+    axes[1].set_title('run over the theory at σ_tr = 1', loc='left', fontsize=9.5, color=INK)
+    axes[2].axhline(1.0, color=INK2, lw=0.8)
+    axes[2].axvline(1.0, color=INK2, lw=0.8, ls=':')
+    axes[2].set(xlim=(0.2, 4.0), ylim=(0.0, 1.3), xlabel='σ_tr')
+    axes[2].set_title('its harmonic 2k_t / k_t over the inviscid simple wave\'s B₂/B₁', loc='left',
+                      fontsize=9.5, color=INK)
+    plain = FuncFormatter(lambda v, _: f'{v:g}')
+    ticks = [(axes[0].xaxis, [0.1, 0.2, 0.5, 1.0, 2.0]), (axes[0].yaxis, [0.6, 1.0, 1.5, 2.0, 3.0, 4.0]),
+             (axes[1].xaxis, [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 4.0]), (axes[2].xaxis, [0.2, 0.5, 1.0, 2.0, 4.0])]
+    for axis, tk in ticks:
+        axis.set_major_locator(FixedLocator(tk))
+        axis.set_major_formatter(plain)
+        axis.set_minor_formatter(NullFormatter())
+    for ax in axes:
+        ax.grid(color=GRID, lw=0.6, which='both')
+        ax.set_axisbelow(True)
+        for side in ('top', 'right'):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=INK2, labelsize=8, which='both')
+        ax.xaxis.label.set_color(INK)
+        ax.yaxis.label.set_color(INK)
+    axes[1].legend([h for h, _ in handles], [lab for _, lab in handles], loc='lower right', fontsize=8,
+                   frameon=False, labelcolor=INK)
+    fig.suptitle('(A) across the amplitude scan at θ_c (wall, hlld_blend)', x=0.01, ha='left',
+                 fontsize=11.5, color=INK)
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(path, dpi=110)
     plt.close(fig)
 
@@ -790,8 +933,15 @@ def main():
     print(text)
     with open(os.path.join(OUTDIR, 'harmonics.txt'), 'w') as f:
         f.write(text + '\n')
-    figure(res, os.path.join(OUTDIR, 'harmonics.png'))
-    print(f'wrote {os.path.join(OUTDIR, "harmonics.txt")} and harmonics.png')
+    figure(res, PILOT, os.path.join(OUTDIR, 'harmonics.png'), 'wall_ac_hlld_blend_e00025',
+           'The second harmonic in the shock-wave pilot: what arrives, the ripple at k_y and 2k_y, '
+           'and what the arrival does not explain')
+    if any(n in res for n in SCAN if n not in PILOT):
+        figure(res, SCAN, os.path.join(OUTDIR, 'harmonics_scan.png'), SCAN[-2],
+               'The amplitude scan at θ_c: what arrives, the ripple at k_y and 2k_y, and what the '
+               'arrival does not explain (grey: the smallest ε)')
+        breaking_figure(res, SCAN, os.path.join(OUTDIR, 'harmonics_breaking.png'))
+    print(f'wrote {os.path.join(OUTDIR, "harmonics.txt")} and the figures')
 
 
 if __name__ == '__main__':

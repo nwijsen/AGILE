@@ -40,6 +40,16 @@ per run. A run takes 10 to 55 minutes on 4 cores, all nine about 4.5 hours.
 - `harmonics.py` follows the second harmonic through the θ_c runs and
   the controls (below).
 
+The amplitude scan at θ_c (`SCAN` in `make_pars.py`: ε = 0.02 to 0.001,
+each run as long as its trapped wave needs to break, in a box long enough
+for that) and the ε = 0.01 run at 128 cells per wavelength:
+
+```bash
+STREAMS=2 NP=3 ./run_pilot.sh --scan          # two at a time: about 6 h on 6 cores
+NP=6 ./run_pilot.sh wall_ac_hlld_blend_n128   # about 4 h
+python harmonics.py $(python make_pars.py --scan --list) wall_ac_hlld_blend_n128
+```
+
 ## What it showed
 
 - The wave fills the upstream at t = 0, so the flat shock is hit
@@ -63,7 +73,8 @@ per run. A run takes 10 to 55 minutes on 4 cores, all nine about 4.5 hours.
 ## What caps the ripple at θ_c
 
 `harmonics.py` reads the snapshots of the θ_c runs and the controls and
-writes `harmonics.txt` and `harmonics.png` to `OUTDIR`:
+writes `harmonics.txt` and `harmonics.png` to `OUTDIR`, and for the
+amplitude scan `harmonics_scan.png` and `harmonics_breaking.png`:
 
 ```bash
 python harmonics.py            # analyse the eight runs (about 6 minutes), then report
