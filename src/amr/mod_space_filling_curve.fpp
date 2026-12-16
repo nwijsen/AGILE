@@ -11,7 +11,7 @@ contains
 
     integer, allocatable :: gsq_sfc(:,:,:),seq_sfc(:),seq_ig1(:),seq_ig2(:),&
        seq_ig3(:)
-    integer :: ig1,ig2,ig3, ngsq1,ngsq2,ngsq3, isq, total_number
+    integer :: ig1,ig2,ig3, ngsq1,ngsq2,ngsq3, isq, isfc, total_number
     !integer(kind=8), external :: mortonEncode
     logical, allocatable :: in_domain(:)
 
@@ -40,22 +40,24 @@ contains
     do ig2=1,ngsq2
     do ig1=1,ngsq1
        gsq_sfc(ig1,ig2,ig3)=int(mortonEncode(ig1-1,ig2-1,ig3-1,ndim))+1
-       seq_sfc(gsq_sfc(ig1,ig2,ig3))=gsq_sfc(ig1,ig2,ig3)
        seq_ig1(gsq_sfc(ig1,ig2,ig3))=ig1 
        seq_ig2(gsq_sfc(ig1,ig2,ig3))=ig2 
        seq_ig3(gsq_sfc(ig1,ig2,ig3))=ig3 
     end do
     end do
     end do
-    ! mark blocks that are out of the domain and change Morton number
+    ! mark blocks that are out of the domain and number the others consecutively
+    isfc=0
     do isq=1,total_number
        if (seq_ig1(isq)>ng1(1).or.seq_ig2(isq)>ng2(1).or.seq_ig3(isq)>ng3(1)) &
           then
-         seq_sfc(isq:total_number)=seq_sfc(isq:total_number)-1
          in_domain(isq)=.false.
+       else
+         isfc=isfc+1
+         seq_sfc(isq)=isfc
        end if
     end do
-    ! copy the modified Morton numbers to the blocks in the domain
+    ! copy the Morton numbers to the blocks in the domain
     if(.not. allocated(iglevel1_sfc)) allocate(iglevel1_sfc(ng1(1),ng2(1),&
        ng3(1)))
     if(.not. allocated(sfc_iglevel1)) allocate(sfc_iglevel1(ndim,nglev1))
