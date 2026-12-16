@@ -59,6 +59,7 @@ STREAMS=2 NP=3 ./run_pilot.sh --off           # about 1.7 h on 6 cores, 7 GB
 python off_critical.py                        # the runs against them: off_critical.txt and .png
 NP=6 ./run_pilot.sh wall_acp1_hlld_blend_n128 # +1° at 128 cells: about 2.8 h on 6 cores, 7 GB
 python off_critical.py --fine                 # against 64 cells: off_critical_n128.txt
+python ringing.py                             # a model of -1° with and without the ringing: ringing.txt
 ```
 
 ## What it showed
@@ -173,6 +174,15 @@ incident wave's second harmonic ("seeded rays").
 - −1°: between the two. The shock comes as near as x_N = 0.04, closer than
   either age clock allows, and 0.02–0.12 earlier than σ_tr predicts, then moves
   out: by t = 0.9 the front at x_N = 0.025 is 9 cells wide again.
+  `ringing.py` traces this to the incident wave's harmonics and the beat of
+  the steady wave with the switch-on's ringing at ω_c, k_c, which stays at the
+  shock. Its model (the linear switch-on field plus quadratic steepening,
+  nothing fitted) breaks at x_N = 0.04–0.1 at t = 0.53–0.55 and then moves
+  out, as the run does. Without the ringing the nearest shock is at
+  x_N = 0.1, from 0.42 (at 0.07 it stops at 6.2 cells, just short of one);
+  the ringing alone never breaks. So the beat brings the shock in to 0.04 and
+  holds it back from 0.1 outward, by 0.12–0.24. With the shock reflecting the
+  correction the model misses the one at 0.04, by 0.1 cells.
 - +2°: σ_tr passes 1 at x_N ≤ 0.04 and nothing breaks; wave and ripple stay
   on the linear theory. σ_tr = 1 is not sufficient for a bound wave off
   resonance.
