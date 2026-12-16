@@ -11,7 +11,8 @@ from the start.
 
 SCAN is the amplitude scan at theta_c (wall, hlld_blend): eps from 0.02 to
 0.001, each to the time it needs, in a box long enough for that
-(long_box); CHECKS the eps = 0.01 run at 128 cells per wavelength.
+(long_box); CHECKS the eps = 0.01 runs at 128 cells per wavelength, at
+theta_c and theta_c + 1.
 
     python make_pars.py [--out DIR] [--scan] [RUN ...]
 
@@ -40,6 +41,10 @@ ANGLES = {                       # name: (angle of incidence in degrees, time_ma
     'a53': (math.degrees(math.atan2(8.0, 6.0)), 0.4),
     'a75': (75.0, 0.4),
     'ac': ('critical', 1.0),
+    'acm2': ('critical', 1.0, -2.0),    # and an offset from it
+    'acm1': ('critical', 1.0, -1.0),
+    'acp1': ('critical', 1.0, 1.0),
+    'acp2': ('critical', 1.0, 2.0),
 }
 # time_max None is the angle's; box 'pilot' is the pilot's box for the angle,
 # 'long' long_box(time_max); cells per incident wavelength; dtsave_dat
@@ -59,7 +64,10 @@ SCAN = [
     Run('wall', 'ac', 'hlld_blend', 2.0e-2, 0.6),
     Run('wall', 'ac', 'hlld_blend', 5.0e-3, 1.5, 'long'),
 ]
-CHECKS = [Run('wall', 'ac', 'hlld_blend', 1.0e-2, cells=128, dtsave=0.05)]
+# off the critical angle, two a side; snapshots often enough to time the breaking
+OFF = [Run('wall', a, 'hlld_blend', 1.0e-2, dtsave=0.0125) for a in ('acm1', 'acp1', 'acm2', 'acp2')]
+CHECKS = [Run('wall', 'ac', 'hlld_blend', 1.0e-2, cells=128, dtsave=0.05),
+          Run('wall', 'acp1', 'hlld_blend', 1.0e-2, cells=128, dtsave=0.0125)]
 
 
 def shock_par():
@@ -105,12 +113,12 @@ def long_box(angle, tmax, u2):
 
 def par_text(run, theta_c, u2):
     setup, angle, scheme, amp = run.setup, run.angle, run.scheme, run.amp
-    ang, tmax = ANGLES[angle]
+    ang, tmax = ANGLES[angle][:2]
     tmax = tmax if run.tmax is None else run.tmax
     if angle == 'a53':
         kx, ky = 6.0, 8.0            # the wave of the wave_fast tests
     else:
-        a = math.radians(theta_c if ang == 'critical' else ang)
+        a = math.radians(theta_c + sum(ANGLES[angle][2:]) if ang == 'critical' else ang)
         kx, ky = 10.0 * math.cos(a), 10.0 * math.sin(a)
     ly = 1.0 / ky
     ny = (80 if angle == 'a53' else 64) * run.cells // 64
@@ -211,11 +219,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('runs', nargs='*', help="runs to write (default: the pilot's)")
     ap.add_argument('--scan', action='store_true', help="the scan's runs by default instead")
+    ap.add_argument('--off', action='store_true', help='the runs off the critical angle instead')
     ap.add_argument('--out', default=OUTDIR, help='where (default: %(default)s)')
     ap.add_argument('--list', action='store_true', help='only print the run names')
     args = ap.parse_args()
-    runs = {name_of(r): r for r in RUNS + SCAN + CHECKS}
-    names = args.runs or [name_of(r) for r in (SCAN if args.scan else RUNS)]
+    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS}
+    names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off else RUNS)]
     unknown = [n for n in names if n not in runs]
     if unknown:
         raise SystemExit(f'unknown runs {unknown}; the runs are {list(runs)}')

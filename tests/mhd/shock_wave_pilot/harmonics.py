@@ -457,7 +457,8 @@ def at(r, key, t, nu=None):
 
 
 def label(r):
-    ang = 'θ_c' if r['angle'] > 79 else f'{r["angle"]:.0f}°'
+    off = r['angle'] - 79.3607
+    ang = 'θ_c' if abs(off) < 0.1 else f'θ_c {off:+.0f}°' if abs(off) < 2.1 else f'{r["angle"]:.0f}°'
     scheme = 'hlld' if r['name'].endswith('hlld') else 'hlld_blend'
     setup = 'wall' if r['frame'] == 'wall' else 'shock_frame'
     res = '' if cells(r) == 64 else f', {cells(r)} cells/λ'

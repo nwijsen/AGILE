@@ -50,6 +50,17 @@ NP=6 ./run_pilot.sh wall_ac_hlld_blend_n128   # about 4 h
 python harmonics.py $(python make_pars.py --scan --list) wall_ac_hlld_blend_n128
 ```
 
+The runs 1° and 2° either side of θ_c (`OFF`: ε = 0.01, t = 1, a snapshot
+every 0.0125), which also give the shape of the cusp:
+
+```bash
+python off_critical.py --predict              # the predictions and the reading rule, before the runs
+STREAMS=2 NP=3 ./run_pilot.sh --off           # about 1.7 h on 6 cores, 7 GB
+python off_critical.py                        # the runs against them: off_critical.txt and .png
+NP=6 ./run_pilot.sh wall_acp1_hlld_blend_n128 # +1° at 128 cells: about 2.8 h on 6 cores, 7 GB
+python off_critical.py --fine                 # against 64 cells: off_critical_n128.txt
+```
+
 ## What it showed
 
 - The wave fills the upstream at t = 0, so the flat shock is hit
@@ -135,3 +146,48 @@ at t ≈ 1. Not explained: the size of the cap, which a damped response fits
 but nothing predicts; whether 64 cells per wavelength get the broken
 trapped wave's loss right, as they do a free wave's (wave_damping); and
 the locator's systematic error, the spread of 15–24%.
+
+## Where the trapped wave breaks, off θ_c
+
+`off_critical.py` tests σ_tr = 1 as the breaking criterion at θ_c ± 1° and
+± 2°. Its predictions and the rule for calling a steep front a shock at 64
+cells (width ≤ 6 cells and level, gradient near the 64-cell ceiling, entropy
+as the jumps require) were fixed before the runs. Three clocks: σ_tr at fixed
+distance x_N behind the shock; the wave's age, x_N/v_gx; and the age along
+rays of the local wave number, which leave the shock already steepened by the
+incident wave's second harmonic ("seeded rays").
+
+| | −2° | −1° | θ_c | +1° | +2° |
+|---|---|---|---|---|---|
+| σ_tr = 1 at the front, predicted / run | 0.47 / 0.48 | 0.43 / 0.44 | 0.41 / 0.42 | 0.44 / 0.44 | 0.52 / 0.52 |
+| largest \|A_tr\|/ε, predicted cap / run / linear | 1.46 / 1.47 / 1.51 | 1.89 / 1.68 / 1.88 | 1.81 / 1.82 / 2.58 | 1.61 / 1.53 / 1.65 | 0.96 / 1.13 / 1.11 |
+| \|A_tr\| over the driven theory, t ≥ 0.5 | 0.84 | 0.80 | 0.79 | 0.93 | 1.00 |
+| ripple leaves the theory (0.15 of its maximum) | no | 0.61 | 0.50 | 0.66 | no |
+| front | shock at x_N ≥ 0.15, from t = 0.56 | shock at x_N = 0.04–0.3, from 0.45 | shock at x_N ≤ 0.15, from 0.48 | undecided, also at 128 cells | no shock |
+| entropy | 2.6 times the jumps' | agrees (1.7) | agrees (1.5) | not decisive | – |
+
+- −2°: the wave breaks as it leaves. The seeded rays put the nearest break at
+  x_N = 0.14 and the times at 0.15–0.3 to within 0.14. v_gx · 0.01 t_b/|A_tr|
+  = 0.29 is twice too far, and σ_tr wrongly breaks the wave at the front,
+  where it never narrows below 8 cells.
+- −1°: between the two. The shock comes as near as x_N = 0.04, closer than
+  either age clock allows, and 0.02–0.12 earlier than σ_tr predicts, then moves
+  out: by t = 0.9 the front at x_N = 0.025 is 9 cells wide again.
+- +2°: σ_tr passes 1 at x_N ≤ 0.04 and nothing breaks; wave and ripple stay
+  on the linear theory. σ_tr = 1 is not sufficient for a bound wave off
+  resonance.
+- +1°: undecided. The front stalls at 8 cells at 64 cells per wavelength and
+  at 9–11 (x_N ≤ 0.07) at 128: in length it is nearly halved, and its
+  gradient grows 1.7–2.1 times, to 4–5 times a sine's. So it is not resolved,
+  but it is no shock either: those are 4–6 cells wide at θ_c at both
+  resolutions, with twice that gradient. None comes where and when σ_tr
+  predicts it (x_N = 0.0125–0.04, t = 0.38–0.65). |A_tr| and σ_tr are the
+  same at both resolutions.
+- The entropy budget has a floor of 0.5–1.0·10⁻⁵ at 64 cells: the +2° run,
+  with no shock, makes that much, as do all the runs before they break. The
+  −2° entropy is 1.4 to 1.9 times the jumps' once it is taken out, so that
+  shock rests on its width and gradient.
+
+So σ_tr is the clock of θ_c itself, and the age along the rays takes over by
+−2°. At −1° neither works, and at +1° σ_tr = 1 does not bring the shock it
+predicts, though a weaker or later one is not excluded.

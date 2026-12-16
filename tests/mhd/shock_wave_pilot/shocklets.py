@@ -188,10 +188,11 @@ class Run:
             / h.breaking_time(sol.upstream(), sol.gamma, w0.kvec, w0.dq, w0.omega)
         return np.mean(np.abs(g[sel]).max(1) / (kn * a)), 1 / (1 - s)
 
-    def budget(self, planar=None):
+    def budget(self, planar=None, later=False):
         """(t, measured, predicted) entropy dissipated between the first bin
         of EDGES and each later one, per mass; the planar run's entropy, at
-        the same distance from the wall, taken out"""
+        the same distance from the wall, taken out: at the same time, or with
+        later from its next snapshot (that entropy rests in the plasma)"""
         C = len(EDGES) - 1
         out = []
         for j, t in enumerate(self.t):
@@ -199,8 +200,9 @@ class Run:
                 continue
             s, f = self.s[j].copy(), self.flux[j].copy()
             if planar is not None:
-                b = int(np.argmin(np.abs(planar.t - t)))
-                if abs(planar.t[b] - t) > 1e-6:
+                b = min(int(np.searchsorted(planar.t, t - 1e-6)), len(planar.t) - 1) if later else \
+                    int(np.argmin(np.abs(planar.t - t)))
+                if not later and abs(planar.t[b] - t) > 1e-6:
                     continue
                 m = min(self.x.size, planar.x.size)
                 s[-m:] -= planar.s[b][-m:]
