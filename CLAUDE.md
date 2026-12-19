@@ -527,6 +527,20 @@ Lessons for runs like these:
   resolution there.
 - At θ_c the switch-on ripple approaches its steady value as t^−1/3 up to
   t ≈ 3 and as t^−1/2 only from t ≈ 10.
+- New wICE batches: `make_wice.py` writes the par files and jobs from
+  existing `run.par` files (with `--time` from the last batch's logs), and
+  their predictions are frozen read-only before the runs (`wice2/`).
+- At small ε a run breaks the trapped wave late because of the scheme's
+  damping, not a weak seed: the model breaks θ_c at ε = 0.0025 0.25 t_1
+  after σ_tr = 1 without damping and 0.6–1.2 t_1 after with the damping at
+  128 cells (`ringing.py --delay`).
+- Above θ_c the bound wave's growth levels off (steady σ_max = L/(e ℓ_b)),
+  but only after the beat with the cut-off wave; until then it steepens as
+  at θ_c and can break. Judge breaking with the model in time
+  (`ringing.py --bound`), not with σ_max alone.
+- At θ_c the ripple leads the switch-on theory by a flat ~4° at 128 cells
+  (5° at 64), in every locator and in the downstream fields: it is in the
+  run, and the scheme's phase speed error is at most 1° of it.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

@@ -427,6 +427,8 @@ def delay():
         d = temp_run(par)
         try:
             for lab, cells, damp, din, filt, ft in cases:
+                if filt and eps >= 0.01 - 1e-9:
+                    ft *= 4             # undamped, the explicit step needs to be shorter at the larger eps
                 s = Setup(d, 6, tmax, cells, damp, din, ft, incident='plane', filt=filt)
                 only = np.where(np.arange(len(s.lin))[:, None, None] == 1, s.lin, 0)
                 for seed, field in (('yes', s.lin), ('no', only)):
@@ -520,10 +522,11 @@ def bound():
                 import shutil
                 shutil.rmtree(d)
             a1, a2 = np.abs(rec.A[..., 1]), np.abs(rec.A[..., 2])
-            sig = np.where(a1 > 1e-9, 2 * a2 / np.maximum(a1, 1e-12), np.nan)
+            sig = np.where(a1 >= 0.2, 2 * a2 / np.maximum(a1, 1e-12), np.nan)     # where the wave is (0.2 eps)
             lab = 'theta_c' if off == 0 else f'theta_c + {off:g}'
             out.append(f'== {lab} deg, eps = {eps:g}: the second harmonic it makes of itself, |a_2|/eps (and per eps^2, '
-                       'times 0.01), and its steepening sigma = 2|a_2/a_1|, largest over x_N, and where')
+                       'times 0.01), and its steepening sigma = 2|a_2/a_1| where |a_1| >= 0.2 eps, largest over x_N, and '
+                       'where')
             for v in ts:
                 j = int(np.argmin(np.abs(rec.t - v)))
                 i = int(np.nanargmax(a2[j]))
