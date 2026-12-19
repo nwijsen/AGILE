@@ -47,6 +47,7 @@ phase convention of plot_waves.py:
 
     python harmonics.py [RUN ...]       # analyse (default: RUNS), then report
     python harmonics.py --replot        # report from the caches
+    python harmonics.py --phase         # the ripple's lead over the theory: harmonics_phase.txt
 
 writes <run>/harmonics.npz per run, and OUTDIR/harmonics.txt (also
 printed), OUTDIR/harmonics.png (the pilot's runs) and, once any of them is
@@ -795,6 +796,64 @@ def long_linear(res):
     return out
 
 
+PHASE_RUNS = ['wice_ac_e00003_t3_n128', 'wice_ac_e00006_t3_n128', 'wice_ac_e0001_t25_n128', 'wall_ac_hlld_blend_e0001_t25',
+              'wice_ac_e00025_t2_n128', 'wall_ac_hlld_blend_e00025_t2', 'wall_a53_hlld_blend', 'frame_a53_hlld_blend',
+              'wall_a75_hlld_blend', 'frame_a75_hlld_blend']
+PHASE_ERROR = {64: 4.04e-4, 128: 1.42e-4}     # the transmitted wave's phase speed error (wave_damping, downstream)
+
+
+def phase_report(res, snapshots=False):
+    """The ripple's constant lead over the driven theory (4a) at small eps:
+    per locator (this, a single downstream factor, the pilot's, and with
+    snapshots the steepest rise, which needs no theory), the arriving wave's
+    phase, the downstream families' fitted phases (which need no locator),
+    and what the scheme's phase speed error makes of the ripple, a cusp
+    detuned by omega' times that error"""
+    ts = np.array([0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0])
+    f = lambda v, w='6.1f': ' '.join(format(a, w) if np.isfinite(a) else '     -' for a in v)    # noqa: E731
+    out = ['The ripple\'s lead over the driven theory 4a (harmonics.py --phase), degrees', f'   t = {"":<26s}{f(ts, "6.2f")}']
+    for n in PHASE_RUNS:
+        if n not in res:
+            continue
+        d, t = res[n], res[n]['t']
+        pick = lambda v: np.array([v[int(np.argmin(np.abs(t - s_)))] if s_ <= t[-1] + 1e-6 else np.nan    # noqa: E731
+                                   for s_ in ts])
+        rows = [('this locator', d['c'][:, 0] / d['c_4a'][0]), ('single factor', d['c_single'][:, 0] / d['c_4a'][0]),
+                ("pilot's, on nominal", d['c_pilot'][:, 0] / d['c_nom']), ('arriving wave A_1', d['A'][:, 0]),
+                ('field, fast family', d['f1'][:, FAMS.index('fast')]),
+                ('field, entropy family', d['f1'][:, FAMS.index('entropy')])]
+        out.append(f'== {n}: {label(d)}')
+        out += [f'   {lab:<26s}{f(pick(np.degrees(np.angle(v))))}' for lab, v in rows]
+        if snapshots:
+            rundir = os.path.join(OUTDIR, n)
+            sol, _, inter, _ = theory(rundir)
+            lead = np.full(ts.size, np.nan)
+            for fname in snapshots_of(rundir):
+                cube = pw.read_cube(fname, sol.gamma)
+                k = np.nonzero(np.abs(ts - cube['t']) < 1e-6)[0]
+                if k.size and cube['t'] >= 0.45:
+                    c = ripple_modes(pw.steepest_rise(cube), cube['y'], cube['z'], cube['t'], inter)[0]
+                    lead[k[0]] = np.degrees(np.angle(c / d['c_4a'][0, int(np.argmin(np.abs(t - cube['t'])))]))
+            out.append(f'   {"steepest rise":<26s}{f(lead)}')
+        if d['angle'] > 79:
+            _, _, inter, swon = theory(os.path.join(OUTDIR, n))
+            k, _, _ = trapped_mode(inter)
+            om = abs(inter.omega_n - k @ inter.q2[1:4])
+            dw = om * PHASE_ERROR[cells(d)]
+            tt = np.linspace(0, t[-1], 1201)
+            c0 = swon.ripple(ts[ts <= t[-1] + 1e-6])
+            c1 = driven(swon, tt, np.exp(-1j * dw * tt)).ripple(ts[ts <= t[-1] + 1e-6]) * np.exp(
+                1j * dw * ts[ts <= t[-1] + 1e-6])
+            pe = np.full(ts.size, np.nan)
+            pe[ts <= t[-1] + 1e-6] = np.degrees(np.angle(c1 / c0))
+            out.append(f'   {"phase speed error":<26s}{f(pe)}   (the cusp detuned by {dw:.4f})')
+    return out
+
+
+def snapshots_of(rundir):
+    return snapshots(rundir)
+
+
 def report(res):
     head = [f'The second harmonic in the shock-wave pilot (harmonics.py), '
             f'{datetime.datetime.now():%Y-%m-%d %H:%M}', '']
@@ -988,7 +1047,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('runs', nargs='*', default=RUNS, help='runs to analyse (default: RUNS)')
     ap.add_argument('--replot', action='store_true', help='only the report, from the caches')
+    ap.add_argument('--phase', action='store_true', help="the ripple's lead over the theory: harmonics_phase.txt")
     args = ap.parse_args()
+    if args.phase:
+        res = {n: load(n) for n in PHASE_RUNS if os.path.exists(os.path.join(OUTDIR, n, 'harmonics.npz'))}
+        text = '\n'.join(phase_report(res, snapshots=True))
+        print(text)
+        with open(os.path.join(OUTDIR, 'harmonics_phase.txt'), 'w') as f:
+            f.write(text + '\n')
+        return
     if not args.replot:
         for name in args.runs:
             process(name)
