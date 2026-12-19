@@ -10,10 +10,13 @@ time past the anchor's end. Each kind of anchoring is tried on runs that
 exist first (CONTROLS), and its tolerance in the reading rule is the largest
 error it made there.
 
-    python predict_wice2.py     # OUTDIR/wice2_predictions.txt, read-only; about 45 minutes
+    python predict_wice2.py             # OUTDIR/wice2_predictions.txt, read-only; about 35 minutes
+    python predict_wice2.py --addendum  # the times of sigma_tr = 1, which the first file lacks:
+                                        # OUTDIR/wice2_predictions_addendum.txt, read-only; about 25 minutes
 
-It stops if that file, or any of the runs, exists.
+Each stops if its file, or any of the runs, exists.
 """
+import argparse
 import datetime
 import hashlib
 import math
@@ -28,6 +31,7 @@ import ringing as r
 from harmonics import HERE, OUTDIR, sw
 
 PATH = os.path.join(OUTDIR, 'wice2_predictions.txt')
+PATH_ADD = os.path.join(OUTDIR, 'wice2_predictions_addendum.txt')
 WICE2 = os.path.join(HERE, 'wice2')
 K256 = 2**-r.POWER
 DAMP = {64: ((0.063, 0.042),), 128: ((0.0072, 0.0048), (0.013, 0.0084)),
@@ -103,9 +107,10 @@ def cells_of(par):
                             / int(sw.read_par([par])['meshlist']['domain_nx1']))))
 
 
-def run_models(name, both=True):
+def run_models(name, both=True, reflect=True):
     """[(damping, setup, {'free': record, 'reflect': record})] at the run's
-    resolution; with both False the young wave's damping and 'free' only"""
+    resolution; with both False the young wave's damping only, with reflect
+    False 'free' only"""
     par = par_of(name)
     cells = cells_of(par)
     p = sw.read_par([par])
@@ -123,7 +128,8 @@ def run_models(name, both=True):
             if s is None or kw:
                 s = r.Setup(d, 6, tmax, cells, damp, **kw)
             s.damp, s.eps, s.cells = damp, eps, cells
-            m = {q: r.model(s, s.lin, q == 'reflect', r.XN) for q in (('free', 'reflect') if both else ('free',))}
+            m = {q: r.model(s, s.lin, q == 'reflect', r.XN) for q in (('free', 'reflect') if both and reflect
+                                                                       else ('free',))}
             out.append((damp, s, m))
     finally:
         shutil.rmtree(d)
@@ -233,7 +239,7 @@ def main():
                 out.append(f'     reflect, damping {damp:<7.3g}{f(r.first_shocks(m["reflect"], lam, scale, ceil_))}')
         out.append(f'   t =                       {f(tt)}')
         for damp, _, m in res:
-            a = anchored(m['free'].t, name, anchor, how, model=(m['free'].t, m['free'].front))
+            a = np.nan_to_num(anchored(m['free'].t, name, anchor, how, model=(m['free'].t, m['free'].front)))
             c = m['free'].t > 0.199
             sig = np.r_[0, np.cumsum(0.5 * (a[1:] + a[:-1]) * np.diff(m['free'].t))] / s.unit
             out += [f'   |A_tr| PREDICTED, {damp:<8.3g}{f(np.interp(tt, m["free"].t, a))}',
@@ -262,5 +268,43 @@ def main():
     print(f'wrote {PATH}, SHA-1 {sha(PATH)}')
 
 
+def addendum():
+    """sigma_tr = 1, from the anchored |A_tr| (the first file divided 0 by 0
+    at t = 0 there, which left it NaN) and from the free model"""
+    if os.path.exists(PATH_ADD):
+        raise SystemExit(f'{PATH_ADD} exists')
+    have = [n for n in RUNS if os.path.exists(os.path.join(OUTDIR, n))]
+    if have:
+        raise SystemExit(f'not a prediction any more: {have} exist')
+    r.sh.XN = r.XN
+    out = [f'Addendum to wice2_predictions.txt (predict_wice2.py --addendum), {datetime.datetime.now():%Y-%m-%d %H:%M}',
+           '', 'Made before any output of the runs was here. The first file left the time of sigma_tr = 1 NaN: its '
+           'anchored |A_tr| divided 0 by 0 at t = 0. Here it is, from the same anchoring with that one value set to '
+           'zero, and from the free model alone. sigma_tr = int |A_tr| dt / (0.01 t_b) at the front (harmonics.py\'s '
+           'window). Judged as the first file judges |A_tr|: met within 0.05 in t (0.1 at eps = 0.0025).',
+           'SHA-1 of what made this, and of the first file:']
+    for p in ['predict_wice2.py', 'ringing.py', 'make_wice.py'] + [f'wice2/{n}.par' for n in RUNS]:
+        out.append(f'   {sha(os.path.join(HERE, p))}  {p}')
+    out += [f'   {sha(PATH)}  wice2_predictions.txt', '',
+            f'   {"run":<26s}{"damping":>9s}   sigma_tr = 1 at: anchored, model;  sigma_tr at the end: anchored, model']
+    for name, (anchor, how) in RUNS.items():
+        for damp, s, m in run_models(name, reflect=False):
+            t, fm = m['free'].t, np.nan_to_num(m['free'].front)
+            a = np.nan_to_num(anchored(t, name, anchor, how, model=(t, m['free'].front)))
+            sig = [np.r_[0, np.cumsum(0.5 * (v[1:] + v[:-1]) * np.diff(t))] / s.unit for v in (a, fm)]
+            out.append(f'   {name:<26s}{damp:>9.3g}   {o.when(t, sig[0]):8.3f} {o.when(t, sig[1]):8.3f}'
+                       f'          {sig[0][-1]:8.2f} {sig[1][-1]:8.2f}')
+            print(out[-1], flush=True)
+    with open(PATH_ADD, 'w') as g:
+        g.write('\n'.join(out) + '\n')
+    os.chmod(PATH_ADD, 0o444)
+    print(f'wrote {PATH_ADD}, SHA-1 {sha(PATH_ADD)}')
+
+
 if __name__ == '__main__':
-    main()
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--addendum', action='store_true', help='the times of sigma_tr = 1, after the first file')
+    if ap.parse_args().addendum:
+        addendum()
+    else:
+        main()
