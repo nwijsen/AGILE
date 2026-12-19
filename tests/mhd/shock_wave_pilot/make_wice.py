@@ -153,10 +153,9 @@ def main():
                      f'{nsnap} snapshots, {gb:5.1f} GB, max_blocks {getkey(text, "max_blocks")}')
     with open(os.path.join(DEST, 'submit_all.sh'), 'w') as f:
         f.write('#!/bin/bash\n# Submit the second batch (run from any directory on a wICE login node): the three runs\n'
-                '# above theta_c, and one of the two eps = 0.0025 runs.\n'
+                '# above theta_c, and both eps = 0.0025 runs.\n'
                 'cd $VSC_DATA/AGILE/tests/mhd/shock_wave_pilot/wice2\n'
-                + ''.join(f'sbatch {n}.slurm\n' for n in list(RUNS)[:3])
-                + f'sbatch {list(RUNS)[3]}.slurm        # or:\n# sbatch {list(RUNS)[4]}.slurm\n')
+                + ''.join(f'sbatch {n}.slurm\n' for n in RUNS))
     os.chmod(os.path.join(DEST, 'submit_all.sh'), 0o755)
     print('\n'.join(lines))
 

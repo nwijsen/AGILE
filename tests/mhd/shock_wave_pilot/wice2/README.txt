@@ -7,7 +7,7 @@ files in tests/mhd/output/shock_wave_pilot/; only the fields make_wice.py names 
   wice_ac_e00025_t3_n128    theta_c, eps 0.0025, 128 cells, t 3, L = 4.625            (from wice_ac_e00025_t2_n128)
   wice_ac_e00025_t22_n256   theta_c, eps 0.0025, 256 cells, t 2.2, L = 3.5            (from wice_ac_e00025_t2_n128)
 
-The last two are alternatives: submit_all.sh submits the 128-cell one; swap the comment for the other.
+submit_all.sh submits all five: about 7.5 GPU hours and 67 GB of snapshots.
 
 Wall time, from the first batch's logs (cells x steps x 3 stages / update rate, plus output), and data:
   the three runs above theta_c   0.21 h each, --time 0:30, 41 snapshots, 3.7 GB each

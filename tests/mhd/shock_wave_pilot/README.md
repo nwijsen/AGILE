@@ -362,14 +362,14 @@ measured arrival (4a) by 3.5–4.7° at 128 cells, flat from t = 0.5 to 3
   time, as a time offset of the shock's response would be: 4.6·10⁻⁴, 8 time
   steps, or the upstream flow crossing 2 cells. It falls only 1.3 times from
   64 to 128 cells, so it is neither a fixed time nor proportional to the
-  cell size, and its source is not found. The 256-cell candidate tests it.
+  cell size, and its source is not found. The 256-cell run tests it.
 
 ## The second batch
 
 `make_wice.py` writes `wice2/` from existing `run.par` files: θ_c + 0.5° at
 ε = 0.01, + 1° and + 2° at ε = 0.02 (the transient against the bounded
-growth), and two ε = 0.0025 runs at θ_c to choose from, 128 cells to t = 3
-(L = 4.625) or 256 cells to t = 2.2 (the damping 8.6 times weaker). The
+growth), and two ε = 0.0025 runs at θ_c, 128 cells to t = 3 (L = 4.625)
+and 256 cells to t = 2.2 (the damping 8.6 times weaker). The
 predictions were frozen before the runs, in `wice2_predictions.txt` and an
 addendum with the times of σ_tr = 1; their checksums are in
 `wice2/README.txt`, with the wall times and data volumes. In short:
