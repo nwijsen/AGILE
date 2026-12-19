@@ -62,6 +62,18 @@ python off_critical.py --fine                 # against 64 cells: off_critical_n
 python ringing.py                             # a model of -1° with and without the ringing: ringing.txt
 ```
 
+The six runs at 128 cells per wavelength are wICE jobs (`wice/`, one A100
+each, 13 to 76 minutes); copy them to `OUTDIR` to analyse them:
+
+```bash
+python predict_n128.py                        # before the runs: n128_predictions.txt, read-only
+python harmonics.py $(ls -d ../output/shock_wave_pilot/wice_ac_* | xargs -n1 basename)
+python off_critical.py --fine                 # every run at 128 cells against 64: off_critical_n128.txt
+python shocklets.py                           # the shocklets, with the scan at 128 cells
+python check_n128.py                          # the runs against the predictions: n128_check.txt
+python ringing.py --fine                      # the model at 128 cells, -1° and -2°: ringing_n128.txt
+```
+
 ## What it showed
 
 - The wave fills the upstream at t = 0, so the flat shock is hit
@@ -144,9 +156,9 @@ part.
 σ_tr grows as ε t^{3/2}, so a θ_c run keeps to the linear theory for
 t ≲ 0.33 (0.01/ε)^{2/3}; at ε = 0.0025 the trapped wave reaches σ_tr = 1
 at t ≈ 1. Not explained: the size of the cap, which a damped response fits
-but nothing predicts; whether 64 cells per wavelength get the broken
-trapped wave's loss right, as they do a free wave's (wave_damping); and
-the locator's systematic error, the spread of 15–24%.
+but nothing predicts, and the locator's systematic error, the spread of
+15–24%. 64 cells get the broken trapped wave's loss right: at 128 cells
+the cap is the same at ε = 0.01 and within 2.5% at 0.0025 (below).
 
 ## Where the trapped wave breaks, off θ_c
 
@@ -196,8 +208,64 @@ incident wave's second harmonic ("seeded rays").
 - The entropy budget has a floor of 0.5–1.0·10⁻⁵ at 64 cells: the +2° run,
   with no shock, makes that much, as do all the runs before they break. The
   −2° entropy is 1.4 to 1.9 times the jumps' once it is taken out, so that
-  shock rests on its width and gradient.
+  shock rests on its width and gradient. At 128 cells it is 1.2–1.3 times,
+  as the jumps make it (below).
 
 So σ_tr is the clock of θ_c itself, and the age along the rays takes over by
 −2°. At −1° neither works, and at +1° σ_tr = 1 does not bring the shock it
 predicts, though a weaker or later one is not excluded.
+
+## At 128 cells per wavelength
+
+The six runs in `wice/`: θ_c − 1° and − 2° at ε = 0.01 to t = 1, and θ_c
+at ε = 0.0025, 0.001 (to t = 2, 2.5), 0.0006 and 0.0003 (to t = 3).
+`predict_n128.py` froze predictions before the runs, from `ringing.py`'s
+model with the scheme's damping at 128 cells (0.0072–0.013 n^3.1 per unit
+time, the young and the old wave), and a reading rule whose tolerances it
+set on runs that exist. |A_tr| is the 64-cell run times the model's ratio
+of 128 to 64 cells, which was right to 2% on the runs at 128 cells already
+made; the model alone runs up to 12% high late. `check_n128.py` applies the
+rule: the model holds for all six.
+
+| | −1° | −2° | ε = 0.0025 | 0.001 | 0.0006 | 0.0003 |
+|---|---|---|---|---|---|---|
+| shocks at x_N, predicted | 0.07–0.3 (0.04 open) | 0.15–0.4 | none (0.07–0.2 open) | none | none | none |
+| run | 0.04–0.2, from t = 0.53 | 0.15–0.3, from 0.63 | none | none | none | none |
+| σ_tr = 1 at, predicted / run | 0.436 / 0.438 | 0.476 / 0.476 | 1.000 / 1.005 | 1.90 / 1.90 | 2.79 / 2.75 | not by t = 3 / 0.56 at t = 3 |
+| largest \|A_tr\|/ε, predicted / run | 1.70 / 1.70 | 1.48 / 1.48 | 2.83 / 2.86 | 3.33 / 3.42 | 3.55 / 3.66 | 3.60 / 3.73 |
+
+- −1°: shocks at x_N = 0.04–0.2 from t = 0.53 (0.45 at 64 cells), as the
+  model with the young wave's damping (0.54 at 0.04). Its steady part alone
+  again makes none at 0.04, so the beat with the ringing holds at 128
+  cells. The predicted shock at x_N = 0.3 stops at 6.2 cells.
+- −2°: no shock at x_N ≤ 0.1, shocks at 0.15–0.3 from t = 0.63–0.75; at
+  0.4 the front stops at 6.0 cells. The entropy is 1.2–1.3 times that of
+  exact shocks of the measured jumps (2.6 times at 64 cells), within the
+  rule, and the jumps' is the model's over 1.3–2.3, as predicted: the
+  excess at 64 cells was the resolution.
+- ε = 0.0025: |A_tr| reaches 2.86 at t = 2 (2.79 at 64 cells), 2% above
+  the cap rule, 1.05 times the driven theory at σ_tr = 1 (2.80), still
+  growing slowly (as t^0.08 over the last quarter). The front narrows to
+  7.0–7.6 cells at x_N = 0.07–0.1 by t = 1.9 at both resolutions (a sine
+  is 36 and 18): a shocklet forming, not yet one by the rule. The entropy
+  budget is too noisy at this amplitude to decide.
+- ε = 0.001: no shocklet, the front stays at 14–22 cells. |A_tr| reaches
+  3.42 at t = 2.5 (3.19 at 64 cells), 3% below the cap rule (8% at 64
+  cells) and still growing (t^0.19): the shortfall at 64 cells was mostly
+  the resolution, and no run at ε ≤ 0.001 is long enough to show a cap.
+- The long linear runs: the fundamental ripple per ε follows the switch-on
+  response driven by the measured arrival to 2% from t = 0.5 to 3 (5% high
+  at t = 0.25), with a constant phase lead of 4°. The two agree to 0.7% up
+  to t = 2 and to 1.9% at t = 3, where ε = 0.0006 has passed σ_tr = 0.8
+  (at 2.33); their trapped waves part by 1.9% too, against the model's
+  1.5%. σ_tr stays below 0.8 only at
+  ε = 0.0003 (0.56 at t = 3). At t = 3 the ripple is 0.66 of the steady
+  one.
+- The switch-on response approaches the steady ripple slowly: |ξ − c|
+  falls as t^−0.33 over 1 ≤ t ≤ 3 and as t^−1/2 only from t ≈ 10. The runs
+  follow the first (t^−0.34 and t^−0.36), so no run to t = 3 can show the
+  t^−1/2 approach.
+- What the rule got wrong: the ripple leaves the driven theory later than
+  the 64-cell runs scaled to these amplitudes say, at t = 1.20 instead of
+  0.82–1.09 at ε = 0.0025, and not by the end at 0.001 and 0.0006. Part of
+  the departure at 64 cells was the resolution.

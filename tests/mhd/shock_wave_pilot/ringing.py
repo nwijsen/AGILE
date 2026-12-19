@@ -26,6 +26,7 @@ rule.
 
     python ringing.py                   # all angles, the test at -1 deg: ringing.txt
     python ringing.py --harmonics 2     # the test as first run
+    python ringing.py --fine            # at 128 cells against the wICE runs: ringing_n128.txt
 """
 import argparse
 import math
@@ -322,15 +323,56 @@ def table(s, r, label):
     return out, b
 
 
+def table_fine(s, r, label, r64=None):
+    """table() by the 128-cell rule (off_critical.RULE_FINE); against the run
+    at 64 cells where r64 is given"""
+    b = o.classify_fine(r, r64, lam_ratio(s))
+    out = [f'   {label}', '     class          ' + ' '.join(f'{q[0]:>5s}' for q in b),
+           f'     from t =       {line([q[1] for q in b])}', f'     smallest width {line([q[2] for q in b], "5.1f")}',
+           f'     largest grad.  {line([q[3] for q in b], "5.1f")}']
+    for v in (0.4, 0.6, 0.9):
+        c = (r.t > v - 0.026) & (r.t < v + 0.026)
+        out.append(f'     |a_1|/eps {v:.1f}  {line((np.abs(r.A[c, :, 1]) / r.eps).mean(0))}  width '
+                   f'{line(r.width[c].mean(0), "5.1f")}')
+    return out
+
+
+def fine():
+    """the model at 128 cells, at the damping of the young and the old wave,
+    against the wICE runs at -1 and -2 deg"""
+    out = ['The model at 128 cells against the runs (ringing.py --fine); the predictions were frozen in '
+           'n128_predictions.txt', '']
+    for off in (-1, -2):
+        run = sh.Run(o.FINE[off], keep=False)
+        out += [f'== theta_c {off:+d} deg, {o.FINE[off]}', f'   x_N                    {o.row_x()}']
+        for damp in (0.0072, 0.013):
+            s = Setup(os.path.join(OUTDIR, o.FINE[off]), 6, 1.0, 128, damp)
+            if damp == 0.0072:
+                out += table_fine(s, run, 'run, against the run at 64 cells', sh.Run(o.NAMES[off], keep=False))
+            cases = [('whole field', s.lin, False), ('whole field, reflect', s.lin, True)]
+            if off == -1:
+                cases += [('steady part only', s.steady_lin, False), ('ringing only', s.lin - s.steady_lin, False)]
+            for lab, field, ref in cases:
+                out += table_fine(s, model(s, field, ref), f'model, damping {damp:g}, {lab}')
+        out.append('')
+    with open(os.path.join(OUTDIR, 'ringing_n128.txt'), 'w') as f:
+        f.write('\n'.join(out) + '\n')
+    print('\n'.join(out))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--harmonics', type=int, default=6, help='of the incident wave (2: the test as first run)')
     ap.add_argument('--rule', action='store_true', help='print the reading rule')
+    ap.add_argument('--fine', action='store_true', help='at 128 cells against the wICE runs')
     ap.add_argument('offsets', nargs='*', type=int)
     a = ap.parse_args()
     sh.XN = XN
     if a.rule:
         print(RULE)
+        return
+    if a.fine:
+        fine()
         return
     name = f'ringing_{"_".join(f"{v:+d}" for v in a.offsets)}.txt' if a.offsets else 'ringing.txt'
     out = [RULE, f'incident harmonics up to {a.harmonics} k', '']

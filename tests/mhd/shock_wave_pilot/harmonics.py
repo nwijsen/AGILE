@@ -82,7 +82,12 @@ PILOT = ['wall_ac_hlld_blend', 'frame_ac_hlld_blend', 'wall_ac_hlld',
 # eps = 0.01 run among them; the smallest eps is the reference
 SCAN = ['wall_ac_hlld_blend_e002_t06', 'wall_ac_hlld_blend', 'wall_ac_hlld_blend_e0005_t15',
         'wall_ac_hlld_blend_e00025_t2', 'wall_ac_hlld_blend_e0001_t25', 'wall_ac_hlld_blend_n128']
-RUNS = PILOT + [n for n in SCAN if n not in PILOT]
+# the scan at 128 cells per wavelength (wice/); the two smallest eps are the long linear runs
+SCAN_FINE = ['wall_ac_hlld_blend_n128', 'wice_ac_e00025_t2_n128', 'wice_ac_e0001_t25_n128',
+             'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128']
+LINEAR = ['wice_ac_e0001_t25_n128', 'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128']
+NU_128 = (0.0072, 0.013)    # the scheme's damping of the transmitted wave at 128 cells (wave_damping)
+RUNS = list(dict.fromkeys(PILOT + SCAN + SCAN_FINE))
 UP_CELLS = 16           # the upstream window
 FRONT_CELLS = 16        # the downstream fit behind the window's start, for locate()
 FRONT_LAMBDA = (0.125, 0.375)   # the trapped wave's front, in incident wavelengths behind the
@@ -96,7 +101,9 @@ COLOURS = {'wall_ac_hlld_blend': '#257de0', 'frame_ac_hlld_blend': '#f47230',
            'wall_ac_hlld': '#00b894', 'wall_ac_hlld_blend_e00025': '#6a4ce2',
            'wall_ac_hlld_blend_e002_t06': '#ee7fac', 'wall_ac_hlld_blend_e0005_t15': '#f2a600',
            'wall_ac_hlld_blend_e00025_t2': '#6a4ce2', 'wall_ac_hlld_blend_e0001_t25': '#008a17',
-           'wall_ac_hlld_blend_n128': '#00b894'}
+           'wall_ac_hlld_blend_n128': '#00b894', 'wice_ac_e00025_t2_n128': '#6a4ce2',
+           'wice_ac_e0001_t25_n128': '#008a17', 'wice_ac_e00006_t3_n128': '#f2a600',
+           'wice_ac_e00003_t3_n128': '#ee7fac'}
 
 
 # ---------------------------------------------------------------------------
@@ -583,7 +590,7 @@ def breaking_numbers(r, res):
         return next((t[j] for j in range(len(t)) if t[j] > 0.05 and np.all(v[j:] < 0.95)), np.nan)
 
     rat = np.abs(r['c'][:, 0] / r['c_4a'][0])
-    small = [m for m in res.values() if m['angle'] > 79 and cells(m) == 64 and m['frame'] == 'wall'
+    small = [m for m in res.values() if m['angle'] > 79 and cells(m) == cells(r) and m['frame'] == 'wall'
              and m['name'].startswith('wall_ac_hlld_blend')]
     ref = min(small, key=lambda m: (m['eps'], -m['t'][-1])) if small else None
     leaves_ref = np.nan
@@ -709,6 +716,7 @@ def summary(res):
         out.append(f'   {n:<30s}{b["leaves"]:10.3f}{b["leaves_ref"]:10.3f}{b["field"]:8.3f}'
                    f'{b["sigma1"]:9.3f}{b["cap"]:7.2f}{b["t_cap"]:7.2f}{b["p"]:6.2f}{b["p_end"]:7.2f}'
                    f'{b["th1"]:6.2f}  {pred}')
+    out += long_linear(res)
     out.append('')
     out.append('(C), detuning: the drift of arg(c1/c1_4a) over t >= 0.5 (deg per unit time), at theta_c:')
     for n, r in res.items():
@@ -732,6 +740,59 @@ def summary(res):
         out.append(f'      {key[0]:>8s} {key[1]:+5.1f}: ' + ', '.join(
             f'{a[i]:.3f} ({p[i]:+5.1f} deg)' for i in range(3)))
     return '\n'.join(out)
+
+
+def long_linear(res):
+    """The long runs at small eps and 128 cells: the ripple per eps against
+    the switch-on response, the pair's linearity, sigma_tr, and how the
+    ripple approaches the steady one: |xi - c| ~ t^-p"""
+    names = [n for n in LINEAR if n in res]
+    if not names:
+        return []
+    ts = np.array([0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0])
+    f = lambda v, w='6.3f': ' '.join(format(a, w) if np.isfinite(a) else '     -' for a in v)    # noqa: E731
+    out = ['', 'The long linear runs at theta_c, 128 cells per wavelength. The fundamental ripple over the steady '
+           'one |xi| (|xi|/eps = {:.4f}, {:.2f} cells per 0.01): the run, the switch-on response (nominal), driven by '
+           'the measured arrival (4a), and that damped at nu = {} (the scheme at 128 cells); run over 4a, |.| and '
+           'phase; p in |xi - c| ~ t^-p over 1 <= t <= 3, by a fit, and the theory\'s own'
+           .format(abs(res[names[0]]['xi_steady']) / res[names[0]]['eps'],
+                   abs(res[names[0]]['xi_steady']) / res[names[0]]['eps'] * 0.01 / res[names[0]]['dx'],
+                   ', '.join(f'{v:g}' for v in NU_128)), f'   t =                    {f(ts, "6.2f")}']
+    c = {}
+    for n in names:
+        r = res[n]
+        t, xi = r['t'], r['xi_steady']
+        rundir = os.path.join(OUTDIR, n)
+        _, _, inter, _ = theory(rundir)
+        damped = [driven(sw.SwitchOn(inter, t[-1], nu=nu), t, r['A'][:, 0]).ripple(t) for nu in NU_128]
+        sel = ts <= t[-1] + 1e-6
+        pick = lambda v: np.where(sel, np.interp(ts, t, np.abs(v) / abs(xi)), np.nan)         # noqa: E731
+        ratio = r['c'][:, 0] / r['c_4a'][0]
+        c[n] = r['c'][:, 0] / r['eps'], t
+        fit = (t >= 1 - 1e-6) & (t <= 3 + 1e-6)
+
+        def p(v):
+            return -np.polyfit(np.log(t[fit]), np.log(np.abs(xi - v[fit])), 1)[0] if fit.sum() > 3 else np.nan
+        sig = r['sigma_tr']
+        above = np.nonzero(sig >= 0.8)[0]
+        out += [f'   {n}: eps = {r["eps"]:g}, sigma_tr at the end {sig[-1]:.2f}'
+                + (f', above 0.8 from t = {np.interp(0.8, sig, t):.2f}' if above.size else ', below 0.8 throughout'),
+                f'     run                  {f(pick(r["c"][:, 0]))}', f'     switch-on            {f(pick(r["c_nom"]))}',
+                f'     4a                   {f(pick(r["c_4a"][0]))}']
+        out += [f'     4a damped at {nu:<7g} {f(pick(d))}' for nu, d in zip(NU_128, damped)]
+        out += [f'     run / 4a             {f(np.where(sel, np.interp(ts, t, np.abs(ratio)), np.nan))}',
+                f'       phase (deg)        {f(np.where(sel, np.interp(ts, t, np.degrees(np.angle(ratio))), np.nan), "6.1f")}',
+                f'     p: run {p(r["c"][:, 0]):.3f}, switch-on {p(r["c_nom"]):.3f}, 4a {p(r["c_4a"][0]):.3f}, 4a damped '
+                + ', '.join(f'{p(d):.3f}' for d in damped)]
+    pair = [n for n in names if n != LINEAR[0]]
+    if len(pair) == 2:
+        (a, ta), (b, tb) = c[pair[0]], c[pair[1]]
+        q = a / (np.interp(ta, tb, b.real) + 1j * np.interp(ta, tb, b.imag))
+        sel = ts <= min(ta[-1], tb[-1]) + 1e-6
+        out += [f'   ripple per eps, {pair[0]} over {pair[1]}:',
+                f'     |.|                  {f(np.where(sel, np.interp(ts, ta, np.abs(q)), np.nan), "6.3f")}',
+                f'     phase (deg)          {f(np.where(sel, np.interp(ts, ta, np.degrees(np.angle(q))), np.nan), "6.1f")}']
+    return out
 
 
 def report(res):
@@ -875,17 +936,18 @@ def breaking_figure(res, names, path):
         axes[2].semilogx(st[sel], k2[sel] / inviscid_ratio, 'o-', ms=2.6, lw=0.8, color=col)
         res_txt = '' if cells(r) == 64 else f', {cells(r)} cells/λ'
         handles.append((Line2D([], [], marker='o', ms=3.5, lw=0.8, color=col), f'ε = {eps:g}{res_txt}'))
-    ref = next((res[n] for n in reversed(names) if cells(res[n]) == 64), None)
+    ref = min((res[n] for n in names), key=lambda m: m['eps'], default=None)
+    tend = max(2.6, 1.07 * max(res[n]['t'][-1] for n in names))
     if ref is not None:                 # a sqrt(t) guide through the smallest eps run's theory at t = 0.4
         with np.errstate(invalid='ignore', divide='ignore'):
             th = np.abs(ref['tr1'] / ref['f1'][:, FAMS.index('fast')]) / ref['eps']
         ok = np.isfinite(th) & (ref['t'] > 0)
         c = np.interp(0.4, ref['t'][ok], th[ok]) / np.sqrt(0.4)
-        tt = np.array([0.08, 2.6])
+        tt = np.array([0.08, tend])
         axes[0].loglog(tt, c * np.sqrt(tt), color=INK2, lw=1.0, ls='--')
         axes[0].annotate('∝ √t', (2.0, c * np.sqrt(2.0)), xytext=(-4, 6), textcoords='offset points',
                          ha='right', fontsize=8.5, color=INK2)
-    axes[0].set(xlim=(0.08, 2.6), ylim=(0.6, 5.0), xlabel='t', ylabel='|A_tr| / ε')
+    axes[0].set(xlim=(0.08, tend), ylim=(0.6, 5.0), xlabel='t', ylabel='|A_tr| / ε')
     axes[0].set_title('trapped wave at the front: run (dots), driven theory (lines),\n'
                       '◇ the theory at σ_tr = 1', loc='left', fontsize=9.5, color=INK)
     axes[1].axhline(1.0, color=INK2, lw=0.8)
@@ -898,7 +960,7 @@ def breaking_figure(res, names, path):
     axes[2].set_title('its harmonic 2k_t / k_t over the inviscid simple wave\'s B₂/B₁', loc='left',
                       fontsize=9.5, color=INK)
     plain = FuncFormatter(lambda v, _: f'{v:g}')
-    ticks = [(axes[0].xaxis, [0.1, 0.2, 0.5, 1.0, 2.0]), (axes[0].yaxis, [0.6, 1.0, 1.5, 2.0, 3.0, 4.0]),
+    ticks = [(axes[0].xaxis, [0.1, 0.2, 0.5, 1.0, 2.0, 3.0]), (axes[0].yaxis, [0.6, 1.0, 1.5, 2.0, 3.0, 4.0]),
              (axes[1].xaxis, [0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 4.0]), (axes[2].xaxis, [0.2, 0.5, 1.0, 2.0, 4.0])]
     for axis, tk in ticks:
         axis.set_major_locator(FixedLocator(tk))
@@ -914,7 +976,8 @@ def breaking_figure(res, names, path):
         ax.yaxis.label.set_color(INK)
     axes[1].legend([h for h, _ in handles], [lab for _, lab in handles], loc='lower right', fontsize=8,
                    frameon=False, labelcolor=INK)
-    fig.suptitle('(A) across the amplitude scan at θ_c (wall, hlld_blend)', x=0.01, ha='left',
+    res_txt = ', 128 cells/λ' if all(cells(res[n]) == 128 for n in names) else ''
+    fig.suptitle(f'(A) across the amplitude scan at θ_c (wall, hlld_blend{res_txt})', x=0.01, ha='left',
                  fontsize=11.5, color=INK)
     fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(path, dpi=110)
@@ -942,6 +1005,11 @@ def main():
                'The amplitude scan at θ_c: what arrives, the ripple at k_y and 2k_y, and what the '
                'arrival does not explain (grey: the smallest ε)')
         breaking_figure(res, SCAN, os.path.join(OUTDIR, 'harmonics_breaking.png'))
+    if any(n in res for n in SCAN_FINE[1:]):
+        figure(res, SCAN_FINE, os.path.join(OUTDIR, 'harmonics_scan_n128.png'), SCAN_FINE[-1],
+               'The amplitude scan at θ_c, 128 cells/λ: what arrives, the ripple at k_y and 2k_y, and what the '
+               'arrival does not explain (grey: the smallest ε)')
+        breaking_figure(res, SCAN_FINE, os.path.join(OUTDIR, 'harmonics_breaking_n128.png'))
     print(f'wrote {os.path.join(OUTDIR, "harmonics.txt")} and the figures')
 
 

@@ -518,6 +518,15 @@ Lessons for runs like these:
   wave makes the response nonlinear.
 - At 64 cells per incident wavelength the backward slow wave (15–20 cells
   per wavelength) arrives at 0.74–0.86 of the theory.
+- At 128 cells (`wice/`, one A100 per run) `ringing.py`'s model, with the
+  scheme's damping at that resolution, gave where and when the trapped wave
+  breaks to about 0.1 in t, and |A_tr| to 3% once scaled from the 64-cell
+  run (`predict_n128.py`, judged by `check_n128.py`).
+- 64 cells get |A_tr| and the time of σ_tr = 1; the entropy behind weak
+  shocks and the ripple's departure from the driven theory are partly
+  resolution there.
+- At θ_c the switch-on ripple approaches its steady value as t^−1/3 up to
+  t ≈ 3 and as t^−1/2 only from t ≈ 10.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

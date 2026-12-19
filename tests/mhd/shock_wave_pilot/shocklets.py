@@ -23,7 +23,7 @@ Distances x_N are behind the unperturbed shock, columns are at fixed x_N.
      the measured jump (weak_shock()), one per wave period; and the rate at
      which that heating damps the wave.
 
-    python shocklets.py          # about 2 minutes
+    python shocklets.py          # about 2 minutes, 15 with the scan at 128 cells
 
 writes OUTDIR/shocklets.txt (also printed), shocklets_maps.png and
 shocklets.png.
@@ -41,6 +41,9 @@ FINE, COARSE = 'wall_ac_hlld_blend_n128', 'wall_ac_hlld_blend'
 PLANAR = 'wall_ac_hlld_blend_e0001_t25'     # the planar start-up noise at 64 cells
 SCAN = ['wall_ac_hlld_blend_e002_t06', COARSE, 'wall_ac_hlld_blend_e0005_t15',
         'wall_ac_hlld_blend_e00025_t2', PLANAR]
+# the scan at 128 cells per wavelength (wice/), with its runs at 64 cells
+SCAN_FINE = {'wice_ac_e00025_t2_n128': 'wall_ac_hlld_blend_e00025_t2', 'wice_ac_e0001_t25_n128': PLANAR,
+             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None}
 XN = np.array([0.0125, 0.025, 0.04, 0.07, 0.1])
 EDGES = np.arange(0.02, 0.2401, 0.02)       # the entropy budget's bins of x_N
 EPOCHS = ((0.15, 0.30), (0.50, 0.70), (0.70, 0.85), (0.85, 1.01))
@@ -118,7 +121,8 @@ class Run:
     """The snapshots of a run (one z plane: it is uniform in z), the trapped
     wave per snapshot and x_N, and the mean entropy with its flux"""
 
-    def __init__(self, name):
+    def __init__(self, name, keep=True):
+        """keep: hold on to the snapshots (q), which the figures need"""
         rundir = os.path.join(OUTDIR, name)
         self.name = name
         self.sol, self.wave, self.inter, _ = h.theory(rundir)
@@ -142,6 +146,8 @@ class Run:
         s = np.log(p / self.q2[4]) - sol.gamma * np.log(rho / self.q2[0])
         self.s = (rho * s).mean(2) / self.q2[0]
         self.flux = (rho * s * (self.q[..., 1] + self.u2)).mean(2) / self.q2[0] / self.u2
+        if not keep:
+            del self.q
 
     def waveform(self, j):
         w = (self.q[j] - self.q2) @ self.L
@@ -258,7 +264,7 @@ def part(fine, coarse, i, level=1.5):
     return first(t, -ratio, -level)
 
 
-def report(fine, coarse, scan, planar):
+def report(fine, coarse, scan, planar, fine_scan=()):
     out = [f'The trapped wave\'s shocks (shocklets.py), {datetime.datetime.now():%Y-%m-%d %H:%M}', '',
            f'eps = 0.01 at theta_c, 128 against 64 cells per wavelength; columns: x_N = {row(XN, ".4f")}',
            '', '1. steepest gradient over k |A_tr|: 128 cells | 64 cells | 1/(1 - sigma) at 128 (- past sigma = 1)']
@@ -297,7 +303,9 @@ def report(fine, coarse, scan, planar):
     out += ['', f'4. mean entropy dissipated between x_N = {C[0]:.2f} and x_N, per mass, 1e-5 (eps/0.01)^2: '
             'measured, its standard error over the snapshots, and that of one exact shock of the measured jump '
             f'per period (ds = {fine.ds3:.3f} jump^3); x_N = {row(C[1:], ".2f")}']
-    for r, pl, eps in ((fine, None, EPOCHS), (coarse, planar, EPOCHS), (scan[0], planar, ((0.1, 0.3), (0.45, 0.61)))):
+    late = ((0.2, 0.6), (0.6, 1.0), (1.0, 1.5), (1.5, 2.0), (2.0, 2.5), (2.5, 3.01))
+    for r, pl, eps in ((fine, None, EPOCHS), (coarse, planar, EPOCHS), (scan[0], planar, ((0.1, 0.3), (0.45, 0.61))),
+                       *((f, None, [e for e in late if e[0] < f.t[-1]]) for f in fine_scan if f.eps > 0.0009)):
         t, m, p = r.budget(pl)
         c = 1e5 / (r.eps / 0.01)**2
         out.append(f'   {r.name}')
@@ -322,7 +330,35 @@ def report(fine, coarse, scan, planar):
         s1 = np.interp(1, r.sigma[:, i], r.t) if r.sigma[-1, i] > 1 else np.nan
         out.append(f'   eps = {r.eps:<7g} {s1:5.2f}   '
                    f'{r.width[-3:, i].mean():5.1f} {r.jump[-3:, i].mean() / r.eps:5.2f}   {r.t[-1]:.2f}')
+    if fine_scan:
+        coarse_of = {r.name: r for r in scan}
+        out += ['', f'6. the amplitude scan at 128 cells; columns x_N = {row(XN, ".4f")}: sigma = 1 at; the narrowest '
+                'front, its width in cells (a sine: 36) as a mean over 0.1 in t, and from when; over the last three '
+                'snapshots the width and the jump per eps. The same at 64 cells (a sine: 18) below, where there is a run']
+        for f in fine_scan:
+            c = coarse_of.get(SCAN_FINE[f.name])
+            for lab, r in (('128', f), (' 64', c)):
+                if r is None:
+                    continue
+                s1 = [np.interp(1, r.sigma[:, k], r.t) if r.sigma[-1, k] > 1 else np.nan for k in range(len(XN))]
+                w = window_mean(r.t, r.width)
+                w[r.t < 0.199] = np.nan
+                k = np.nanargmin(w, axis=0)
+                out += [f'   eps = {r.eps:<7g} {lab}: sigma = 1   {row(s1, "5.2f")}',
+                        f'                   narrowest  {row(w[k, range(len(XN))], "5.1f")}',
+                        f'                   at t =     {row(r.t[k], "5.2f")}',
+                        f'                   last       {row(r.width[-3:].mean(0), "5.1f")}',
+                        f'                   jump/eps   {row(r.jump[-3:].mean(0) / r.eps, "5.2f")}']
     return '\n'.join(out)
+
+
+def window_mean(t, v, win=0.1):
+    """mean of v (nt, nx) over [t, t + win] for every t, NaN past the end"""
+    out = np.full(v.shape, np.nan)
+    for j in range(t.size):
+        if t[j] + win <= t[-1] + 1e-9:
+            out[j] = np.nanmean(v[(t > t[j] - 1e-9) & (t < t[j] + win - 1e-9)], axis=0)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -463,9 +499,10 @@ def curves(fine, coarse, path):
 
 def main():
     fine = Run(FINE)
-    scan = [Run(n) for n in SCAN]
+    scan = [Run(n, keep=False) for n in SCAN]
     coarse, planar = scan[SCAN.index(COARSE)], scan[SCAN.index(PLANAR)]
-    text = report(fine, coarse, scan, planar)
+    fine_scan = [Run(n, keep=False) for n in SCAN_FINE if os.path.exists(os.path.join(OUTDIR, n))]
+    text = report(fine, coarse, scan, planar, fine_scan)
     print(text)
     with open(os.path.join(OUTDIR, 'shocklets.txt'), 'w') as f:
         f.write(text + '\n')

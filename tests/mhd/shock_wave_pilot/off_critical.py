@@ -55,7 +55,11 @@ breaks than at theta_c ("damped" below), so at +2 deg the ripple may hardly leav
 The switch-on also excites the cut-off wave (v_gx = 0), which beats with the steady one, so |A_tr| does not settle
 in 0.27/|dtheta| but oscillates to t = 1.
 """
-FINE = {0: 'wall_ac_hlld_blend_n128', 1: 'wall_acp1_hlld_blend_n128'}
+FINE = {-2: 'wice_acm2_n128', -1: 'wice_acm1_n128', 0: 'wall_ac_hlld_blend_n128', 1: 'wall_acp1_hlld_blend_n128'}
+# the scan at theta_c at 128 cells (wice/), with its runs at 64 cells
+FINE_SCAN = {'wice_ac_e00025_t2_n128': 'wall_ac_hlld_blend_e00025_t2',
+             'wice_ac_e0001_t25_n128': 'wall_ac_hlld_blend_e0001_t25',
+             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None}
 RULE_FINE = """
 Reading rule at 128 cells against 64, fixed before the theta_c + 1 deg run at 128 cells
 
@@ -311,11 +315,13 @@ def classify(r, lam_ratio):
 
 def classify_fine(r, r64, lam_ratio):
     """RULE_FINE per x_N bin: (class, time, smallest width, largest gradient,
-    smallest width and largest gradient over those at 64 cells)"""
+    smallest width and largest gradient over those at 64 cells). Without a run
+    at 64 cells (r64 None) only a shock is told apart ('-': none)"""
     t, out = r.t, []
     W, G, A = (running(t, v) for v in (r.width, r.G, np.abs(r.A[..., 1]) / r.eps))
-    W64, G64 = (np.array([np.interp(t, r64.t, v[:, i], right=np.nan) for i in range(len(XN))]).T
-                for v in (running(r64.t, r64.width), running(r64.t, r64.G)))
+    W64, G64 = ((np.array([np.interp(t, r64.t, v[:, i], right=np.nan) for i in range(len(XN))]).T
+                 for v in (running(r64.t, r64.width), running(r64.t, r64.G))) if r64 is not None
+                else (np.ones_like(W), np.ones_like(G)))
     step = int(round(WIN / (t[1] - t[0])))
     for i in range(len(XN)):
         w, g = W[:, i], G[:, i]
@@ -328,22 +334,27 @@ def classify_fine(r, r64, lam_ratio):
         hit = ok & (w <= 6) & (np.where(np.isfinite(nxt), nxt, prv) < 1) & (g >= 0.8 * 9.3 * lam_ratio)
         late = ok & (t > 0.199)
         rw, rg = (w / W64[:, i])[late].min(initial=9), (g / G64[:, i])[late].max(initial=0)
-        c = 'shock' if hit.any() else 'none' if rg <= 1.25 and rw >= 1.6 else 'unres'
+        c = 'shock' if hit.any() else '-' if r64 is None else 'none' if rg <= 1.25 and rw >= 1.6 else 'unres'
         out.append((c, t[np.nonzero(hit)[0][0]] + 0.5 * WIN if hit.any() else np.nan, w[ok].min(), g[ok].max(), rw, rg))
     return out
 
 
-def report_fine(off):
-    """the run at 128 cells against the one at 64"""
+def report_fine(name, coarse):
+    """the run name at 128 cells against coarse at 64 (or alone, coarse None)"""
     f = lambda v, w='5.2f': ' '.join(' ' * (int(w[0]) - 1) + '-' if not np.isfinite(a) else format(a, w) for a in v)  # noqa: E731,E501
-    r, r64 = sh.Run(FINE[off]), sh.Run(NAMES[off])
+    r = sh.Run(name, keep=False)
+    r64 = sh.Run(coarse, keep=False) if coarse else None
     b = classify_fine(r, r64, 2 * math.pi / r.kn / 0.0894926884)
-    out = [f'== theta_c {off:+d} deg, {FINE[off]} against {NAMES[off]}', f'   x_N                      {row_x()}']
+    long = r.t[-1] > 1.01
+    rows = [v for v in (0.2, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 2.95) if v <= r.t[-1]] if long \
+        else (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
+    out = [f'== {name}: eps = {r.eps:g}' + (f', against {coarse}' if coarse else ', no run at 64 cells'),
+           f'   x_N                      {row_x()}']
     for lab, key, q in (('width', 'width', '5.1f'), ('gradient', 'G', '5.1f'), ('jump / eps', 'jump', '5.2f')):
-        for v in (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9):
+        for v in rows:
             c = [getattr(a, key)[(a.t > v - 0.026) & (a.t < v + 0.026)].mean(0) / (a.eps if key == 'jump' else 1)
-                 for a in (r, r64)]
-            out.append(f'     {lab:<10s} t = {v:.1f}     {f(c[0], q)}   at 64: {f(c[1], q)}')
+                 if a is not None and v <= a.t[-1] + 1e-6 else np.full(len(XN), np.nan) for a in (r, r64)]
+            out.append(f'     {lab:<10s} t = {v:<4.2f}    {f(c[0], q)}' + (f'   at 64: {f(c[1], q)}' if coarse else ''))
     out += ['     class                  ' + ' '.join(f'{q[0]:>5s}' for q in b)]
     out += [f'     {lab:<23s}{f([q[i] for q in b], w)}' for i, lab, w in (
         (1, 'from t =', '5.2f'), (2, 'smallest width', '5.1f'), (3, 'largest gradient', '5.1f'),
@@ -352,23 +363,28 @@ def report_fine(off):
     C = 0.5 * (sh.EDGES[1:] + sh.EDGES[:-1])
     tb, m, p = r.budget()
     out.append(f'   entropy made from x_N = {C[0]:.2f}, 1e-5; x_N = {f(C[1:])}')
-    for lo, hi in ((0.2, 0.4), (0.45, 0.7), (0.7, 1.01)):
+    epochs = [e for e in ((0.2, 0.6), (0.6, 1.0), (1.0, 1.5), (1.5, 2.0), (2.0, 2.5), (2.5, 3.01)) if e[0] < r.t[-1]] \
+        if long else ((0.2, 0.4), (0.45, 0.7), (0.7, 1.01))
+    for lo, hi in epochs:
         s = (tb > lo - 1e-6) & (tb < hi)
         e = np.nanstd(m[s], axis=0) / np.sqrt(np.maximum(np.isfinite(m[s]).sum(0), 1))
         out += [f'     t = {lo:.2f}-{hi:.2f} measured  {f(1e5 * np.nanmean(m[s], 0)[1:])}',
                 f'                 +-        {f(1e5 * e[1:])}', f'                 predicted {f(1e5 * p[s].mean(0)[1:])}']
-    if os.path.exists(os.path.join(OUTDIR, FINE[off], 'harmonics.npz')):
-        d, d64 = h.load(FINE[off]), h.load(NAMES[off])
-        for lab, e in (('128', d), ('64', d64)):
+    if os.path.exists(os.path.join(OUTDIR, name, 'harmonics.npz')):
+        times = rows if long else TIMES
+        for lab, e in (('128', h.load(name)), ('64', h.load(coarse) if coarse else None)):
+            if e is None:
+                continue
             t, c, th = e['t'], e['c'][:, 0], e['c_4a'][0]
-            jt = [int(np.argmin(np.abs(t - v))) for v in TIMES]
+            jt = [int(np.argmin(np.abs(t - v))) if v <= t[-1] + 1e-6 else t.size for v in times]
             with np.errstate(invalid='ignore', divide='ignore'):
                 a, at = np.abs(e['tr1']) / e['eps'], np.abs(e['tr1'] / e['f1'][:, h.FAMS.index('fast')]) / e['eps']
                 q = np.abs(c / th)
+            pad = lambda v: np.r_[v, np.nan][jt]        # noqa: E731
             use = t > 0.05
             vec = np.abs(c - th) / np.maximum.accumulate(np.abs(th))
-            out += [f'   {lab} cells: t =            {f(TIMES)}', f'     |A_tr| at the front    {f(a[jt])}',
-                    f'       over the theory      {f((a / at)[jt])}', f'     ripple over 4a         {f(q[jt])}',
+            out += [f'   {lab} cells: t =            {f(times)}', f'     |A_tr| at the front    {f(pad(a))}',
+                    f'       over the theory      {f(pad(a / at))}', f'     ripple over 4a         {f(pad(q))}',
                     f'     sigma_tr = 1 at {when(t, e["sigma_tr"]):.3f}; largest |A_tr| {np.nanmax(a):.2f}; the ripple leaves 4a: '
                     f'ratio at {departs(t[use], q[use] < 0.95):.3f}, vector at {departs(t[use], vec[use] > 0.15):.3f}']
     return '\n'.join(out) + '\n'
@@ -518,14 +534,18 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--predict', action='store_true', help='write the predictions (before the runs)')
     ap.add_argument('--only', type=int, nargs='*', help='only these offsets in degrees')
-    ap.add_argument('--fine', type=int, nargs='*', help='the runs at 128 cells against those at 64 (default: 1 and 0)')
+    ap.add_argument('--fine', type=int, nargs='*', help='the runs at 128 cells against those at 64 (default: all of '
+                    'FINE and FINE_SCAN)')
     args = ap.parse_args()
     if args.fine is not None:
         sh.XN, sh.EDGES = XN, np.arange(0.02, 0.4201, 0.02)
-        for o in args.fine or [1, 0]:
-            if not os.path.exists(os.path.join(OUTDIR, FINE[o], 'harmonics.npz')):
-                h.process(FINE[o])
-        text = RULE_FINE + '\n' + '\n'.join(report_fine(o) for o in args.fine or [1, 0])
+        pairs = [(FINE[o], NAMES[o]) for o in (args.fine or [1, 0, -1, -2])]
+        if not args.fine:
+            pairs += [(n, c) for n, c in FINE_SCAN.items() if os.path.exists(os.path.join(OUTDIR, n))]
+        for n, _ in pairs:
+            if not os.path.exists(os.path.join(OUTDIR, n, 'harmonics.npz')):
+                h.process(n)
+        text = RULE_FINE + '\n' + '\n'.join(report_fine(n, c) for n, c in pairs)
         print(text)
         if not args.fine:
             with open(os.path.join(OUTDIR, 'off_critical_n128.txt'), 'w') as f:
