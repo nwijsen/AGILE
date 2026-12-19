@@ -1,0 +1,72 @@
+ ! shock-wave pilot: wall, angle of incidence 79.360665 deg, hlld_blend
+ &usr_list
+   n_up     = 5.0d0
+   t_up     = 100000.0d0
+   b_up     = 5.0d0
+   l_unit   = 10000.0d0
+   theta_bn = 45.0d0
+   mach_a   = 3.0d0
+   x_shock0 = 4.430558d0
+   check_rh = F
+   wave_mode = 'fast'
+   wave_amp  = 6.0000e-04
+   wave_k    = 1.8462611951373920d0, 9.8280882983075522d0, 0.0d0
+ /
+
+ &filelist
+   base_filename    = 'wice_ac_e00006_t3_n128'
+   autoconvert      = F
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   itsave(1,2)      = 0
+   dtsave_log       = 0.025d0
+   dtsave_dat       = 0.05d0
+ /
+
+ &stoplist
+   time_max         = 3.0d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld_blend'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+ /
+
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 'symm','asymm','asymm','asymm','symm','symm','symm','symm'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 1568
+   refine_max_level   = 1
+   block_nx1          = 32
+   block_nx2          = 16
+   block_nx3          = 4
+   domain_nx1         = 5920
+   domain_nx2         = 128
+   domain_nx3         = 4
+   xprobmin1          = 0.0d0
+   xprobmax1          = 4.6250000000d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.1017491875985898d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.0031250000d0
+ /
+
+ &paramlist
+   courantpar       = 0.5d0
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /

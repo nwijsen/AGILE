@@ -57,42 +57,81 @@ sigma = Re(2 i a_2/a_1^2) |a_1|).
 XN = o.XN
 NH, NTH = 42, 128
 GAMMA1, POWER = 0.063, 3.1
-HALF = 1024                 # cells on either side of the shock
+HALF = 1024                 # cells on either side of the shock, at 64 per wavelength
 DT = 0.003125
+
+
+def projected(th, ts, xn, L, chunk=4096):
+    """th.field(ts, xn) @ L of a SwitchOn"""
+    w = th.f * np.exp(-(th.n / (0.25 * th.n.max()))**2) * th.dw / (2 * math.pi)
+    iw, im = np.nonzero(th.fam >= 0)
+    out = np.zeros((len(ts), len(xn)), dtype=complex)
+    for a in range(0, iw.size, chunk):
+        i, m = iw[a:a + chunk], im[a:a + chunk]
+        out += np.exp(-1j * np.outer(ts, th.n[i] * th.dw)) @ ((w[i] * (th.vec[i, m] @ L))[:, None]
+                                                              * np.exp(1j * np.outer(th.kx[i, m], xn)))
+    return out * np.exp(th.sigma * ts)[:, None]
+
+
+def plane_wave(ages, t_b, damp, nmax, nh=64, dt=1e-3):
+    """harmonics 1 to nmax at the ages of a plane wave that breaks at t_b and
+    is damped at damp n^3.1"""
+    n, a = np.arange(nh + 1), np.zeros(nh + 1, dtype=complex)
+    a[1] = 1
+    e = np.exp(-0.5 * dt * damp * n**POWER)
+
+    def f(a):
+        w = np.fft.irfft(np.r_[a, np.zeros(nh)] * 2 * nh, 4 * nh)
+        return -0.5j * n / t_b * np.fft.rfft(w**2)[:nh + 1] / (2 * nh)
+    t = np.arange(int(np.max(ages) / dt) + 2) * dt
+    out = [a]
+    for _ in t[1:]:
+        b = a * e
+        a = (b + dt * f(b + 0.5 * dt * f(b))) * e
+        out.append(a)
+    out = np.array(out)
+    return [np.interp(ages, t, out[:, m]) for m in range(1, nmax + 1)]
 
 
 class Setup:
     """the linear field of one run and what the model needs of its waves"""
 
-    def __init__(self, off, nin=6, tmax=1.0):
-        self.off = off
-        rundir = os.path.join(OUTDIR, o.NAMES[off])
+    def __init__(self, rundir, nin=6, tmax=1.0, cells=64, damp=GAMMA1, damp_in=None, fine_t=1):
+        """damp: the scheme's damping of the transmitted fundamental; damp_in:
+        of the incident one, for amplitudes wave_damping has not run"""
+        self.damp, f = damp, cells // 64
+        self.nh, self.nth, self.half, self.dt = NH * f, NTH * f, HALF * f, DT / fine_t
         sol, wave, inter, swon = h.theory(rundir)
         self.inter, self.gamma = inter, sol.gamma
         self.k, _, tb = h.trapped_mode(inter)
         self.kn = np.linalg.norm(self.k)
         self.unit = h.EPS_TRANS * tb / wave.amp
-        self.t = t = np.arange(int(round(tmax / DT)) + 1) * DT
-        self.dx = dx = 2 * math.pi / np.linalg.norm(wave.kvec) / 64
-        self.x = x = np.arange(HALF) * dx
+        self.t = t = np.arange(int(round(tmax / self.dt)) + 1) * self.dt
+        self.lam = 2 * math.pi / np.linalg.norm(wave.kvec)
+        self.dx = dx = self.lam / cells
+        self.x = x = np.arange(self.half) * dx
         self.ny = int(round(2 * math.pi / abs(self.k[1]) / dx))
         tb_in = h.breaking_time(sol.upstream(), sol.gamma, wave.kvec, wave.dq, wave.omega)
         xc = np.array([sol.shock_position(v) for v in t]) - 16 * dx
         age = h.age(inter, xc, t)
-        A = h.reference(dict(t_b=tb_in, eps=wave.amp, dx=dx), age)
+        self.A1 = h.reference(dict(t_b=tb_in, eps=wave.amp, dx=dx), age)
+        A = self.A1
         B = [h.simple_wave(age / tb_in, n) for n in range(1, nin + 1)]
         loss = np.where(B[2] > 1e-6, A[2] / np.maximum(B[2], 1e-12), 1.0) if nin > 2 else 1.0
         # the incident wave's harmonics: measured to 3 k, above that the
         # simple wave's with the 3 k damping scaled as n^3.1
-        A = [(-1j)**(n - 1) * (A[n - 1] if n <= 3 else B[n - 1] * np.minimum(loss, 1)**((n / 3)**POWER))
-             for n in range(1, nin + 1)]
+        if damp_in is None:
+            A = [(-1j)**(n - 1) * (A[n - 1] if n <= 3 else B[n - 1] * np.minimum(loss, 1)**((n / 3)**POWER))
+                 for n in range(1, nin + 1)]
+        else:
+            A = [A[0]] + plane_wave(age, tb_in, damp_in, nin)[1:]
         inters = [inter] + [h.harmonic_interaction(rundir, n) for n in range(2, nin + 1)]
         L = sh.fast_vector(inter, pw.scales(sol))[0]
         ts = np.maximum(t, 1e-9)
         self.lin = np.zeros((nin + 1, t.size, x.size), dtype=complex)
         for n in range(1, nin + 1):
             th = swon if n == 1 else sw.SwitchOn(inters[n - 1], tmax, span=60.0 if n == 2 else 60.0 / n)
-            self.lin[n] = h.driven(th, t, A[n - 1]).field(ts, x) @ L / wave.amp
+            self.lin[n] = projected(h.driven(th, t, A[n - 1]), ts, x, L) / wave.amp
         self.lin[:, 0] = 0
         self.a1, self.a2 = self.lin[1], self.lin[2]
         s = self.s = 1 if inter.omega_n - self.k @ inter.q2[1:4] > 0 else -1
@@ -144,13 +183,15 @@ class Setup:
         return r[m] * (L @ i.modes[m]['r']) / (L @ inc[0]['r'])
 
 
-def model(s, field, reflect=False):
-    """the waveform for the linear field (n, t, x); a Run-like record at XN"""
+def model(s, field, reflect=False, at=XN):
+    """the waveform for the linear field (n, t, x); a Run-like record at the
+    distances at, with |a_1| over harmonics.py's front window"""
+    NH, NTH, HALF, DT = s.nh, s.nth, s.half, s.dt
     n = np.arange(NH + 1)
     N = 2 * HALF
     X = (np.arange(N) - HALF) * s.dx
     kx = 2 * math.pi * np.fft.fftfreq(N, s.dx)
-    g = GAMMA1 * n**POWER
+    g = s.damp * n**POWER
     nin = len(field)
     # w' over the carrier n k_c, so that the reflection is an odd extension
     prop = np.array([np.exp(-1j * DT * (s.omega(m * s.kc + kx, m) - m * s.inter.omega_n)) if m else 0 * kx for m in n])
@@ -158,7 +199,9 @@ def model(s, field, reflect=False):
     edge = 0.5 * (1 - np.tanh((np.abs(X) - 1.35) / 0.06))
     wall = edge[HALF:]
     b = np.zeros((NH + 1, N), dtype=complex)
-    ix = [int(np.argmin(np.abs(s.x - v))) for v in XN]
+    ix = [int(np.argmin(np.abs(s.x - v))) for v in at]
+    win = [(s.x >= f * s.lam + 2 * abs(s.inter.xi)) for f in h.FRONT_LAMBDA]
+    win = win[0] & ~win[1]
     lin = lambda j: field[:, j] * wall        # noqa: E731
     half = np.exp(-0.5 * DT * g)[:, None]
 
@@ -174,7 +217,7 @@ def model(s, field, reflect=False):
         return -0.5j * n[:, None] / s.unit * np.fft.rfft(w**2, axis=0)[:NH + 1] * 2 / NTH
 
     every = int(round(0.0125 / DT))
-    rec = dict(t=[], A=[], G=[], width=[], jump=[])
+    rec = dict(t=[], A=[], G=[], width=[], jump=[], front=[])
     nt = s.k[:2] / s.kn
     y = np.arange(s.ny) * s.dx
     for j in range(s.t.size):
@@ -189,7 +232,7 @@ def model(s, field, reflect=False):
                 W.append(wd)
                 J.append(ju)
                 G.append(-dn.min() / (s.kn * max(abs(a[1, i]), 1e-12)))
-            for q, v in zip(rec, (s.t[j], a[:13, ix].T, G, W, J)):
+            for q, v in zip(rec, (s.t[j], a[:13, ix].T, G, W, J, abs(a[1, win].mean()))):
                 rec[q].append(v)
         if j == s.t.size - 1:
             break
@@ -292,7 +335,7 @@ def main():
     name = f'ringing_{"_".join(f"{v:+d}" for v in a.offsets)}.txt' if a.offsets else 'ringing.txt'
     out = [RULE, f'incident harmonics up to {a.harmonics} k', '']
     for off in a.offsets or [-1, 0, 1, 2, -2]:
-        s = Setup(off, a.harmonics)
+        s = Setup(os.path.join(OUTDIR, o.NAMES[off]), a.harmonics)
         out += [f'== theta_c {off:+d} deg']
         if off < 0:
             out += ringing_report(s)
