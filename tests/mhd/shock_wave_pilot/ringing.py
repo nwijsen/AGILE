@@ -560,6 +560,47 @@ def f6(v):
     return ' '.join(f'{a:.4f}' for a in v)
 
 
+ABOVE = ('wice_acp05_n128', 'wice_acp1_e002_n128', 'wice_acp2_e002_n128')
+
+
+def above():
+    """The wICE runs above theta_c against the model in time at both dampings
+    and the steady criterion: do they break in the switch-on, before the
+    bound wave's second harmonic levels off (about T/2, half the beat with
+    the cut-off wave)?"""
+    out = ['The runs above theta_c against the model (ringing.py --above); predictions: wice2_predictions.txt', '',
+           'Shocks by the 128-cell rule per x_N; |a_2|/eps, the second harmonic at x_N <= 2 L (what the incident wave '
+           'brings included), and its steepening sigma = 2|a_2/a_1| there where |a_1| >= 0.2 eps', '']
+    ts = (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0)
+    f = lambda v, w='5.2f': ' '.join('    -' if not np.isfinite(a) else format(a, w) for a in v)     # noqa: E731
+    for name in ABOVE:
+        rundir = os.path.join(OUTDIR, name)
+        run = sh.Run(name, keep=False)
+        eps = run.eps
+        b = bound_numbers(os.path.join(rundir, 'run.par'), eps=(eps,))
+        near = XN <= 2 * b['L'] + 1e-9
+        lam = 2 * math.pi / run.kn / 0.0894926884
+        out += [f'== {name}: eps = {eps:g}, L = {b["L"]:.4f}, sigma_max = {b["per"][eps]["smax"]:.2f}, '
+                f'T/2 = {math.pi / abs(b["dw"]):.2f}', f'   x_N                      {o.row_x()}']
+
+        def rows(lab, rec, t, a1, a2):
+            fs = first_shocks(rec, lam, 1.0)
+            pick = [int(np.argmin(np.abs(t - v))) for v in ts]
+            sig = np.where(a1 >= 0.2, 2 * a2 / np.maximum(a1, 1e-12), np.nan)
+            return [f'   {lab}', f'     shock from t =         {f(fs)}', f'     t =                    {f(ts)}',
+                    f'     largest |a_2|          {f([np.nanmax(a2[j, near]) for j in pick], "5.3f")}',
+                    f'     largest sigma          {f([np.nanmax(sig[j, near]) for j in pick])}']
+        out += rows('run', run, run.t, np.abs(run.A[..., 1]) / eps, np.abs(run.A[..., 2]) / eps)
+        for damp, din in ((0.0072, 0.0048), (0.013, 0.0084)):
+            s = Setup(rundir, 6, float(run.t[-1]), 128, damp, None if abs(eps - 0.01) < 1e-9 else din)
+            rec = model(s, s.lin)
+            out += rows(f'model, damping {damp:g}', rec, rec.t, np.abs(rec.A[..., 1]), np.abs(rec.A[..., 2]))
+        out.append('')
+    with open(os.path.join(OUTDIR, 'ringing_above.txt'), 'w') as g:
+        g.write('\n'.join(out) + '\n')
+    print('\n'.join(out))
+
+
 def table_fine(s, r, label, r64=None):
     """table() by the 128-cell rule (off_critical.RULE_FINE); against the run
     at 64 cells where r64 is given"""
@@ -604,6 +645,7 @@ def main():
     ap.add_argument('--fine', action='store_true', help='at 128 cells against the wICE runs')
     ap.add_argument('--delay', action='store_true', help='theta_c, eps = 0.0025: breaking with and without damping')
     ap.add_argument('--bound', action='store_true', help='above theta_c: the bound wave\'s second harmonic')
+    ap.add_argument('--above', action='store_true', help='the wICE runs above theta_c against the model')
     ap.add_argument('offsets', nargs='*', type=int)
     a = ap.parse_args()
     sh.XN = XN
@@ -618,6 +660,9 @@ def main():
         return
     if a.bound:
         bound()
+        return
+    if a.above:
+        above()
         return
     name = f'ringing_{"_".join(f"{v:+d}" for v in a.offsets)}.txt' if a.offsets else 'ringing.txt'
     out = [RULE, f'incident harmonics up to {a.harmonics} k', '']

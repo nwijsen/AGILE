@@ -85,6 +85,16 @@ python predict_wice2.py                       # its predictions, before the runs
 python predict_wice2.py --addendum            # and the times of σ_tr = 1: wice2_predictions_addendum.txt
 ```
 
+After its runs, in `OUTDIR`:
+
+```bash
+python harmonics.py wice_acp05_n128 wice_acp1_e002_n128 wice_acp2_e002_n128 wice_ac_e00025_t3_n128 \
+    wice_ac_e00025_t22_n256 --workers 5       # snapshots shared over 5 processes
+python check_wice2.py                         # the runs against the predictions: wice2_check.txt
+python ringing.py --above                     # the runs above θ_c against the model: ringing_above.txt
+python off_critical.py --fine                 # every run against one at half the resolution, shocklet_widths.png
+```
+
 ## What it showed
 
 - The wave fills the upstream at t = 0, so the flat shock is hit
@@ -213,8 +223,10 @@ incident wave's second harmonic ("seeded rays").
   at 9–11 (x_N ≤ 0.07) at 128: in length it is nearly halved, and its
   gradient grows 1.7–2.1 times, to 4–5 times a sine's. So it is not resolved,
   but it is no shock either: those are 4–6 cells wide at θ_c at both
-  resolutions, with twice that gradient. None comes where and when σ_tr
-  predicts it (x_N = 0.0125–0.04, t = 0.38–0.65). |A_tr| and σ_tr are the
+  resolutions, with twice that gradient. By two resolutions
+  (`off_critical.forms`) it is a shocklet only at x_N = 0.0125, 0.07 and
+  0.2. None comes where and when σ_tr predicts it (x_N = 0.0125–0.04,
+  t = 0.38–0.65). |A_tr| and σ_tr are the
   same at both resolutions.
 - The entropy budget has a floor of 0.5–1.0·10⁻⁵ at 64 cells: the +2° run,
   with no shock, makes that much, as do all the runs before they break. The
@@ -256,11 +268,13 @@ rule: the model holds for all six.
   excess at 64 cells was the resolution.
 - ε = 0.0025: |A_tr| reaches 2.86 at t = 2 (2.79 at 64 cells), 2% above
   the cap rule, 1.05 times the driven theory at σ_tr = 1 (2.80), still
-  growing slowly (as t^0.08 over the last quarter). The front narrows to
-  7.0–7.6 cells at x_N = 0.07–0.1 by t = 1.9 at both resolutions (a sine
-  is 36 and 18): a shocklet forming, not yet one by the rule. The entropy
-  budget is too noisy at this amplitude to decide.
-- ε = 0.001: no shocklet, the front stays at 14–22 cells. |A_tr| reaches
+  growing slowly (as t^0.08 over the last quarter); in a longer box to
+  t = 3 it stops at 2.78 at t = 2.1 (below). The front narrows to 7.0–7.6
+  cells at x_N = 0.07–0.1 by t = 1.9: a shocklet by two resolutions
+  (below), not by the 6-cell rule. The entropy budget is too noisy at this
+  amplitude to decide.
+- ε = 0.001: no shocklet by two resolutions by t = 2.5, though 64 cells
+  stop resolving the front from t = 2.2. |A_tr| reaches
   3.42 at t = 2.5 (3.19 at 64 cells), 3% below the cap rule (8% at 64
   cells) and still growing (t^0.19): the shortfall at 64 cells was mostly
   the resolution, and no run at ε ≤ 0.001 is long enough to show a cap.
@@ -276,12 +290,13 @@ rule: the model holds for all six.
   falls as t^−0.33 over 1 ≤ t ≤ 3 and as t^−1/2 only from t ≈ 10. The runs
   follow the first (t^−0.34 and t^−0.36), so no run to t = 3 can show the
   t^−1/2 approach.
-- What the rule got wrong: the ripple leaves the driven theory later than
-  the 64-cell runs scaled to these amplitudes say, at t = 1.20 instead of
-  0.82–1.09 at ε = 0.0025, and not by the end at 0.001 and 0.0006. Part of
-  the departure at 64 cells was the resolution.
+- The ripple falls below the driven theory the same way at every
+  resolution at ε = 0.0025: 0.94–0.96 of it at t = 1 and 0.83–0.86 at
+  t = 2, at 64, 128 and 256 cells (the time after which it stays below
+  0.95 is noisy, 1.0 to 1.2). At ε = 0.001, 64 cells lose 4–5% more than
+  128 by t = 2.
 
-## What delays breaking at small ε
+## When the trapped wave breaks at small ε
 
 `ringing.py --delay` runs the model at θ_c with the scheme's damping at 128
 cells, at 256 (rates times 2^−3.1), and without it (a filter on the last
@@ -295,18 +310,24 @@ as a shock at 128 cells (RULE_FINE, widths in cells of 128):
 | damping at 256 cells | 1.36–1.38 / 1.48–1.49 | 0.51–0.53 / 0.58–0.59 |
 | damping at 128 cells (young to old wave) | 1.61–2.20 / 1.79–2.65 | 0.56–0.58 / 0.63–0.64 |
 
-- In units of t_1, the time of σ_tr = 1: without damping both amplitudes
-  break 0.2–0.25 t_1 after it. At 128 cells the damping adds 0.2 t_1 at
-  ε = 0.01 but 0.36–0.95 t_1 at 0.0025, where it is four times as strong
-  against the steepening; at 256 cells it adds 0.06–0.13 t_1 at both. So
-  the delay past σ_tr ≈ 1 at small ε is the scheme's damping.
+- The runs form their shocklets close to when the model without damping
+  says, 0.2–0.35 t_1 after σ_tr = 1 (at t_1) at both amplitudes: by two
+  resolutions (`off_critical.forms`: as many cells wide in both, 1.7 times
+  as steep in the finer) from t = 1.28–1.35 at ε = 0.0025, whether 128
+  cells are held against 64 or 256 against 128, and from 0.50 at ε = 0.01.
+- The damping does not delay the shocklet, it widens it, the more the
+  weaker it is: 4.5–5 cells at ε = 0.01, 6.5–7.7 at 0.0025, at 128 and 256
+  cells alike (`shocklet_widths.png`). So a cut in cells sees it late or
+  never: at 128 cells the model reaches 6 cells at 1.61–2.20, the run stops
+  at 6.5. In the model the damping at 128 cells adds 0.2 t_1 to that at
+  ε = 0.01 and 0.36–0.95 t_1 at 0.0025, at 256 cells 0.06–0.13 t_1 at both;
+  the 256-cell run gets as steep as a 128-cell shock at 1.35, the model with
+  that damping at 1.36.
 - The seed brings breaking forward by 0.11–0.45 t_1 at ε = 0.0025 and
   0.15 t_1 at 0.01, about the same: a weak seed is not what delays it.
 - The first shocklet comes at x_N = 0.045–0.07 with the seed and
   0.09–0.12 without it. The largest |A_tr|, 3.02–3.03 ε by t = 3 (3.13
   without the seed), is the same at every damping.
-- The 128-cell run at ε = 0.0025 had none by t = 2: the old wave's
-  damping (from 2.20) fits it, the young wave's (1.61) does not.
 
 ## Above θ_c: bounded growth
 
@@ -340,48 +361,61 @@ wave:
   0.01) from t ≈ 0.45–0.8 at +0.5° (ε = 0.01 and 0.02), +1° and +2°
   (ε = 0.02), where σ_max is 0.16–1.31. It also breaks +1° at ε = 0.01
   (from 0.78), where the 128-cell run did not: there the young wave's
-  damping is too weak, as in the first batch's controls. The second batch
-  tests which is right; its predictions carry both verdicts.
+  damping is too weak.
+- The runs (`ringing.py --above`) break in the switch-on at σ_max = 0.66
+  (+0.5°, ε = 0.01, from t = 0.68) and 0.47 (+1°, ε = 0.02, from 0.35),
+  near the shock, and not at 0.16 (+2°, ε = 0.02: 6.5 cells at best), 0.24
+  or 0.08 (+1° and +2° at ε = 0.01). The model in time with the old wave's
+  damping gets all five right; σ_max < 1 does not. At +2° the harmonic
+  rises to 0.34 ε by t = 0.3, falls to 0.11 ε and beats, as the levelling
+  says; the runs build it faster than the model at first (1.3–2.0 times at
+  t = 0.3).
 
 ## The ripple's phase lead at θ_c
 
 At small ε the fundamental ripple leads the switch-on theory driven by the
-measured arrival (4a) by 3.5–4.7° at 128 cells, flat from t = 0.5 to 3
-(4.4–6.0° at 64). `harmonics.py --phase`:
+measured arrival (4a), flat in time, by an angle that falls with the cell
+size: over 0.5 ≤ t ≤ 1 at ε = 0.0025, 4.85 ± 0.17° at 64 cells, 2.80 ±
+0.10° at 128 and 1.25 ± 0.12° at 256 (at ε ≤ 0.001, 5.2° at 64 and 3.3° at
+128). `harmonics.py --phase`:
 
 - Not the locator: the three mass-deficit locators and the steepest rise,
   which needs no theory, agree to about 1°, and the downstream fields,
   fitted with no locator at all, lead too (the entropy family by 4–5°, the
   fast one by 1.6–2.5°).
 - Not the arriving wave: it comes 0.3–0.7° late, and 4a includes that.
-- The scheme's phase speed error is at most a quarter of it: the
-  transmitted wave's 1.4·10⁻⁴ at 128 cells detunes the cusp by 0.023, which
-  advances the ripple by 0.2° at t = 0.5, growing to 1.0° at t = 3 (0.7° to
-  2.9° at 64 cells).
-- The rest, 3.5° at 128 cells and 4.8° at 64 before σ_tr ≈ 1, is flat in
-  time, as a time offset of the shock's response would be: 4.6·10⁻⁴, 8 time
-  steps, or the upstream flow crossing 2 cells. It falls only 1.3 times from
-  64 to 128 cells, so it is neither a fixed time nor proportional to the
-  cell size, and its source is not found. The 256-cell run tests it.
+- The scheme's phase speed error is a small part of it: the transmitted
+  wave's 1.4·10⁻⁴ at 128 cells detunes the cusp by 0.023, which advances the
+  ripple by 0.2° at t = 0.5, growing to 1.0° at t = 3 (0.7° to 2.9° at 64
+  cells).
+- It is a time offset of the captured shock's response: the time the
+  upstream flow takes to cross 1.4–1.9 cells, at every resolution. So it is
+  numerical and vanishes as the cells shrink.
 
 ## The second batch
 
 `make_wice.py` writes `wice2/` from existing `run.par` files: θ_c + 0.5° at
-ε = 0.01, + 1° and + 2° at ε = 0.02 (the transient against the bounded
-growth), and two ε = 0.0025 runs at θ_c, 128 cells to t = 3 (L = 4.625)
-and 256 cells to t = 2.2 (the damping 8.6 times weaker). The
-predictions were frozen before the runs, in `wice2_predictions.txt` and an
-addendum with the times of σ_tr = 1; their checksums are in
-`wice2/README.txt`, with the wall times and data volumes. In short:
+ε = 0.01, + 1° and + 2° at ε = 0.02 (the switch-on against the bounded
+growth), and θ_c at ε = 0.0025, 128 cells to t = 3 (L = 4.625) and 256
+cells to t = 2.2. The predictions were frozen before the runs, in
+`wice2_predictions.txt` and an addendum with the times of σ_tr = 1; their
+checksums are in `wice2/README.txt`. `check_wice2.py` judges the runs by the
+rule frozen with them:
 
-- +0.5°, ε = 0.01: shocks at x_N ≤ 0.1 from t = 0.55–0.85, σ_tr = 1 at
-  0.42, |A_tr| to 1.85 ε. +1°, ε = 0.02: shocks at x_N ≤ 0.2 from
-  0.30–0.86, σ_tr = 1 at 0.29, |A_tr| to 1.30 ε. +2°, ε = 0.02: no shock at
-  x_N ≤ 0.025 or ≥ 0.15, open between (only the young wave's damping
-  breaks it), |A_tr| to 1.08 ε. The steady criterion says none of the three
-  breaks.
-- ε = 0.0025: σ_tr = 1 at 1.00 and |A_tr| to 2.87 ε at both resolutions;
-  at 128 cells shocks at x_N = 0.07–0.1 from 1.36–3.14, at 256 cells at
-  0.07–0.2 from 1.21–2.42 by its own rule, and fronts as steep as a
-  128-cell shock everywhere from 1.10–2.59. The ripple's lead at 256 cells:
-  2.0–2.3° if it falls with the cell size, 3.2° if it does not.
+| | +0.5°, ε = 0.01 | +1°, ε = 0.02 | +2°, ε = 0.02 | θ_c, 128 cells | θ_c, 256 cells |
+|---|---|---|---|---|---|
+| shocks by the 6-cell rule, predicted | x_N ≤ 0.1 from 0.55–0.85 | ≤ 0.2 from 0.30–0.86 | open at 0.04–0.1, else none | 0.07–0.1 from 1.36–3.14 | 0.07–0.2 from 1.21–2.42 |
+| run | 0.0125, 0.07 from 0.68; 0.04 from 0.93 | all but 0.025, from 0.35–0.83 | none | none | none |
+| σ_tr = 1 at, predicted / run | 0.422 / 0.424 | 0.287 / 0.288 | 0.305 / 0.311 | 1.005 / 1.005 | 1.004 / 1.007 |
+| \|A_tr\| off by | ≤ 3.9% | 15% at t = 1 | ≤ 11% | ≤ 0.3% to t = 2, 4.7% at 3 | ≤ 0.9% |
+| the model | fails (3 of 7 x_N) | fails (\|A_tr\|) | holds | fails (2 of 4 x_N, \|A_tr\|) | fails (4 of 6 x_N) |
+
+- At ε = 0.0025 the misses are the rule's 6 cells, set at ε = 0.01: by two
+  resolutions, a test set after the runs, both have shocklets, from
+  t = 1.28–1.35 at x_N = 0.07 outward to 1.8–1.85 at 0.3 (above).
+- At +0.5° and +1° the predicted shocks came; the x_N that missed stopped
+  just short of the rule (5.8–6.6 cells) or broke 0.15 late.
+- Once the wave has broken it loses more than the model says: |A_tr| is 15%
+  below the prediction at +1°, and in the 128-cell run at θ_c it stops at
+  2.78 at t = 2.1, 1% below the cap rule (2.80), where the prediction goes
+  on to 2.87 at t = 3.

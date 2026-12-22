@@ -85,7 +85,7 @@ SCAN = ['wall_ac_hlld_blend_e002_t06', 'wall_ac_hlld_blend', 'wall_ac_hlld_blend
         'wall_ac_hlld_blend_e00025_t2', 'wall_ac_hlld_blend_e0001_t25', 'wall_ac_hlld_blend_n128']
 # the scan at 128 cells per wavelength (wice/); the two smallest eps are the long linear runs
 SCAN_FINE = ['wall_ac_hlld_blend_n128', 'wice_ac_e00025_t2_n128', 'wice_ac_e0001_t25_n128',
-             'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128']
+             'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128', 'wice_ac_e00025_t3_n128', 'wice_ac_e00025_t22_n256']
 LINEAR = ['wice_ac_e0001_t25_n128', 'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128']
 NU_128 = (0.0072, 0.013)    # the scheme's damping of the transmitted wave at 128 cells (wave_damping)
 RUNS = list(dict.fromkeys(PILOT + SCAN + SCAN_FINE))
@@ -104,7 +104,8 @@ COLOURS = {'wall_ac_hlld_blend': '#257de0', 'frame_ac_hlld_blend': '#f47230',
            'wall_ac_hlld_blend_e00025_t2': '#6a4ce2', 'wall_ac_hlld_blend_e0001_t25': '#008a17',
            'wall_ac_hlld_blend_n128': '#00b894', 'wice_ac_e00025_t2_n128': '#6a4ce2',
            'wice_ac_e0001_t25_n128': '#008a17', 'wice_ac_e00006_t3_n128': '#f2a600',
-           'wice_ac_e00003_t3_n128': '#ee7fac'}
+           'wice_ac_e00003_t3_n128': '#ee7fac', 'wice_ac_e00025_t3_n128': '#a893ee',
+           'wice_ac_e00025_t22_n256': '#32208f'}
 
 
 # ---------------------------------------------------------------------------
@@ -325,9 +326,116 @@ def trapped_mode(inter):
 # one run
 # ---------------------------------------------------------------------------
 
-def process(name, quiet=False):
+_JOB = {}                   # what a snapshot function needs, set once per process (process, _map)
+
+
+def _start(job):
+    _JOB.clear()
+    _JOB.update(job)
+
+
+def _map(fn, n, job, workers, each=lambda j, r: None):
+    """[fn(j) for j in range(n)], here or on worker processes (each with one
+    thread); each(j, result) as they come, in order"""
+    if workers <= 1:
+        _start(job)
+        out = []
+        for j in range(n):
+            out.append(fn(j))
+            each(j, out[-1])
+        return out
+    import multiprocessing as mp
+    names = ('OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS')
+    keep = {k: os.environ.get(k) for k in names}
+    os.environ.update(dict.fromkeys(names, '1'))
+    try:
+        with mp.get_context('spawn').Pool(workers, initializer=_start, initargs=(job,)) as pool:
+            out = []
+            for j, res in enumerate(pool.imap(fn, range(n), chunksize=1)):
+                out.append(res)
+                each(j, res)
+        return out
+    finally:
+        for k, v in keep.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
+def _read_snapshot(j):
+    """pass 1: what snapshot j gives without the driven theory"""
+    sol, inter = _JOB['sol'], _JOB['inter']
+    cube = pw.read_cube(_JOB['files'][j], sol.gamma)
+    t, x, y, z = cube['t'], cube['x'], cube['y'], cube['z']
+    xs0 = pw.shock_surface(cube, inter, theory=_JOB['swon'] if t > 0 else None)
+    rmax = float(np.abs(xs0 - xs0.mean()).max())
+    rho = cube['q'][..., 0]
+    i = np.argmax(rho > 0.5 * (sol.rho1 + sol.rho2), axis=0)
+    a, b = int(i.min()) - 12, int(i.max()) + 12
+    return dict(t=t, arr=arrival(cube, inter, xs0.mean(), rmax), c_pilot=ripple_modes(xs0, y, z, t, inter), rmax=rmax,
+                E1=pw.run_envelope(cube, inter), E2=pw.run_envelope(cube, _JOB['inter2']), slab=rho[a:b].copy(),
+                xslab=x[a:b].copy(), grid=(x, y, z) if j == 0 else None)
+
+
+def _fit_snapshot(j):
+    """pass 2: snapshot j against the driven theory"""
+    g = _JOB
+    s, sol, inter, x, y, z, dx = g['snaps'][j], g['sol'], g['inter'], *g['grid'], g['dx']
+    th1, th2, scale, lam, l_tr = g['th1'], g['th2'], g['scale'], g['lam'], g['l_tr']
+    t, nan = s['t'], np.nan + 0j
+    out = dict(f1=np.full(len(FAMS), nan), f1_proj=nan, f1_mis=np.nan, f1_share=np.full(len(FAMS), np.nan),
+               f2=np.full((len(NU_2K), len(FAMS)), nan), f2_proj=np.full(len(NU_2K), nan),
+               f2_mis=np.full(len(NU_2K), np.nan), f2_rms=np.full((len(NU_2K), 3), np.nan), tr1=nan,
+               tr2=np.full(len(NU_2K), nan), tr2_drv=np.full(len(NU_2K), nan), c_single=np.full(3, nan))
+    xn = x - sol.shock_position(t)
+    lo = 8 * dx + 2 * abs(inter.xi)
+    hi = min(t, g['x_end'] - sol.shock_position(t) - 8 * dx)
+    win = (xn >= lo) & (xn <= hi)
+    envs = envs_single = []
+    if t > 0 and win.sum() >= 4:
+        front = xn[win] <= lo + FRONT_CELLS * dx
+        at = ((xn[win] >= FRONT_LAMBDA[0] * lam + 2 * abs(inter.xi))
+              & (xn[win] <= FRONT_LAMBDA[1] * lam + 2 * abs(inter.xi)))
+        F1 = family_fields(th1[0.0], t, xn[win])
+        r1 = fit(s['E1'][win], F1, scale)
+        out['f1'] = np.array([r1['amps'].get(f, nan) for f in FAMS])
+        out['f1_share'] = np.array([r1['share'][f] for f in FAMS])
+        out['f1_proj'], out['f1_mis'] = r1['proj'], r1['misfit']
+        fast1 = np.mean(F1['fast'][at] @ l_tr)
+        out['tr1'] = r1['amps'].get('fast', nan) * fast1
+        fronts = {}
+        for i_nu, nu in enumerate(NU_2K):
+            F2 = family_fields(th2[nu], t, xn[win])
+            r2 = fit(s['E2'][win], F2, scale)
+            out['f2'][i_nu] = [r2['amps'].get(f, nan) for f in FAMS]
+            out['f2_proj'][i_nu], out['f2_mis'][i_nu] = r2['proj'], r2['misfit']
+            out['f2_rms'][i_nu] = r2['rms_run'], r2['rms_th'], r2['rms_res']
+            fast2 = np.mean(F2['fast'][at] @ l_tr)
+            out['tr2'][i_nu] = r2['amps'].get('fast', nan) * fast2
+            out['tr2_drv'][i_nu] = fast2
+            fronts[nu] = {f: v[front] for f, v in F2.items()}
+        # the downstream density near the shock for locate(), fitted
+        # over the front: the families, and a single factor
+        envs, envs_single = [], []
+        for m, E, fl, th in ((1, s['E1'], {f: v[front] for f, v in F1.items()}, th1[0.0]),
+                             (2, s['E2'], fronts[0.0], th2[0.0])):
+            run = E[win][front]
+            envs.append((m, density_envelope(th, t, fit(run, fl, scale)['amps'])))
+            tot = sum(fl.values())[:, 0]
+            envs_single.append((m, density_envelope(
+                th, t, {None: np.vdot(tot, run[:, 0]) / np.vdot(tot, tot)})))
+    ru = upstream_density(inter, s['arr'], t)
+    xs = locate(s['slab'], s['xslab'], y, z, sol, ru, downstream_density(inter, t, envs))
+    out['c'] = ripple_modes(xs, y, z, t, inter)
+    out['offset'] = xs.mean() - sol.shock_position(t)
+    if envs_single:
+        xs1 = locate(s['slab'], s['xslab'], y, z, sol, ru, downstream_density(inter, t, envs_single))
+        out['c_single'] = ripple_modes(xs1, y, z, t, inter)
+    return out
+
+
+def process(name, quiet=False, workers=1):
     """Everything per snapshot of run name; returns a dict of arrays, also
-    written to <run>/harmonics.npz"""
+    written to <run>/harmonics.npz. workers: processes to share the
+    snapshots over"""
     rundir = os.path.join(OUTDIR, name)
     files = snapshots(rundir)
     sol, wave, inter, swon = theory(rundir)
@@ -338,21 +446,9 @@ def process(name, quiet=False):
     k_tr, l_tr, tb_tr = trapped_mode(inter)
     lam = 2 * math.pi / np.linalg.norm(wave.kvec)
     # pass 1: what the snapshots give without the driven theory
-    snaps = []
-    for fname in files:
-        cube = pw.read_cube(fname, sol.gamma)
-        t, x, y, z = cube['t'], cube['x'], cube['y'], cube['z']
-        xs0 = pw.shock_surface(cube, inter, theory=swon if t > 0 else None)
-        rmax = float(np.abs(xs0 - xs0.mean()).max())
-        rho = cube['q'][..., 0]
-        i = np.argmax(rho > 0.5 * (sol.rho1 + sol.rho2), axis=0)
-        a, b = int(i.min()) - 12, int(i.max()) + 12
-        snaps.append(dict(t=t, arr=arrival(cube, inter, xs0.mean(), rmax),
-                          c_pilot=ripple_modes(xs0, y, z, t, inter), rmax=rmax,
-                          E1=pw.run_envelope(cube, inter), E2=pw.run_envelope(cube, inter2),
-                          slab=rho[a:b].copy(), xslab=x[a:b].copy()))
-        if not quiet:
-            print(f'{name} t = {t:.3f}: read', flush=True)
+    snaps = _map(_read_snapshot, len(files), dict(files=files, sol=sol, inter=inter, inter2=inter2, swon=swon), workers,
+                 (lambda j, s: None) if quiet else (lambda j, s: print(f'{name} t = {s["t"]:.3f}: read', flush=True)))
+    x, y, z = snaps[0]['grid']
     dx = x[1] - x[0]                # the grid is the same in every snapshot
     ts = np.array([s['t'] for s in snaps])
     A = np.array([s['arr']['A'] for s in snaps])                    # (nt, 3)
@@ -379,58 +475,18 @@ def process(name, quiet=False):
                tr2_drv=np.full((len(NU_2K), nt), nan))
     out['age'] = age(inter, out['xc'], ts)
     # pass 2: against the driven theory
-    for j, s in enumerate(snaps):
-        t = s['t']
-        xn = x - sol.shock_position(t)
-        lo = 8 * dx + 2 * abs(inter.xi)
-        hi = min(t, x_end - sol.shock_position(t) - 8 * dx)
-        win = (xn >= lo) & (xn <= hi)
-        envs = envs_single = []
-        if t > 0 and win.sum() >= 4:
-            front = xn[win] <= lo + FRONT_CELLS * dx
-            at = ((xn[win] >= FRONT_LAMBDA[0] * lam + 2 * abs(inter.xi))
-                  & (xn[win] <= FRONT_LAMBDA[1] * lam + 2 * abs(inter.xi)))
-            F1 = family_fields(th1[0.0], t, xn[win])
-            r1 = fit(s['E1'][win], F1, scale)
-            out['f1'][j] = [r1['amps'].get(f, nan) for f in FAMS]
-            out['f1_share'][j] = [r1['share'][f] for f in FAMS]
-            out['f1_proj'][j], out['f1_mis'][j] = r1['proj'], r1['misfit']
-            fast1 = np.mean(F1['fast'][at] @ l_tr)
-            out['tr1'][j] = r1['amps'].get('fast', nan) * fast1
-            fronts = {}
-            for i_nu, nu in enumerate(NU_2K):
-                F2 = family_fields(th2[nu], t, xn[win])
-                r2 = fit(s['E2'][win], F2, scale)
-                out['f2'][i_nu, j] = [r2['amps'].get(f, nan) for f in FAMS]
-                out['f2_proj'][i_nu, j], out['f2_mis'][i_nu, j] = r2['proj'], r2['misfit']
-                out['f2_rms'][i_nu, j] = r2['rms_run'], r2['rms_th'], r2['rms_res']
-                fast2 = np.mean(F2['fast'][at] @ l_tr)
-                out['tr2'][i_nu, j] = r2['amps'].get('fast', nan) * fast2
-                out['tr2_drv'][i_nu, j] = fast2
-                fronts[nu] = {f: v[front] for f, v in F2.items()}
-            # the downstream density near the shock for locate(), fitted
-            # over the front: the families, and a single factor
-            envs, envs_single = [], []
-            for m, E, fl, th in ((1, s['E1'], {f: v[front] for f, v in F1.items()}, th1[0.0]),
-                                 (2, s['E2'], fronts[0.0], th2[0.0])):
-                run = E[win][front]
-                envs.append((m, density_envelope(th, t, fit(run, fl, scale)['amps'])))
-                tot = sum(fl.values())[:, 0]
-                envs_single.append((m, density_envelope(
-                    th, t, {None: np.vdot(tot, run[:, 0]) / np.vdot(tot, tot)})))
-        ru = upstream_density(inter, s['arr'], t)
-        xs = locate(s['slab'], s['xslab'], y, z, sol, ru, downstream_density(inter, t, envs))
-        out['c'][j] = ripple_modes(xs, y, z, t, inter)
-        out['offset'][j] = xs.mean() - sol.shock_position(t)
-        if envs_single:
-            xs1 = locate(s['slab'], s['xslab'], y, z, sol, ru,
-                         downstream_density(inter, t, envs_single))
-            out['c_single'][j] = ripple_modes(xs1, y, z, t, inter)
+    def show(j, res):
+        for k, v in res.items():
+            out[k][(slice(None), j) if k.startswith(('f2', 'tr2')) else j] = v
         if not quiet:
             c, c4a, c4b = out['c'][j], out['c_4a'][0, j], out['c_4b'][:, j]
-            print(f'{name} t = {t:.3f}: |A1| {abs(A[j, 0]):.4f} |A2| {abs(A[j, 1]):.4f}; ripple/dx '
+            print(f'{name} t = {ts[j]:.3f}: |A1| {abs(A[j, 0]):.4f} |A2| {abs(A[j, 1]):.4f}; ripple/dx '
                   f'k {abs(c[0]) / dx:.4f} (4a {abs(c4a) / dx:.4f}), 2k {abs(c[1]) / dx:.4f} '
                   f'(4b {abs(c4b[0]) / dx:.4f}, {abs(c4b[-1]) / dx:.4f})', flush=True)
+
+    _map(_fit_snapshot, nt, dict(snaps=[{k: v for k, v in s.items() if k != 'grid'} for s in snaps], grid=(x, y, z),
+                                 dx=dx, sol=sol, inter=inter, th1=th1, th2=th2, scale=scale, lam=lam, l_tr=l_tr,
+                                 x_end=x_end), workers, show)
     # the trapped wave's own steepening: sigma_tr = int |A_tr| dt / (eps_tr t_b,tr)
     a_tr = np.nan_to_num(np.abs(out['tr1']))
     out['sigma_tr'] = np.concatenate([[0.0], np.cumsum(0.5 * (a_tr[1:] + a_tr[:-1]) * np.diff(ts))]) \
@@ -501,13 +557,15 @@ def reference(r, ages):
     """What the scheme makes of the incident wave at the ages, at the run's
     resolution N: at 0.01 the wave_damping run up_nN (|A_1|, |A_2|, |A_3|),
     at other amplitudes the simple wave's B_1 times |A_1| of up_nN_e00001
-    (the scheme alone; NaN for the harmonics)"""
+    (the scheme alone; NaN for the harmonics); above 128 cells, where there
+    is no such run, that of 128 with its damping scaled as N^-3.1"""
     sig = np.asarray(ages) / r['t_b']
     if abs(r['eps'] - 0.01) < 1e-12:
         t, a = damping_reference(f'up_n{cells(r)}')
         return [np.interp(ages, t, np.abs(a[m])) for m in range(3)]
-    t, a = damping_reference(f'up_n{cells(r)}_e00001')
-    return [simple_wave(sig, 1) * np.interp(ages, t, np.abs(a[0])),
+    n = min(cells(r), 128)
+    t, a = damping_reference(f'up_n{n}_e00001')
+    return [simple_wave(sig, 1) * np.interp(ages, t, np.abs(a[0]))**((n / cells(r))**3.1),
             np.full(np.shape(ages), np.nan), np.full(np.shape(ages), np.nan)]
 
 
@@ -797,9 +855,11 @@ def long_linear(res):
 
 
 PHASE_RUNS = ['wice_ac_e00003_t3_n128', 'wice_ac_e00006_t3_n128', 'wice_ac_e0001_t25_n128', 'wall_ac_hlld_blend_e0001_t25',
-              'wice_ac_e00025_t2_n128', 'wall_ac_hlld_blend_e00025_t2', 'wall_a53_hlld_blend', 'frame_a53_hlld_blend',
+              'wice_ac_e00025_t22_n256', 'wice_ac_e00025_t3_n128', 'wice_ac_e00025_t2_n128',
+              'wall_ac_hlld_blend_e00025_t2', 'wall_a53_hlld_blend', 'frame_a53_hlld_blend',
               'wall_a75_hlld_blend', 'frame_a75_hlld_blend']
-PHASE_ERROR = {64: 4.04e-4, 128: 1.42e-4}     # the transmitted wave's phase speed error (wave_damping, downstream)
+# the transmitted wave's phase speed error (wave_damping, downstream; at 256 cells scaled as N^-1.5)
+PHASE_ERROR = {64: 4.04e-4, 128: 1.42e-4, 256: 5.0e-5}
 
 
 def phase_report(res, snapshots=False):
@@ -1048,6 +1108,7 @@ def main():
     ap.add_argument('runs', nargs='*', default=RUNS, help='runs to analyse (default: RUNS)')
     ap.add_argument('--replot', action='store_true', help='only the report, from the caches')
     ap.add_argument('--phase', action='store_true', help="the ripple's lead over the theory: harmonics_phase.txt")
+    ap.add_argument('--workers', type=int, default=1, help='processes to share each run\'s snapshots over')
     args = ap.parse_args()
     if args.phase:
         res = {n: load(n) for n in PHASE_RUNS if os.path.exists(os.path.join(OUTDIR, n, 'harmonics.npz'))}
@@ -1058,7 +1119,7 @@ def main():
         return
     if not args.replot:
         for name in args.runs:
-            process(name)
+            process(name, workers=args.workers)
     res = {n: load(n) for n in RUNS if os.path.exists(os.path.join(OUTDIR, n, 'harmonics.npz'))}
     text = report(res)
     print(text)
@@ -1073,7 +1134,7 @@ def main():
                'arrival does not explain (grey: the smallest ε)')
         breaking_figure(res, SCAN, os.path.join(OUTDIR, 'harmonics_breaking.png'))
     if any(n in res for n in SCAN_FINE[1:]):
-        figure(res, SCAN_FINE, os.path.join(OUTDIR, 'harmonics_scan_n128.png'), SCAN_FINE[-1],
+        figure(res, SCAN_FINE, os.path.join(OUTDIR, 'harmonics_scan_n128.png'), 'wice_ac_e00003_t3_n128',
                'The amplitude scan at θ_c, 128 cells/λ: what arrives, the ripple at k_y and 2k_y, and what the '
                'arrival does not explain (grey: the smallest ε)')
         breaking_figure(res, SCAN_FINE, os.path.join(OUTDIR, 'harmonics_breaking_n128.png'))

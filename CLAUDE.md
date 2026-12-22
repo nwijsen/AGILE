@@ -522,25 +522,29 @@ Lessons for runs like these:
   scheme's damping at that resolution, gave where and when the trapped wave
   breaks to about 0.1 in t, and |A_tr| to 3% once scaled from the 64-cell
   run (`predict_n128.py`, judged by `check_n128.py`).
-- 64 cells get |A_tr| and the time of σ_tr = 1; the entropy behind weak
-  shocks and the ripple's departure from the driven theory are partly
-  resolution there.
+- 64 cells get |A_tr|, the time of σ_tr = 1 and, at ε ≥ 0.0025, the
+  ripple; the entropy behind weak shocks is partly resolution there, and at
+  ε = 0.001 so is 4–5% of the ripple.
 - At θ_c the switch-on ripple approaches its steady value as t^−1/3 up to
   t ≈ 3 and as t^−1/2 only from t ≈ 10.
 - New wICE batches: `make_wice.py` writes the par files and jobs from
   existing `run.par` files (with `--time` from the last batch's logs), and
   their predictions are frozen read-only before the runs (`wice2/`).
-- At small ε a run breaks the trapped wave late because of the scheme's
-  damping, not a weak seed: the model breaks θ_c at ε = 0.0025 0.25 t_1
-  after σ_tr = 1 without damping and 0.6–1.2 t_1 after with the damping at
-  128 cells (`ringing.py --delay`).
+- Find shocklets by two resolutions (`off_critical.forms`: as many cells
+  wide in both, 1.7 times as steep in the finer), not by a width in cells:
+  a weaker one is wider (4.5–5 cells at ε = 0.01, 6.5–7.7 at 0.0025). By
+  that test they form 0.2–0.35 t_1 after σ_tr = 1 (at t_1) at both
+  amplitudes, as the model without damping says (`ringing.py --delay`).
 - Above θ_c the bound wave's growth levels off (steady σ_max = L/(e ℓ_b)),
   but only after the beat with the cut-off wave; until then it steepens as
-  at θ_c and can break. Judge breaking with the model in time
-  (`ringing.py --bound`), not with σ_max alone.
-- At θ_c the ripple leads the switch-on theory by a flat ~4° at 128 cells
-  (5° at 64), in every locator and in the downstream fields: it is in the
-  run, and the scheme's phase speed error is at most 1° of it.
+  at θ_c and can break, and did at σ_max = 0.66 and 0.47. Judge breaking
+  with the model in time at the old wave's damping (`ringing.py --above`),
+  which got all five runs right; once broken, |A_tr| falls up to 15% below
+  the model.
+- At θ_c the ripple leads the switch-on theory by 4.9°, 2.8° and 1.3° at
+  64, 128 and 256 cells (ε = 0.0025, before σ_tr = 1): a time offset of the
+  captured shock's response, the time the upstream flow takes to cross 1.4–
+  1.9 cells, so it vanishes with resolution.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

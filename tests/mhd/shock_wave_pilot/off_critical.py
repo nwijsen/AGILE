@@ -59,7 +59,13 @@ FINE = {-2: 'wice_acm2_n128', -1: 'wice_acm1_n128', 0: 'wall_ac_hlld_blend_n128'
 # the scan at theta_c at 128 cells (wice/), with its runs at 64 cells
 FINE_SCAN = {'wice_ac_e00025_t2_n128': 'wall_ac_hlld_blend_e00025_t2',
              'wice_ac_e0001_t25_n128': 'wall_ac_hlld_blend_e0001_t25',
-             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None}
+             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None,
+             'wice_acp05_n128': None, 'wice_acp1_e002_n128': None, 'wice_acp2_e002_n128': None,
+             'wice_ac_e00025_t3_n128': 'wall_ac_hlld_blend_e00025_t2',
+             'wice_ac_e00025_t22_n256': 'wice_ac_e00025_t2_n128'}
+# the steepest gradient of a shock over a sine's, by cells per wavelength (measured at 64 and 128; at 256 the same
+# growth again, as predict_wice2.py)
+CEILING = {64: 4.4, 128: 9.3, 256: 9.3 * 2**1.08}
 RULE_FINE = """
 Reading rule at 128 cells against 64, fixed before the theta_c + 1 deg run at 128 cells
 
@@ -313,7 +319,12 @@ def classify(r, lam_ratio):
     return out
 
 
-def classify_fine(r, r64, lam_ratio):
+def cells(r):
+    """cells per incident wavelength of a run"""
+    return int(round(0.1 / r.dx))
+
+
+def classify_fine(r, r64, lam_ratio, ceiling=9.3):
     """RULE_FINE per x_N bin: (class, time, smallest width, largest gradient,
     smallest width and largest gradient over those at 64 cells). Without a run
     at 64 cells (r64 None) only a shock is told apart ('-': none)"""
@@ -331,7 +342,7 @@ def classify_fine(r, r64, lam_ratio):
             continue
         nxt = np.r_[np.abs(w[step:] - w[:-step]), np.full(step, np.nan)]
         prv = np.r_[np.full(step, np.nan), np.abs(w[step:] - w[:-step])]
-        hit = ok & (w <= 6) & (np.where(np.isfinite(nxt), nxt, prv) < 1) & (g >= 0.8 * 9.3 * lam_ratio)
+        hit = ok & (w <= 6) & (np.where(np.isfinite(nxt), nxt, prv) < 1) & (g >= 0.8 * ceiling * lam_ratio)
         late = ok & (t > 0.199)
         rw, rg = (w / W64[:, i])[late].min(initial=9), (g / G64[:, i])[late].max(initial=0)
         c = 'shock' if hit.any() else '-' if r64 is None else 'none' if rg <= 1.25 and rw >= 1.6 else 'unres'
@@ -339,23 +350,54 @@ def classify_fine(r, r64, lam_ratio):
     return out
 
 
+def forms(r, coarse):
+    """per x_N bin, two times from the fronts of r and coarse, at half the
+    resolution, on means over WIN in t, from t = 0.2 and where |a_1| > 0.2
+    eps: when coarse stops resolving the front (its width in cells is less
+    than 1/sqrt(2) of r's for good; both resolve a smooth front, 1/2), and
+    when it is a shocklet by RULE_FINE's own test (as many cells wide in
+    both, within 15%, and 1.7 times as steep in r, for good). NaN if never.
+    No width in cells is needed: a weaker shock is more cells wide (6.5-7 at
+    eps = 0.0025 against 4.5-5 at 0.01)"""
+    wf, wc = running(r.t, r.width), running(coarse.t, coarse.width)
+    gf, gc = running(r.t, r.G), running(coarse.t, coarse.G)
+    a = running(r.t, np.abs(r.A[..., 1]) / r.eps)
+    keep = (r.t > 0.199) & (r.t <= min(r.t[-1], coarse.t[-1]) - WIN + 1e-9)
+    t, out = r.t[keep], np.full((2, len(XN)), np.nan)
+    for i in range(len(XN)):
+        ok = a[keep, i] > 0.2
+        ratio = np.where(ok, wf[keep, i] / np.interp(t, coarse.t, wc[:, i]), np.nan)
+        steep = np.where(ok, gf[keep, i] / np.interp(t, coarse.t, gc[:, i]), np.nan)
+        for k, bad in enumerate((~(ratio < math.sqrt(2)), ~((ratio <= 1.15) & (steep >= 1.7)))):
+            last = np.nonzero(bad)[0]
+            j = last[-1] + 1 if last.size else 0
+            if j < t.size:
+                out[k, i] = t[j] + 0.5 * WIN
+    return out
+
+
 def report_fine(name, coarse):
-    """the run name at 128 cells against coarse at 64 (or alone, coarse None)"""
+    """the run name at 128 (or 256) cells against coarse at half that (or
+    64), or alone (coarse None)"""
     f = lambda v, w='5.2f': ' '.join(' ' * (int(w[0]) - 1) + '-' if not np.isfinite(a) else format(a, w) for a in v)  # noqa: E731,E501
     r = sh.Run(name, keep=False)
     r64 = sh.Run(coarse, keep=False) if coarse else None
-    b = classify_fine(r, r64, 2 * math.pi / r.kn / 0.0894926884)
+    n, nc = cells(r), cells(r64) if coarse else 0
+    b = classify_fine(r, r64, 2 * math.pi / r.kn / 0.0894926884, CEILING[n])
     long = r.t[-1] > 1.01
     rows = [v for v in (0.2, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75, 2.95) if v <= r.t[-1]] if long \
         else (0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9)
-    out = [f'== {name}: eps = {r.eps:g}' + (f', against {coarse}' if coarse else ', no run at 64 cells'),
+    out = [f'== {name}: eps = {r.eps:g}, {n} cells' + (f', against {coarse} at {nc}' if coarse else ', alone'),
            f'   x_N                      {row_x()}']
     for lab, key, q in (('width', 'width', '5.1f'), ('gradient', 'G', '5.1f'), ('jump / eps', 'jump', '5.2f')):
         for v in rows:
             c = [getattr(a, key)[(a.t > v - 0.026) & (a.t < v + 0.026)].mean(0) / (a.eps if key == 'jump' else 1)
                  if a is not None and v <= a.t[-1] + 1e-6 else np.full(len(XN), np.nan) for a in (r, r64)]
-            out.append(f'     {lab:<10s} t = {v:<4.2f}    {f(c[0], q)}' + (f'   at 64: {f(c[1], q)}' if coarse else ''))
+            out.append(f'     {lab:<10s} t = {v:<4.2f}    {f(c[0], q)}' + (f'   at {nc}: {f(c[1], q)}' if coarse else ''))
     out += ['     class                  ' + ' '.join(f'{q[0]:>5s}' for q in b)]
+    if coarse and n == 2 * nc:
+        q = forms(r, r64)
+        out += [f'     unresolved at {nc:<3d} from {f(q[0])}', f'     shocklet by both from  {f(q[1])}']
     out += [f'     {lab:<23s}{f([q[i] for q in b], w)}' for i, lab, w in (
         (1, 'from t =', '5.2f'), (2, 'smallest width', '5.1f'), (3, 'largest gradient', '5.1f'),
         (4, 'width over 64, least', '5.2f'), (5, 'gradient over 64, most', '5.2f'))]
@@ -372,7 +414,7 @@ def report_fine(name, coarse):
                 f'                 +-        {f(1e5 * e[1:])}', f'                 predicted {f(1e5 * p[s].mean(0)[1:])}']
     if os.path.exists(os.path.join(OUTDIR, name, 'harmonics.npz')):
         times = rows if long else TIMES
-        for lab, e in (('128', h.load(name)), ('64', h.load(coarse) if coarse else None)):
+        for lab, e in ((str(n), h.load(name)), (str(nc), h.load(coarse) if coarse else None)):
             if e is None:
                 continue
             t, c, th = e['t'], e['c'][:, 0], e['c_4a'][0]
@@ -530,6 +572,67 @@ def figure(res, path):
     plt.close(fig)
 
 
+# pairs of runs at theta_c at two resolutions (fine, coarse, t_1 = when sigma_tr = 1) and what the model without
+# damping says of the first shocklet (ringing.py --delay)
+PAIRS = {'ε = 0.0025, 128 over 64 cells': ('wice_ac_e00025_t3_n128', 'wall_ac_hlld_blend_e00025_t2', 1.005, 1.25),
+         'ε = 0.0025, 256 over 128 cells': ('wice_ac_e00025_t22_n256', 'wice_ac_e00025_t3_n128', 1.004, 1.25),
+         'ε = 0.01, 128 over 64 cells': ('wall_ac_hlld_blend_n128', 'wall_ac_hlld_blend', 0.417, 0.487)}
+
+
+def figure_widths(path, i=3):
+    """the front's width in cells at x_N = XN[i] at eps = 0.0025 and three
+    resolutions, and its ratio between two resolutions against t/t_1"""
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    fig, (a, b) = plt.subplots(1, 2, figsize=(12.5, 4.8), layout='constrained')
+    width = {}
+    for name, lab, col, at in (('wall_ac_hlld_blend_e00025_t2', '64 cells', '#9cc5f3', 0.62),
+                               ('wice_ac_e00025_t3_n128', '128 cells', '#257de0', 0.62),
+                               ('wice_ac_e00025_t22_n256', '256 cells', '#0d3f7a', 0.62),
+                               ('wall_ac_hlld_blend_n128', 'ε = 0.01, 128 cells', '#f47230', None)):
+        run = sh.Run(name, keep=False)
+        t, w = run.t + 0.5 * WIN, running(run.t, run.width)[:, i]
+        width[name] = run.t, w
+        c = np.isfinite(w) & (t > 0.4)              # start-up noise before
+        a.plot(t[c], w[c], color=col, lw=2)
+        x_, y_ = (t[c][-1], w[c][-1]) if at is None else (at, np.interp(at, t[c], w[c]))
+        a.annotate(lab, (x_, y_), xytext=(6, 0 if at is None else 5), textcoords='offset points',
+                   va='center' if at is None else 'bottom', fontsize=9, color=h.INK)
+    a.axhline(6, color=h.INK2, lw=0.9, ls='--')
+    a.text(3.0, 5.85, 'the 6-cell rule', fontsize=8.5, color=h.INK2, ha='right', va='top')
+    a.set(yscale='log', xlim=(0.3, 3.05), ylim=(4, 80), yticks=[4, 5, 6, 8, 10, 20, 40, 80],
+          yticklabels=['4', '5', '6', '8', '10', '20', '40', '80'], xlabel='t')
+    a.minorticks_off()
+    a.set_title(f'width of the steepest front in cells, x_N = {XN[i]:g} (ε = 0.0025 in blue)', loc='left', fontsize=10,
+                color=h.INK)
+    for (lab, (fine, coarse, t1, model)), col in zip(PAIRS.items(), ('#257de0', '#0d3f7a', '#f47230')):
+        if coarse not in width:
+            r_ = sh.Run(coarse, keep=False)
+            width[coarse] = r_.t, running(r_.t, r_.width)[:, i]
+        (tf, wf), (tc, wc) = width[fine], width[coarse]
+        ratio = np.where(tf <= tc[-1] - WIN + 1e-9, wf / np.interp(tf, tc, wc), np.nan)
+        c = np.isfinite(ratio) & (tf > 0.199)
+        b.plot((tf[c] + 0.5 * WIN) / t1, ratio[c], color=col, lw=2, label=lab)
+        b.axvline(model / t1, color=col, lw=0.9, ls=':')
+    for v, lab in ((2, 'a smooth front, resolved by both'), (1, 'a shocklet: as many cells wide in both')):
+        b.axhline(v, color=h.INK2, lw=0.9, ls='--')
+        b.text(1.98 if v == 2 else 0.42, v + (0.03 if v == 2 else -0.03), lab, fontsize=8.5, color=h.INK2,
+               ha='right' if v == 2 else 'left', va='bottom' if v == 2 else 'top')
+    b.text(1.27, 2.3, 'dotted: the first shocklet in\nthe model without damping', fontsize=8.5, color=h.INK2, va='top')
+    b.set(xlim=(0.4, 2.0), ylim=(0.8, 2.35), xlabel='t / t₁   (t₁: σ_tr = 1)')
+    b.set_title('the same width, finer run over coarser', loc='left', fontsize=10, color=h.INK)
+    b.legend(frameon=False, fontsize=8.5, loc='center right', bbox_to_anchor=(1.0, 0.55), labelcolor=h.INK)
+    for ax in (a, b):
+        ax.grid(color=h.GRID, lw=0.6)
+        ax.set_axisbelow(True)
+        for side in ('top', 'right'):
+            ax.spines[side].set_visible(False)
+        ax.tick_params(colors=h.INK2, labelsize=8.5)
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--predict', action='store_true', help='write the predictions (before the runs)')
@@ -539,7 +642,7 @@ def main():
     args = ap.parse_args()
     if args.fine is not None:
         sh.XN, sh.EDGES = XN, np.arange(0.02, 0.4201, 0.02)
-        pairs = [(FINE[o], NAMES[o]) for o in (args.fine or [1, 0, -1, -2])]
+        pairs = [(FINE[o], NAMES.get(o)) for o in (args.fine or [1, 0, -1, -2])]
         if not args.fine:
             pairs += [(n, c) for n, c in FINE_SCAN.items() if os.path.exists(os.path.join(OUTDIR, n))]
         for n, _ in pairs:
@@ -550,6 +653,8 @@ def main():
         if not args.fine:
             with open(os.path.join(OUTDIR, 'off_critical_n128.txt'), 'w') as f:
                 f.write(text)
+            if all(os.path.exists(os.path.join(OUTDIR, n)) for v in PAIRS.values() for n in v[:2]):
+                figure_widths(os.path.join(OUTDIR, 'shocklet_widths.png'))
         return
     if args.predict:
         text = predictions([linear(o) for o in sorted(NAMES)])

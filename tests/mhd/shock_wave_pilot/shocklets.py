@@ -29,6 +29,7 @@ writes OUTDIR/shocklets.txt (also printed), shocklets_maps.png and
 shocklets.png.
 """
 import datetime
+import hashlib
 import math
 import os
 
@@ -43,7 +44,10 @@ SCAN = ['wall_ac_hlld_blend_e002_t06', COARSE, 'wall_ac_hlld_blend_e0005_t15',
         'wall_ac_hlld_blend_e00025_t2', PLANAR]
 # the scan at 128 cells per wavelength (wice/), with its runs at 64 cells
 SCAN_FINE = {'wice_ac_e00025_t2_n128': 'wall_ac_hlld_blend_e00025_t2', 'wice_ac_e0001_t25_n128': PLANAR,
-             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None}
+             'wice_ac_e00006_t3_n128': None, 'wice_ac_e00003_t3_n128': None,
+             'wice_ac_e00025_t3_n128': 'wall_ac_hlld_blend_e00025_t2',
+             'wice_ac_e00025_t22_n256': 'wall_ac_hlld_blend_e00025_t2'}
+CACHE = 1                                   # of Run's measurements; raise it when they change
 XN = np.array([0.0125, 0.025, 0.04, 0.07, 0.1])
 EDGES = np.arange(0.02, 0.2401, 0.02)       # the entropy budget's bins of x_N
 EPOCHS = ((0.15, 0.30), (0.50, 0.70), (0.70, 0.85), (0.85, 1.01))
@@ -121,18 +125,16 @@ class Run:
     """The snapshots of a run (one z plane: it is uniform in z), the trapped
     wave per snapshot and x_N, and the mean entropy with its flux"""
 
+    MEASURED = ('t', 'x', 'y', 'dx', 'dy', 'xs', 'A', 'G', 'width', 'jump', 'phase', 'heat', 'sigma', 's', 'flux')
+
     def __init__(self, name, keep=True):
-        """keep: hold on to the snapshots (q), which the figures need"""
+        """keep: hold on to the snapshots (q), which the figures need; without
+        it the measurements are cached in <run>/shocklets_<bins>.npz"""
         rundir = os.path.join(OUTDIR, name)
         self.name = name
         self.sol, self.wave, self.inter, _ = h.theory(rundir)
         sol, inter = self.sol, self.inter
-        cubes = [pw.read_cube(f, sol.gamma) for f in h.snapshots(rundir)]
-        self.t = np.array([c['t'] for c in cubes])
-        self.x, self.y = cubes[0]['x'], cubes[0]['y']
-        self.dx, self.dy = self.x[1] - self.x[0], self.y[1] - self.y[0]
-        self.q = np.array([c['q'][:, :, 0] for c in cubes])
-        self.xs = np.array([sol.shock_position(t) for t in self.t])
+        files = h.snapshots(rundir)
         self.eps, self.q2, self.u2 = self.wave.amp, sol.downstream(), inter.q2[1]
         self.L, k, self.tb, self.r = fast_vector(inter, pw.scales(sol))
         self.kn = np.linalg.norm(k)
@@ -141,6 +143,23 @@ class Run:
         pick = [0, 1, 2, 4, 5, 6]
         a = 0.04
         self.ds3 = weak_shock(self.q2[pick], sol.gamma, self.n, self.r[pick], a, self.om / self.kn) / a**3
+        bins = np.r_[CACHE, XN, np.nan, EDGES, np.nan, len(files), max(os.path.getmtime(f) for f in files)]
+        path = os.path.join(rundir, f'shocklets_{hashlib.sha1(bins[:-1].tobytes()).hexdigest()[:8]}.npz')
+        if not keep and os.path.exists(path):
+            d = np.load(path)
+            if np.array_equal(d['bins'], bins, equal_nan=True):
+                for v in self.MEASURED:
+                    setattr(self, v, d[v].item() if d[v].ndim == 0 else d[v])
+                return
+        self.t = np.zeros(len(files))
+        for j, f in enumerate(files):           # one at a time: whole snapshots of a long run do not fit in memory
+            c = pw.read_cube(f, sol.gamma)
+            if j == 0:
+                self.x, self.y = c['x'], c['y']
+                self.q = np.empty((len(files), *c['q'][:, :, 0].shape))
+            self.t[j], self.q[j] = c['t'], c['q'][:, :, 0]
+        self.dx, self.dy = self.x[1] - self.x[0], self.y[1] - self.y[0]
+        self.xs = np.array([sol.shock_position(t) for t in self.t])
         self.trapped()
         rho, p = self.q[..., 0], self.q[..., 4]
         s = np.log(p / self.q2[4]) - sol.gamma * np.log(rho / self.q2[0])
@@ -148,6 +167,7 @@ class Run:
         self.flux = (rho * s * (self.q[..., 1] + self.u2)).mean(2) / self.q2[0] / self.u2
         if not keep:
             del self.q
+            np.savez(path, bins=bins, **{v: getattr(self, v) for v in self.MEASURED})
 
     def waveform(self, j):
         w = (self.q[j] - self.q2) @ self.L
@@ -332,12 +352,13 @@ def report(fine, coarse, scan, planar, fine_scan=()):
                    f'{r.width[-3:, i].mean():5.1f} {r.jump[-3:, i].mean() / r.eps:5.2f}   {r.t[-1]:.2f}')
     if fine_scan:
         coarse_of = {r.name: r for r in scan}
-        out += ['', f'6. the amplitude scan at 128 cells; columns x_N = {row(XN, ".4f")}: sigma = 1 at; the narrowest '
-                'front, its width in cells (a sine: 36) as a mean over 0.1 in t, and from when; over the last three '
-                'snapshots the width and the jump per eps. The same at 64 cells (a sine: 18) below, where there is a run']
+        out += ['', f'6. the amplitude scan at 128 and 256 cells; columns x_N = {row(XN, ".4f")}: sigma = 1 at; the '
+                'narrowest front, its width in cells (a sine: 36 at 128 cells, 72 at 256) as a mean over 0.1 in t, and '
+                'from when; over the last three snapshots the width and the jump per eps. The same at 64 cells (a sine: '
+                '18) below, where there is a run']
         for f in fine_scan:
             c = coarse_of.get(SCAN_FINE[f.name])
-            for lab, r in (('128', f), (' 64', c)):
+            for lab, r in ((f'{round(0.1 / f.dx):3d}', f), (' 64', c)):
                 if r is None:
                     continue
                 s1 = [np.interp(1, r.sigma[:, k], r.t) if r.sigma[-1, k] > 1 else np.nan for k in range(len(XN))]
