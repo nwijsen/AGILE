@@ -548,3 +548,43 @@ wice3/submit_all.sh                       # on wICE: the GPU test, and the rest 
   ε = 0.003 (from t = 1.1) and 1.6 for 0.01 (t = 0.5), where the linear theory
   goes on to 6.9 at t = 2 and 3.8 at t = 1. The wave behind it takes over its
   steepness, so shocklets start at the front.
+
+## The fourth batch
+
+`make_wice4.py` writes `wice4/`: does the ceiling rule hold at other shocks?
+By the rule the ripple that a fast wave raises at θ_c grows to the slope
+k_y|ζ| that the linear theory has when the trapped wave behind the front
+breaks (σ_tr = 1). Four shocks, ε = 0.01, azimuth 0, box `far`, each at 128
+cells and at 64 (3 GPU hours). Slopes over ε, the largest of each run:
+
+| θ_Bn | M_A | θ_c | t | rule | linear theory | model | without the front's own steepening |
+|---|---|---|---|---|---|---|---|
+| 45° | 4.1 | 75.714° | 1.2 | 2.07 | 3.8 | 2.07 | 2.34 |
+| 45° | 4.75 | 74.372° | 1.2 | 1.96 | 3.8 | 2.00 | 2.29 |
+| 45° | 8 | 70.535° | 1.1 | 1.37 | 2.9 | 1.42 | 1.72 |
+| 80° | 3 | 82.058° | 1.5 | 1.06 | 1.6 | 1.10 | 1.10 |
+
+```bash
+STREAMS=2 NP=3 ./run_pilot.sh --flat        # the four shocks without a wave, and the batch's set-up at M_A = 3
+python harmonics.py wall_ac_hlld_blend_t12 --workers 5
+python make_wice4.py                        # par files and jobs
+python ceiling.py --control --workers 5     # the model against runs that exist: ceiling_control.txt
+python predict_wice4.py --workers 5         # before the runs: wice4_predictions.txt and .json, read-only
+wice4/submit_all.sh                         # on wICE, once the third batch's GPU test has passed
+python ceiling.py wice_ac_m41_n128 ...      # the runs against the predictions, by their reading rule
+```
+
+- **Before the batch**, at 64 cells: without a wave the four shocks stay flat
+  to round-off and pass shock_wall's check, M_A = 8 with plateaus within
+  10⁻³. In the batch's set-up the M_A = 3 shock reaches 1.02 of its ceiling.
+- **The model** (`ceiling.py`) is `ringing.py`'s, with the trapped wave
+  rippling the front back, plus the front's quadratic terms
+  (`second_order.py`). At M_A = 3 it gives the largest slope within 6%, at
+  M_A = 4 and azimuth 180° four fifths of what a steepening front loses.
+- **M_A = 8 has the least margin** and tells most: without the front's own
+  steepening the slope would reach 1.26 of the rule there, 1.17 at M_A = 4.75
+  and less at the other two; the rule counts as confirmed within 15%.
+- **Reading a front behind which the wave breaks** needs waves whose
+  amplitudes change with the distance from it (`ceiling.displacement`):
+  constant ones, as in `emission.decompose`, give up to 10% less at 64 cells.
+  The last two periods of a record are left out.
