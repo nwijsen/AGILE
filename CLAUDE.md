@@ -564,6 +564,14 @@ Lessons for runs like these:
 - An emitting front steepens its own ripple (`second_order.py`) before the
   wave behind it breaks. For a linear run to t ≈ 6 drive it at ε ≤ 5·10⁻⁵,
   and give a free ripple k_yζ_0 ≤ 0.004.
+- Code that has only run on a CPU gets a GPU test in front of a wICE batch:
+  `wice3/check_gpu.py` holds the front's records to those of a CPU run, to
+  10⁻⁶ of the ripple, and the other jobs depend on it (`submit_all.sh`).
+- `predict_wice3.py` freezes each prediction twice, by the theory alone and
+  with the scheme's error as measured over t < 0.5 (`fronts_error`); at 64
+  cells that holds to 4–7% for five times as long. Extrapolate a growth to
+  zero cell size with `emission.to_zero`: only the front's part of it, with
+  the waves' damping added back, is of first order.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

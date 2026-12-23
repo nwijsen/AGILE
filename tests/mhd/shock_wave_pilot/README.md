@@ -493,8 +493,8 @@ The runs, at 64 cells unless said otherwise:
 - **Driven at Ω_e** the ripple grows as t. At ε = 0.0001 it is 13–16% above
   the linear theory, and from t = 0.8 within 1% of it with the scheme's error
   (below; one factor of 1.06 fitted). At ε = 0.002 the front steepens itself:
-  over t = 0.7–1.35 the ripple grows at 2.4 per unit time instead of 3.7
-  (`second_order.py`: 2.3), and at t = 1 the second harmonic of its slope is
+  over t = 0.7–1.25 the ripple grows at 2.6 per unit time instead of 3.7
+  (`second_order.py`: 2.5), and at t = 1 the second harmonic of its slope is
   0.32 of the first (0.34).
 - **The scheme makes the emission grow.** A captured front answers as if
   1/ζ̂, ζ̂ the free ripple's transform, were off by a constant (`scheme_shift`,
@@ -507,3 +507,44 @@ The runs, at 64 cells unless said otherwise:
   cells pure HLLD does about the same (0.07), koren and cada3 worse
   (0.15–0.16), as they damp the waves less. At M_A = 2.6 the same error
   speeds up the decay, at 180° to 0.6 of the theory by t = 2.75.
+
+## The third batch
+
+`make_wice3.py` writes `wice3/`, the emitting shock for longer and finer (25
+GPU hours). To stay linear to t = 6 the free ripples have k_yζ_0 = 0.004 and
+the weak waves ε = 5·10⁻⁵.
+
+| | cells | t |
+|---|---|---|
+| free ripple, M_A = 4 and the control, M_A = 2.6 | 128 | 6 |
+| driven at Ω_e (87.0897°), and at 87.0° and 87.2° | 128 | 6 |
+| free ripple, M_A = 4: the growth against the resolution | 64, 128, 256 | 2.2 |
+| driven at 87.0897° with ε = 0.003 and 0.01: the front's own steepening | 64, 128 | 2, 1 |
+
+```bash
+STREAMS=1 NP=5 ./run_pilot.sh wall_em_hlld_blend_m4_e000005_t05_n128 wall_free_hlld_blend_m26_e0004_t05_n128
+python make_wice3.py                      # par files and jobs
+python make_wice3.py --refs               # the front records of those two runs, thinned, for the GPU test
+python predict_wice3.py --workers 4       # before the runs: wice3_predictions.txt and .json, read-only
+wice3/submit_all.sh                       # on wICE: the GPU test, and the rest if it passes
+```
+
+- **The GPU test** (`wice3/check_gpu.py`) runs the first two on a GPU, and
+  the other jobs start only if the front's records agree with the CPU's to
+  10⁻⁶ of the ripple's own signal.
+- **Every prediction is there twice**: by the theory alone, and with the
+  scheme's error. That is measured on runs that exist (`fronts_error`): the
+  front's own part of δ, the factor by which it answers a wave more strongly
+  (1.03 at 128 cells, 1.05 at 64, 1.4 at 32), and the damping of the waves.
+  Measured over t < 0.5 alone, as it has to be at 128 cells, it predicts the
+  64-cell free ripples to t = 2.8 within 4% at M_A = 4 and 7% at 2.6, and the
+  driven one to t = 1.85 within 6%.
+- **The growth at zero cell size** (`emission.growth`, `to_zero`): the
+  growth over the theory, t = 0.5 to 2, plus the waves' damping is the
+  front's own and of first order in the cell size, so a line through 128 and
+  256 cells and a parabola through all three resolutions give its limit. The
+  linear theory says zero.
+- **A strongly driven front stops growing** at |ζ|k_y/ε = 3.2 for
+  ε = 0.003 (from t = 1.1) and 1.6 for 0.01 (t = 0.5), where the linear theory
+  goes on to 6.9 at t = 2 and 3.8 at t = 1. The wave behind it takes over its
+  steepness, so shocklets start at the front.

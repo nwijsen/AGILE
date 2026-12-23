@@ -193,15 +193,19 @@ class Setup:
         cf = np.sqrt(0.5 * (a2 + va2 + np.sqrt(np.maximum((a2 + va2)**2 - 4 * a2 * c2, 0))))
         return q2[1:4] @ kv + self.s * kn * cf
 
-    def front(self, so, nmax):
+    def front(self, so, nmax, ripple=None):
         """Where the shock emits (so, second_order.SecondOrder at its emission
         frequency): the ripple's harmonics per wave_amp by the linear theory
         and with what the front makes of itself, (nmax + 1, t) each, and the
-        linear field with the fast waves that these harmonics send out"""
+        linear field with the fast waves that these harmonics send out.
+        ripple: (t, those harmonics), instead of finding them here"""
         amp, ts = self.wave.amp, np.maximum(self.t, 1e-9)
         lin = np.array([0 * self.t] + [th.ripple(ts) for th in self.th[1:]])
-        push = (amp * self.A[0] * self.inter.inc[0] / self.wave.dq[0], so.shifts(self.wave, nmax))
-        c = so.steepen(self.t, lin, self.damp, nmax, abs(so.om) - abs(self.inter.omega_n), self.power, wave=push)
+        if ripple is None:
+            push = (amp * self.A[0] * self.inter.inc[0] / self.wave.dq[0], so.shifts(self.wave, nmax))
+            c = so.steepen(self.t, lin, self.damp, nmax, abs(so.om) - abs(self.inter.omega_n), self.power, wave=push)
+        else:
+            c = amp * np.array([np.interp(self.t, ripple[0], v) for v in ripple[1][:nmax + 1]])
         out = np.zeros((nmax + 1, len(self.t), len(self.x)), dtype=complex)
         out[:len(self.lin)] = self.lin
         # the ripple's own harmonics, held after the end and faded out there

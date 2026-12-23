@@ -46,6 +46,7 @@ import shock_waves as sw  # noqa: E402
 ROWS = sw.Response.ROWS                 # mass, momentum, energy, B_y, B_z
 GAMMA_CUT = -1.0, 2.5
 SHIFT_CUT = 8.0
+IDEAL_CUTS = (0.5, 1.2), 5.0            # next to the poles' neighbours: gamma and c- without them
 
 
 class Side:
@@ -211,7 +212,7 @@ class SecondOrder:
                     g[n, n1 + nmax] = g[n, n2 + nmax] = c if n1 == n2 else 0.5 * c
         return g
 
-    def steepen(self, t, lin, damp=0.0, nmax=32, detune=0.0, power=4.1, kernel=None, wave=None):
+    def steepen(self, t, lin, damp=0.0, nmax=32, detune=0.0, power=4.1, kernel=None, wave=None, cuts=(GAMMA_CUT, SHIFT_CUT)):
         """The ripple's harmonics c (nmax + 1, nt), zeta = Re sum c_n exp(i n
         (k_y y - omega_N t)), at the evenly spaced times t: lin (nin + 1, nt),
         what the linear theory gives them, plus what the front makes of
@@ -219,10 +220,12 @@ class SecondOrder:
         omega_N. wave: the incident wave's complex amplitude A at the times t
         and its shifts(). Near a few ratios n1/n2 the pair is a wave that
         comes back to the front, and gamma and c- have a pole; that takes time
-        and room to build up, so they are cut there"""
-        g = np.clip(self.kernel(nmax) if kernel is None else kernel, *GAMMA_CUT)
+        and room to build up, so they are cut there (cuts). It does not matter
+        while the harmonics above the kink's are damped; with little damping
+        only IDEAL_CUTS keep the level that the ripple reaches after a kink"""
+        g = np.clip(self.kernel(nmax) if kernel is None else kernel, *cuts[0])
         amp, c = (np.zeros(len(t)), np.zeros((2, nmax + 1))) if wave is None else wave
-        c = -0.5j * abs(self.om) * np.arange(nmax + 1) * np.clip(c, -SHIFT_CUT, SHIFT_CUT)
+        c = -0.5j * abs(self.om) * np.arange(nmax + 1) * np.clip(c, -cuts[1], cuts[1])
         n, n1 = np.arange(nmax + 1), np.arange(-nmax, nmax + 1)
         n2 = n[:, None] - n1
         ok = np.abs(n2) <= nmax

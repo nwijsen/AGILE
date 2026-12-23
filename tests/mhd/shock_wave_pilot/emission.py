@@ -25,7 +25,7 @@ split into the four modes of the dispersion relation, which is all of the
 theory that enters.
 
     python emission.py --theory          # the theory's numbers, against linear_solver.py
-    python emission.py [RUN ...]         # the runs (default: make_pars.EMIT, EMIT_TREND): emission.txt, emission.png
+    python emission.py [RUN ...]         # the runs (default: make_pars.EMIT, _TREND, _REF): emission.txt, emission.png
 """
 
 import argparse
@@ -49,6 +49,9 @@ DT = 0.0025                         # of the evenly spaced times
 BAND = 500.0                        # |omega| kept: the runs cannot carry faster waves
 IN_PLANE = [0, 1, 2, 4, 5, 6]       # rho, v1, v2, p, b1, b2: the rest is zero
 WAVES = ('entropy', 'fast', 'slow+', 'slow-')
+# the scheme's damping of the waves behind the front, by cells per wavelength (wave_damping: a young
+# wave's); harmonics.HARMONIC gives that of their harmonics
+NU = {32: 0.54, 64: 0.063, 128: 0.0072, 256: 0.0072 * 2**-harmonics.POWER}
 
 
 # ---------------------------------------------------------------------------
@@ -254,58 +257,157 @@ def pole(free, delta):
     return (wc + s0**2).real, (s0**2).imag, s0
 
 
-def scheme_shift(res, start=0.3, stop=None):
-    """delta of the free ripple's part at azimuth 180, from start to stop (or
-    the end of the record): c_- of the run = f times c_- of the shifted
-    theory, both complex. Near omega_e delta varies slowly, and only these
-    frequencies are left at late times. Returns dict(delta, factor, misfit)"""
+def scheme_shift(res, start=0.3, stop=None, side='-', nu=0.0):
+    """delta of the free ripple's part at azimuth 180 (side -) or 0 (+), from
+    start to stop (or the end of the record): c of the run = f times c of the
+    shifted theory, both complex. Near omega_e delta varies slowly, and only
+    these frequencies are left at late times. nu: the damping of the waves
+    behind the front, taken out of the run first; what is left is the front's
+    own part. Returns dict(delta, factor, misfit)"""
     from scipy.optimize import least_squares
     t, fr = res['t'], res['fr']
     m = (t >= start) & (t <= (t[-1] - 0.15 if stop is None else stop))
-    y, spec = res['run-'][m], res['dec']['spec']
+    y, spec, i = (res['run' + side] * np.exp(nu * t))[m], res['dec']['spec'], '+-'.index(side)
 
     def part(d):
         c = shifted(fr, fr, d[0] + 1j * d[1]).ripple(t)
-        c = sw.azimuths(t, spec.back(spec(c)), res['width'])[1][m]
+        c = sw.azimuths(t, spec.back(spec(c)), res['width'])[i][m]
         return c * (np.vdot(c, y) / np.vdot(c, c)), np.vdot(c, y) / np.vdot(c, c)
     fit = least_squares(lambda d: (lambda v: np.r_[v.real, v.imag])(part(d)[0] - y) / np.linalg.norm(y), [0.0, 0.0])
     return dict(delta=complex(*fit.x), factor=part(fit.x)[1], misfit=np.linalg.norm(part(fit.x)[0] - y) / np.linalg.norm(y))
+
+
+def free_theory(sol, ky, t, slope=0.0, cells=None, delta=(0.0, 0.0), nmax=16):
+    """The parts of a free ripple at the azimuths 0 (+) and 180 (-) per zeta_0
+    at the evenly spaced times t. With cells the waves behind the front are
+    damped at NU and its response is off by the front's own part of delta
+    (scheme_shift with nu; at 0, at 180). Where the shock emits, - has what a
+    ripple of the slope k_y zeta_0 makes of itself. Returns a dict with +, -,
+    the linear part of it (-lin), and the second harmonic of its slope over
+    the first (2:1)"""
+    fr, nu = sw.FreeRipple(sol, ky, t[-1]), NU[cells] if cells else 0.0
+    spec, width = Spectrum(t), WIDTH * ky * sol.u2
+    part = [sw.azimuths(t, spec.back(spec((shifted(fr, fr, d) if d else fr).ripple(t))), width)[i] * np.exp(-nu * t)
+            for i, d in enumerate(delta)]
+    out = {'+': part[0], '-': part[1], '-lin': part[1], '2:1': 0 * t}
+    if slope and pole(fr, 0.0)[2].real > 0:
+        so = second_order.at_emission(sol, -ky)
+        n, damp = np.arange(nmax + 1), 0.0007 * np.arange(nmax + 1)**harmonics.HARMONIC
+        if cells:                               # the front's part goes as n^2
+            w, grow, _ = pole(fr, delta[1])
+            damp = nu * n**harmonics.HARMONIC + (1j * (w - so.om) - grow) * n**2
+        z0, turn = slope / ky, np.exp(1j * so.om * t)       # the ripple runs with exp(-i n (|k_y| y + omega_e t))
+        st = so.steepen(t, np.array([0 * t, part[1].conj() * turn * z0]), damp, nmax) / z0
+        out['-'], out['2:1'] = (st[1] / turn).conj(), 2 * np.abs(st[2]) / np.maximum(np.abs(st[1]), 1e-30)
+    return out
+
+
+GROWTH = 0.5, 2.0                   # the times over which the ringing's growth is measured
+
+
+def growth(res, span=GROWTH):
+    """How fast the run's ringing at azimuth 180 grows over the theory's:
+    the slope of ln|c_-(run)/c_-(theory)| over the times span, and the larger
+    distance from it of the slopes over the two halves"""
+    t, y = res['t'], np.log(np.abs(res['run-'] / np.where(res['theory-'] == 0, 1, res['theory-'])).clip(1e-9))
+    mid = 0.5 * (span[0] + span[1])
+    g, a, b = (np.polyfit(t[m], y[m], 1)[0] for m in [(t >= p - 1e-9) & (t <= q + 1e-9) for p, q in
+                                                      (span, (span[0], mid), (mid, span[1]))])
+    return g, max(abs(a - g), abs(b - g))
+
+
+def to_zero(g):
+    """The growth at zero cell size from {cells per wavelength: growth}. The
+    waves behind the front are damped at NU, which goes as the cell size to
+    the power 3.1; the rest, growth + NU, is the front's and of first order.
+    That is extrapolated: a line through the two finest, and a parabola
+    through the three finest"""
+    n = sorted(g, reverse=True)
+    x, y = 1.0 / np.array(n, dtype=float), np.array([g[k] + NU[k] for k in n])
+    line = np.polyval(np.polyfit(x[:2], y[:2], 1), 0.0)
+    return line, np.polyval(np.polyfit(x[:3], y[:3], 2), 0.0) if len(n) > 2 else np.nan
 
 
 # ---------------------------------------------------------------------------
 # the driven ripple
 # ---------------------------------------------------------------------------
 
-# the scheme's damping of the waves behind the front, by cells per wavelength (wave_damping: a young
-# wave's); harmonics.HARMONIC gives that of their harmonics
-NU = {32: 0.54, 64: 0.063, 128: 0.0072}
-
-
-def driven_run(rec, scheme=None):
-    """The ripple of a driven front per wave_amp, as an envelope over
-    exp(-i omega_N t), at k_y and 2 k_y, in the run and in the theory driven
-    by the wave the run brings to the front: linear (SwitchOn); that with
-    the scheme's error; and with what the front makes of itself and of the
-    wave on top (second_order).
+class DrivenTheory:
+    """The ripple of a driven front at the evenly spaced times t, per wave_amp
+    and as envelopes over exp(-i omega_N t), in the theory driven by the wave
+    whose harmonics arrive at the front with the amplitudes arrives (per
+    wave_amp): linear (SwitchOn) and that with the scheme's error, both
+    [None, at k_y, at 2 k_y, ...], and with what the front makes of itself
+    and of the wave on top (steepen: second_order).
 
     scheme, {cells per wavelength: dict(delta, factor)}, is the scheme's
     error on this shock: delta of the free ripple (scheme_shift) and the
     factor by which the captured front answers a wave more strongly. The
-    waves of 2 k_y have half the cells and twice the rates. Without a delta
-    it is only the damping NU of the waves behind the front; without a
-    factor this run gives its own, which holds for a weak wave"""
-    scheme = scheme or {}
-    par, sol, amp, cells = rec.par, rec.sol, rec.amp, rec.cells
+    waves of m k_y have an m-th of the cells and m times the rates. Without
+    a delta it is only the damping NU of the waves behind the front. cells
+    None: no error"""
+
+    def __init__(self, par, t, arrives, cells=None, scheme=None, nmax=24):
+        scheme, usr = scheme or {}, par['usr_list']
+        self.t, self.sol, self.amp, self.nmax, self.cells = t, ShockSolution(par), float(usr['wave_amp']), nmax, cells
+        self.wave = sw.IncidentWave(self.sol, par)
+        self.inter = sw.Interaction(self.sol, self.wave)
+        self.arrives, self.err = arrives, scheme.get(cells, {})
+        self.ky, tmax = abs(self.inter.kt[0]), float(par['stoplist']['time_max'])
+        ts, late = np.maximum(t, 1e-9), np.arange(0, len(t), 4)
+        self.linear, self.scheme = [None], [None]
+        for m, a in enumerate(arrives, 1):
+            i = self.inter
+            if m > 1:
+                i = sw.Interaction(self.sol, sw.IncidentWave(self.sol, dict(par, usr_list=dict(
+                    usr, wave_k=list(m * np.array(usr['wave_k'], dtype=float))))))
+            swon = sch = sw.SwitchOn(i, tmax, span=20.0 / m)
+            err = scheme.get(cells // m, {}) if cells else {}
+            if 'delta' in err:
+                sch = shifted(swon, sw.FreeRipple(self.sol, i.kt[0], tmax, span=4.0), m * np.conj(err['delta']))
+            elif cells:
+                sch = sw.SwitchOn(i, tmax, span=20.0 / m, nu=NU[cells] * m**harmonics.HARMONIC)
+            for out, th in ((self.linear, swon), (self.scheme, sch)):
+                out.append(harmonics.driven(th, t[late], a[late]).ripple(ts) / self.amp)
+            self.scheme[m] *= err.get('factor', 1.0)
+        self.so = second_order.at_emission(self.sol, self.inter.kt[0])
+        self.kernel = self.so.kernel(nmax)
+        self.push = (self.amp * arrives[0] * self.inter.inc[0] / self.wave.dq[0], self.so.shifts(self.wave, nmax))
+
+    def damping(self):
+        """of the ripple's harmonics. Without the scheme: just enough to end
+        them, which the level after a kink does not depend on"""
+        n = np.arange(self.nmax + 1)
+        if not self.cells:
+            return 0.0007 * n**harmonics.HARMONIC
+        damp = NU[self.cells] * n**harmonics.HARMONIC
+        if 'delta' in self.err:                 # the front's part of the error goes as n^2
+            w, grow, _ = pole(sw.FreeRipple(self.sol, self.ky, 0.5, span=4.0), self.err['delta'])
+            damp = NU[self.cells] * (n**harmonics.HARMONIC - n**2) + (1j * (w - self.so.om) - grow) * n**2
+        return damp
+
+    def steepen(self, damp=None):
+        """The harmonics (n, nt) of the ripple with the front's own"""
+        lin = np.array([0 * self.t] + self.scheme[1:]) * self.amp
+        return self.so.steepen(self.t, lin, self.damping() if damp is None else damp, self.nmax,
+                               self.so.om - abs(self.inter.omega_n), kernel=self.kernel, wave=self.push,
+                               cuts=second_order.IDEAL_CUTS) / self.amp
+
+
+def driven_run(rec, scheme=None, stop=None):
+    """The ripple of a driven front per wave_amp, as an envelope over
+    exp(-i omega_N t), at k_y and 2 k_y, in the run and in DrivenTheory with
+    the wave that the run brings to the front. Where scheme has no factor
+    for these cells this run gives its own, up to stop, which holds for a
+    weak wave"""
+    scheme, par, sol, amp = scheme or {}, rec.par, rec.sol, rec.amp
     wave = sw.IncidentWave(sol, par)
     inter = sw.Interaction(sol, wave)
-    tmax = float(par['stoplist']['time_max'])
     t = np.arange(int(rec.t[-1] / DT + 1e-6) + 1) * DT
-    ts, nu, power = np.maximum(t, 1e-9), NU[cells], harmonics.HARMONIC
-    par2 = dict(par, usr_list=dict(par['usr_list'], wave_k=list(2 * np.array(par['usr_list']['wave_k'], dtype=float))))
-    out = dict(t=t, inter=inter, amp=amp, run=[None], linear=[None], scheme=[None], incident=[None])
-    late, hann = np.arange(0, len(t), 4), np.hanning(19)[1:-1] / np.hanning(19)[1:-1].sum()
+    out = dict(t=t, inter=inter, amp=amp, run=[None], incident=[None])
+    hann = np.hanning(19)[1:-1] / np.hanning(19)[1:-1].sum()
     arrives = []
-    for m, i in ((1, inter), (2, sw.Interaction(sol, sw.IncidentWave(sol, par2)))):
+    for m in (1, 2):
         a, share = rec.incident(wave, m)
         dec = decompose(rec, t, m, share)
         a, z, carrier = resample(rec.t, a, t), dec['z'], np.exp(1j * m * inter.omega_n * t)
@@ -318,37 +420,19 @@ def driven_run(rec, scheme=None):
         out['incident'].append(a)
         # the envelope to drive with, without the noise at the cells' rate
         arrives.append(np.convolve(np.pad(a, 8, mode='edge'), hann, 'valid'))
-        smooth = arrives[-1][late]
-        swon = sw.SwitchOn(i, tmax, span=20.0 / m)
-        err = scheme.get(cells // m, {})
-        if 'delta' in err:
-            sch = shifted(swon, sw.FreeRipple(sol, i.kt[0], tmax, span=4.0), m * np.conj(err['delta']))
-        else:
-            sch = sw.SwitchOn(i, tmax, span=20.0 / m, nu=nu * m**power)
-        for k, th in (('linear', swon), ('scheme', sch)):
-            out[k].append(harmonics.driven(th, t[late], smooth).ripple(ts) / amp)
-        out['scheme'][m] *= err.get('factor', 1.0)
-    so = second_order.at_emission(sol, rec.ky)
-    n = np.arange(25)
-    damp = nu * n**power
-    if 'delta' in scheme.get(cells, {}):        # the front's part of the error goes as n^2
-        w, grow, _ = pole(sw.FreeRipple(sol, abs(rec.ky), 0.5, span=4.0), scheme[cells]['delta'])
-        damp = nu * (n**power - n**2) + (1j * (w - so.om) - grow) * n**2
-    kernel = so.kernel(len(n) - 1)
-    push = (amp * arrives[0] * inter.inc[0] / wave.dq[0], so.shifts(wave, len(n) - 1))
-    m = (t > 0.15) & (t < t[-1] - 0.05)
-    out['fitted'] = 'factor' not in scheme.get(cells, {})
-    out['factor'] = 1.0 if out['fitted'] else scheme[cells]['factor']
+    th = DrivenTheory(par, t, arrives, rec.cells, scheme)
+    m = (t > 0.15) & (t < (t[-1] - 0.15 if stop is None else stop))
+    out['fitted'] = 'factor' not in th.err
+    out['factor'] = th.err.get('factor', 1.0)
+    damp = th.damping()
     for _ in range(3 if out['fitted'] else 1):
-        lin = np.array([0 * t, out['scheme'][1], out['scheme'][2]]) * amp
-        out['steep'] = st = so.steepen(t, lin, damp, len(n) - 1, so.om - abs(inter.omega_n), kernel=kernel, wave=push) / amp
-        f = np.vdot(st[1][m], out['run'][1][m]) / np.vdot(st[1][m], st[1][m])
+        out['steep'] = st = th.steepen(damp)
         if out['fitted']:
+            f = np.vdot(st[1][m], out['run'][1][m]) / np.vdot(st[1][m], st[1][m])
             out['factor'] *= f
-            out['scheme'][1] = out['scheme'][1] * f
+            th.scheme[1] = th.scheme[1] * f
     out['misfit'] = np.linalg.norm(st[1][m] - out['run'][1][m]) / np.linalg.norm(out['run'][1][m])
-    out['so'] = so
-    return out
+    return dict(out, linear=th.linear, scheme=th.scheme, so=th.so)
 
 
 # ---------------------------------------------------------------------------
@@ -479,8 +563,14 @@ def free_report(rec, r):
             f'{abs(r["run" + s][j]):12.4f}  {abs(r["theory" + s][j]):.4f}  {abs(r["run" + s][j] / r["theory" + s][j]):5.3f}  '
             f'{deg(r["run" + s][j] / r["theory" + s][j]):+5.0f}' for s in '+-'))
     start = 0.5
+    r['shift'] = d = scheme_shift(r, 0.3 if last > 1 else 0.1)
+    s0, s = pole(r['fr'], 0.0)[2], pole(r['fr'], d['delta'])[2]
+    scheme = (f'   the scheme at azimuth 180: 1/zeta_hat off by delta = {d["delta"]:.2f} (misfit {d["misfit"]:.3f}, factor '
+              f'{abs(d["factor"]):.3f}, {deg(d["factor"]):+.0f} deg). Its zero, at s = sqrt(|omega| - omega_c), moves from '
+              f'{s0:.3f} to {s:.3f}: ' + (f'emission at omega_c {(s**2).real:+.3f} ({(s0**2).real:+.3f}), growing at '
+                                          f'{(s**2).imag:+.3f} per unit time' if s.real > 0 else 'no emission'))
     if last < start + 0.5:
-        return '\n'.join(out)
+        return '\n'.join(out + [scheme])
     out.append(f'   fits over t = {start:g} to {last:.2f}: the residual of a ringing of constant amplitude, of a decay as '
                't^-3/2 and of t^-p with the p that fits, and its frequency (omega_c = '
                f'{abs(r["fr"].critical(1.0)):.2f} at 0, {abs(r["fr"].critical(-1.0)):.2f} at 180)')
@@ -495,12 +585,7 @@ def free_report(rec, r):
         ph = np.polyfit(t[m], np.unwrap(np.angle(q[m])), 1)
         out.append(f'     {name:12s} run over theory: {math.exp(np.polyval(sl, 0.0)):.3f} exp({sl[0]:+.3f} t), phase '
                    f'{math.degrees(np.polyval(ph, 0.0)):+.1f} deg {math.degrees(ph[0]):+.1f} t')
-    r['shift'] = d = scheme_shift(r)
-    s0, s = pole(r['fr'], 0.0)[2], pole(r['fr'], d['delta'])[2]
-    out.append(f'   the scheme at azimuth 180: 1/zeta_hat off by delta = {d["delta"]:.2f} (misfit {d["misfit"]:.3f}, factor '
-               f'{abs(d["factor"]):.3f}, {deg(d["factor"]):+.0f} deg). Its zero, at s = sqrt(|omega| - omega_c), moves from '
-               f'{s0:.3f} to {s:.3f}: ' + (f'emission at omega_c {(s**2).real:+.3f} ({(s0**2).real:+.3f}), growing at '
-                                           f'{(s**2).imag:+.3f} per unit time' if s.real > 0 else 'no emission'))
+    out.append(scheme)
     x = np.array([0.03, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5])
     x = x[x < rec.xn[0, -1] - 3 * rec.dx]
     (run, th), vg = fast_wave(rec, r, x)
@@ -565,7 +650,7 @@ def driven_report(rec, r):
            '        t   |A_1|    run  linear  scheme   front  run/linear  run/front  phase  |  |A_2|  2:1 run  A_2 only  '
            'front  phase of c_2, run - front']
     step = 0.1 if t[-1] < 1.45 else 0.2
-    for v in np.arange(step, t[-1] - 0.05, step):
+    for v in np.arange(step, t[-1] - 0.15 + 1e-9, step):
         j = int(round(v / DT))
         out.append(f'    {v:5.2f}  {abs(r["incident"][1][j]):.3f}  {abs(c[j]):5.2f}   {abs(lin[j]):5.2f}   {abs(sch[j]):5.2f}   '
                    f'{abs(st[1, j]):5.2f}   {abs(c[j] / lin[j]):.3f}       {abs(c[j] / st[1, j]):.3f}    '
@@ -573,7 +658,7 @@ def driven_report(rec, r):
                    f'{abs(r["incident"][2][j]):.4f}   '
                    f'{2 * abs(c2[j] / c[j]):.3f}     {2 * abs(r["scheme"][2][j] / r["scheme"][1][j]):.3f}   '
                    f'{2 * abs(st[2, j] / st[1, j]):.3f}   {deg(c2[j] / st[2, j]):+4.0f}')
-    m = (t > 0.5 * t[-1]) & (t < t[-1] - 0.05)
+    m = (t > 0.5 * t[-1]) & (t < t[-1] - 0.15)
     grow = [np.polyfit(t[m], np.abs(v[m]), 1)[0] for v in (c, lin, sch, st[1])]
     out.append('   growth d(|zeta| k_y/eps)/dt over the second half: run {:.3f}, linear {:.3f}, with the scheme {:.3f}, with '
                'the front\'s own steepening {:.3f}; misfit of that {:.3f}'.format(*grow, r['misfit']))
@@ -595,7 +680,7 @@ def figure(res, path):
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FixedLocator, FuncFormatter, NullLocator
-    res = [(rec, r) for rec, r in res if rec.dx < 0.1 / 60]             # not the coarse ones
+    res = [(rec, r) for rec, r in res if rec.dx < 0.1 / 60 and r['t'][-1] > 1.0]          # not the coarse and the short ones
     free = [(rec, r) for rec, r in res if 'run+' in r]
     driven = [(rec, r) for rec, r in res if 'linear' in r]
     plt.rcParams.update({'font.size': 9, 'axes.edgecolor': INK2, 'axes.labelcolor': INK, 'text.color': INK,
@@ -646,7 +731,7 @@ def figure(res, path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-    ap.add_argument('runs', nargs='*', help='runs in OUTDIR, or run directories (default: make_pars.EMIT, EMIT_TREND)')
+    ap.add_argument('runs', nargs='*', help='runs in OUTDIR, or run directories (default: make_pars.EMIT, EMIT_TREND, EMIT_REF)')
     ap.add_argument('--theory', action='store_true', help='the numbers of the theory: emission_theory.txt')
     args = ap.parse_args()
     if args.theory:
@@ -656,7 +741,7 @@ def main():
             f.write(text + '\n')
         return
     dirs = [d if os.path.isdir(d) else os.path.join(OUTDIR, d)
-            for d in args.runs or [mp.name_of(r) for r in mp.EMIT + mp.EMIT_TREND]]
+            for d in args.runs or [mp.name_of(r) for r in mp.EMIT + mp.EMIT_TREND + mp.EMIT_REF]]
     res, error, out = [], {}, ['Spontaneous emission: the runs against the theory (emission.py)', '']
     recs = []
     for d in dirs:

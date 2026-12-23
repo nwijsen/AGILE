@@ -57,7 +57,7 @@ ANGLES = {                       # name: (angle of incidence in degrees, time_ma
     'free': (None, 3.0),                # no wave: a free ripple
     # into the M_A = 4 shock at azimuth 180: the angle at which the wave runs along
     # the front at the emission speed Omega_e (linear_solver), and one on each side
-    'em': (87.0897, 2.0), 'emm': (87.06, 2.0), 'emp': (87.12, 2.0),
+    'em': (87.0897, 2.0), 'emm': (87.0, 2.0), 'emp': (87.2, 2.0),
 }
 # time_max None is the angle's; box 'pilot' is the pilot's box for the angle,
 # 'long' long_box(time_max), 'clear' and 'far' a far_box with the wall clear_gap
@@ -94,6 +94,10 @@ EMIT = [FREE, FREE._replace(mach=2.6),
         Run('wall', 'em', 'hlld_blend', 1.0e-4, None, 'far', 64, 0.05, 4.0, 180, 0.0025, 0.9),
         Run('wall', 'em', 'hlld_blend', 2.0e-3, 1.4, 'far', 64, 0.05, 4.0, 180, 0.0025, 0.9)]
 EMIT_TREND = [r._replace(cells=32, tmax=2.0) for r in (EMIT[0], EMIT[2], EMIT[1])] + [FREE._replace(cells=128, tmax=0.5)]
+# the two runs of the third wICE batch's GPU test (make_wice3.py), here on the CPU: front records to hold it
+# against, and the scheme's error at 128 cells on the M_A = 2.6 shock and on a driven front
+EMIT_REF = [EMIT[2]._replace(amp=5.0e-5, tmax=0.5, box='clear', cells=128, dtsave=0.25),
+            FREE._replace(amp=4.0e-3, tmax=0.5, cells=128, mach=2.6)]
 
 
 def shock_par(mach=SHOCK['mach_a']):
@@ -107,7 +111,7 @@ def name_of(run):
     if run.mach != SHOCK['mach_a']:
         name += f'_m{run.mach:g}'.replace('.', '')
     if run.amp != 1.0e-2:
-        name += f'_e{run.amp:g}'.replace('.', '')
+        name += '_e' + np.format_float_positional(run.amp).replace('.', '')
     if run.tmax is not None and run.tmax != ANGLES[run.angle][1]:
         name += f'_t{run.tmax:g}'.replace('.', '')
     if run.cells != 64:
@@ -283,7 +287,7 @@ def main():
     ap.add_argument('--out', default=OUTDIR, help='where (default: %(default)s)')
     ap.add_argument('--list', action='store_true', help='only print the run names')
     args = ap.parse_args()
-    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND}
+    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND + EMIT_REF}
     names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off
                                                else EMIT + EMIT_TREND if args.emit else RUNS)]
     unknown = [n for n in names if n not in runs]
