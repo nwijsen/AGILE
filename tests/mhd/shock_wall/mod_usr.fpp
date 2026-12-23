@@ -41,6 +41,12 @@
 !> the group velocity. shock_waves.py gives the linear response of the shock
 !> and plot_waves.py compares a run with it.
 !>
+!> ripple_amp and ripple_k displace the shock at t = 0 to x_shock0 +
+!> ripple_amp cos(2 pi ripple_k y): without a wave, a free ripple. The field
+!> bends with it, so that div B = 0 (ripple_field). front_dt > 0 writes the
+!> Fourier components of the plasma in a window that moves with the front to
+!> <base_filename>_front.dat (front_sample).
+!>
 !> With check_rh (the default), check_shock compares the solution at
 !> time_max with the exact one: the shock position and the averages of the
 !> primitive variables over the middle half of the downstream and upstream
@@ -106,6 +112,15 @@ module mod_usr
   !> check_wave: largest departure of the upstream perturbation at time_max
   !> from the shape of the eigenvector, in units of wave_amp
   double precision :: wave_tol = 2.0d-2
+  !> amplitude of the initial displacement of the shock along x (code units)
+  double precision :: ripple_amp = 0.0d0
+  !> its wave number along y over 2 pi: a whole number of wavelengths must
+  !> fit in the periodic domain
+  double precision :: ripple_k = 0.0d0
+  !> time between two records of <base_filename>_front.dat (0: none)
+  double precision :: front_dt = 0.0d0
+  !> how far behind the front the records reach (code units)
+  double precision :: front_length = 0.6d0
 
   ! .. derived, code units, wall (= downstream rest) frame ..
   !> upstream state: density, pressure, field; the inflow velocity is
@@ -162,7 +177,8 @@ contains
     usr_set_parameters => set_shock_parameters
     usr_init_one_grid  => initonegrid_usr
     usr_special_bc     => specialbound_usr
-    if (check_rh .or. write_profile) usr_process_global => check_shock
+    if (check_rh .or. write_profile .or. front_dt > 0.0d0) &
+       usr_process_global => check_and_record
 
     call phys_activate()
     call fix_units()
@@ -202,7 +218,7 @@ contains
     namelist /usr_list/ n_up, t_up, b_up, l_unit, theta_bn, mach_a, &
        init_mode, x_shock0, shock_width, check_rh, rh_tol, write_profile, &
        wave_mode, wave_amp, wave_k, wave_dir, wave_phase, wave_front, &
-       wave_width, wave_tol
+       wave_width, wave_tol, ripple_amp, ripple_k, front_dt, front_length
 
     do n = 1, size(files)
        open(unitpar, file=trim(files(n)), status='old')
@@ -258,6 +274,22 @@ contains
     end if
 
     dx_finest = (xprobmax1 - xprobmin1)/dble(domain_nx1*2**(refine_max_level-1))
+
+    if (abs(ripple_amp) > 0.0d0) then
+       if (trim(init_mode) /= 'shock' .or. shock_width <= 0.0d0 .or. &
+          ripple_k <= 0.0d0 .or. trim(wave_mode) /= 'none') &
+          call mpistop("shock_wall: ripple_amp needs init_mode = 'shock', &
+          &shock_width > 0, ripple_k > 0 and wave_mode = 'none'")
+       if (abs(ripple_k*(xprobmax2 - xprobmin2) &
+          - anint(ripple_k*(xprobmax2 - xprobmin2))) > 1.0d-8) &
+          call mpistop('shock_wall: ripple_k must fit whole wavelengths in y')
+    end if
+    if (front_dt > 0.0d0) then
+       if (refine_max_level > 1) &
+          call mpistop('shock_wall: front_dt needs refine_max_level = 1')
+       if (ripple_k <= 0.0d0 .and. abs(wave_k(2)) < 1.0d-12) &
+          call mpistop('shock_wall: front_dt needs ripple_k or wave_k(2)')
+    end if
 
     if (mype == 0) call print_shock(bmag, cs1, va1, r)
     call set_wave()
@@ -373,6 +405,11 @@ contains
     write(unitterm,f2) 'inflow v_y (wall frame)', -vy2, ' (', -vy2*vkms, ' km/s)'
     write(unitterm,f2) 'shock speed (wall frame, -x)', u2, ' (', u2*vkms, ' km/s)'
     write(unitterm,f1) 'shock starts at x', x_start
+    if (abs(ripple_amp) > 0.0d0) then
+       write(unitterm,f1) 'displaced by, amplitude', ripple_amp
+       write(unitterm,f1) 'the same in cells', ripple_amp/dx_finest
+       write(unitterm,f1) 'the same times k_y', 2.0d0*dpi*ripple_k*ripple_amp
+    end if
     write(unitterm,'(a)') ' ----------------------------------------------------------------------'
 
   end subroutine print_shock
@@ -659,6 +696,8 @@ contains
   !> 0.75 is the best from 0 to 90 degrees and at M_A = 5, beta = 0.18 too,
   !> and it cuts the slow waves about five-fold. Another scheme may want
   !> another width.
+  !>
+  !> With ripple_amp the jump sits at x_start + ripple_amp cos(2 pi ripple_k y).
   subroutine initonegrid_usr(ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,ixGmax3,&
      ixmin1,ixmin2,ixmin3,ixmax1,ixmax2,ixmax3,w,x)
     integer, intent(in)             :: ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,&
@@ -669,6 +708,7 @@ contains
        ixGmin3:ixGmax3,1:nw)
     ! .. local ..
     double precision :: wloc(1:nw_phys), x_loc(1:ndim), f, q(8), qu(8), qd(8)
+    double precision :: xs
     integer          :: ix1, ix2, ix3
 
     qd = [rho2, 0.0d0, 0.0d0, 0.0d0, p2, bx, by2, 0.0d0]
@@ -676,15 +716,17 @@ contains
        do ix2 = ixmin2, ixmax2
           do ix1 = ixmin1, ixmax1
              x_loc(1:ndim) = x(ix1,ix2,ix3,1:ndim)
+             xs = x_start + ripple_amp*cos(2.0d0*dpi*ripple_k*x_loc(2))
              ! the downstream fraction: a step, or a tanh over shock_width
              ! cells (never for 'inflow', whose x_start is the wall)
              if (trim(init_mode) == 'inflow' .or. shock_width <= 0.0d0) then
-                f = merge(1.0d0, 0.0d0, x_loc(1) > x_start)
+                f = merge(1.0d0, 0.0d0, x_loc(1) > xs)
              else
-                f = 0.5d0*(1.0d0 + tanh((x_loc(1) - x_start)/(shock_width*dx_finest)))
+                f = 0.5d0*(1.0d0 + tanh((x_loc(1) - xs)/(shock_width*dx_finest)))
              end if
              call upstream_prim(x_loc, 0.0d0, qu)
              q = (1.0d0 - f)*qu + f*qd
+             if (abs(ripple_amp) > 0.0d0) q(6:7) = ripple_field(f, x_loc)
              call prim_to_cons(q, wloc)
              w(ix1,ix2,ix3,1:nw_phys) = wloc(1:nw_phys)
           end do
@@ -692,6 +734,35 @@ contains
     end do
 
   end subroutine initonegrid_usr
+
+  !> (B_x, B_y) of the rippled shock at t = 0, f being the downstream
+  !> fraction there. The displaced tanh of B_y alone would leave a magnetic
+  !> charge on the tilted front, where n.B would jump by
+  !> -zeta_y (by2 - by1). The field
+  !>    (by2 - by1) (zeta_y, k zeta) exp(-k (x - x_start))
+  !> behind the front takes the charge away. It carries no current, so it
+  !> exerts no force and stays with the plasma, which is at rest there. Both
+  !> derive from A_z = bx y - by1 x - (by2 - by1) (int f dx - zeta h),
+  !> h = f0 (exp(-k (x - x_start)) - 1), f0 the fraction of the flat front.
+  pure function ripple_field(f, xc) result(b)
+    double precision, intent(in) :: f, xc(1:ndim)
+    double precision             :: b(2)
+    ! .. local ..
+    double precision :: k, u, ex, f0, zeta, dzeta
+
+    k     = 2.0d0*dpi*ripple_k
+    zeta  = ripple_amp*cos(k*xc(2))
+    dzeta = -k*ripple_amp*sin(k*xc(2))
+    u     = xc(1) - x_start
+    f0    = 0.5d0*(1.0d0 + tanh(u/(shock_width*dx_finest)))
+    b     = [bx, by1] + (by2 - by1)*f*[dzeta, 1.0d0]
+    if (u > 0.0d0) then
+       ex = exp(-k*u)
+       b  = b + (by2 - by1)*f0*[dzeta*(ex - 1.0d0), &
+          zeta*(k*ex + 2.0d0*(1.0d0 - f0)/(shock_width*dx_finest)*(1.0d0 - ex))]
+    end if
+
+  end function ripple_field
 
   !> The inflow boundary at xprobmin1 (iB = 1) holds the upstream state
   subroutine specialbound_usr(qt, ixImin1,ixImin2,ixImin3,ixImax1,ixImax2,&
@@ -729,6 +800,16 @@ contains
     end do
 
   end subroutine specialbound_usr
+
+  !> usr_process_global: the check at time_max and the front's record
+  subroutine check_and_record(iit, qt)
+    integer, intent(in)          :: iit
+    double precision, intent(in) :: qt
+
+    if (check_rh .or. write_profile) call check_shock(iit, qt)
+    if (front_dt > 0.0d0) call front_sample(iit, qt)
+
+  end subroutine check_and_record
 
   !> At time_max, write the profile along x (write_profile) and compare the
   !> solution with the exact one (check_rh), stopping the run if they differ
@@ -1052,5 +1133,81 @@ contains
     call MPI_BARRIER(icomm, ierrmpi)
 
   end subroutine write_profile_x
+
+  !> Every front_dt: the primitive variables around the front, to
+  !> <base_filename>_front.dat. The window of nwin cells moves with the
+  !> front: it starts nup cells before the one that x_start - u2 t is in and
+  !> reaches front_length behind it. Per variable and cell it holds the mean
+  !> over y and z and the Fourier components 2 <q exp(-i m k_y y)>, m = 1, 2,
+  !> with k_y/2 pi = ripple_k, or wave_k(2) without a ripple.
+  !>
+  !> The file is a stream of doubles: a header (nup, nwin, nv, dx, k_y,
+  !> x_start, u2, xprobmin1, front_dt), then per record t, the window's first
+  !> cell (from 0) and (nv, nwin, 5): the mean, Re and Im of m = 1, Re and Im
+  !> of m = 2. Cells outside the domain are zero. A resumed run appends to it.
+  subroutine front_sample(iit, qt)
+    integer, intent(in)          :: iit
+    double precision, intent(in) :: qt
+    ! .. local ..
+    integer, parameter            :: nup = 16, nv = 8
+    double precision, save        :: t_next = 0.0d0
+    double precision, allocatable :: loc(:,:,:), glob(:,:,:)
+    double precision              :: q(nv), w(1:nw_phys), ky, ph
+    integer                       :: nwin, i0, i, iigrid, igrid, ix1, ix2, &
+       ix3, unit
+
+    if (qt < t_next - 1.0d-9*front_dt) return
+    t_next = (aint(qt/front_dt + 1.0d-6) + 1.0d0)*front_dt
+
+    nwin = nup + nint(front_length/dx_finest)
+    allocate(loc(nv,nwin,5), glob(nv,nwin,5))
+    ky = 2.0d0*dpi*merge(ripple_k, wave_k(2), ripple_k > 0.0d0)
+    i0 = floor((x_start - u2*qt - xprobmin1)/dx_finest) - nup
+
+    loc = 0.0d0
+    do iigrid = 1, igridstail
+       igrid = igrids(iigrid)
+       i = nint((rnode(rpxmin1_,igrid) - xprobmin1)/dx_finest) - i0 + 1
+       if (i > nwin .or. i + ixMhi1 - ixMlo1 < 1) cycle
+       ! only the blocks of the window: copying them all can take as long as
+       ! the steps between two records
+       ${GPU_UPDATE_HOST('ps(igrid)%w')}$
+       do ix3 = ixMlo3, ixMhi3
+          do ix2 = ixMlo2, ixMhi2
+             ph = ky*(rnode(rpxmin2_,igrid) + (dble(ix2 - ixMlo2) + 0.5d0) &
+                *rnode(rpdx2_,igrid))
+             do ix1 = max(ixMlo1, ixMlo1 + 1 - i), min(ixMhi1, ixMlo1 + nwin - i)
+                w = ps(igrid)%w(ix1,ix2,ix3,1:nw_phys)
+                call cell_primitive(w, q)
+                associate(j => i + ix1 - ixMlo1)
+                loc(:,j,1) = loc(:,j,1) + q
+                loc(:,j,2) = loc(:,j,2) + q*cos(ph)
+                loc(:,j,3) = loc(:,j,3) - q*sin(ph)
+                loc(:,j,4) = loc(:,j,4) + q*cos(2.0d0*ph)
+                loc(:,j,5) = loc(:,j,5) - q*sin(2.0d0*ph)
+                end associate
+             end do
+          end do
+       end do
+    end do
+    call MPI_REDUCE(loc, glob, size(loc), MPI_DOUBLE_PRECISION, MPI_SUM, 0, &
+       icomm, ierrmpi)
+    if (mype /= 0) return
+
+    glob(:,:,1)   = glob(:,:,1)/dble(domain_nx2*domain_nx3)
+    glob(:,:,2:5) = 2.0d0*glob(:,:,2:5)/dble(domain_nx2*domain_nx3)
+    if (iit == 0) then
+       open(newunit=unit, file=trim(base_filename)//'_front.dat', &
+          access='stream', form='unformatted', status='replace')
+       write(unit) dble(nup), dble(nwin), dble(nv), dx_finest, ky, x_start, &
+          u2, xprobmin1, front_dt
+    else
+       open(newunit=unit, file=trim(base_filename)//'_front.dat', &
+          access='stream', form='unformatted', status='old', position='append')
+    end if
+    write(unit) qt, dble(i0), glob
+    close(unit)
+
+  end subroutine front_sample
 
 end module mod_usr

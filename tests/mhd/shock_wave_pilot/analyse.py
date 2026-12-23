@@ -86,7 +86,7 @@ def analyse(rundir, quiet=False):
                      ('window', win)):
             rec[k].append(v)
         # the downstream against the switch-on theory
-        lo = 8 * dx + 2 * abs(inter.xi)
+        lo = 8 * dx + 2 * pw.reach(inter, swon)
         hi = min(t, x_end - sol.shock_position(t) - 8 * dx)
         rec['field'].append(pw.project_field(cube, inter, swon, (lo, hi)) if t > 0 else None)
         rec['fam'].append(pw.fit_families(cube, inter, swon, (lo, hi))

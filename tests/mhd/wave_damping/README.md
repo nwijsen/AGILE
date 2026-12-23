@@ -61,7 +61,9 @@ its own wavelength.
 | 128 | 0.0048 → 0.0084 | 0.0072 → 0.013 | | 0.03–0.06% | 0.994 / 0.992 | +1.3e-4 / +1.4e-4 |
 
 - A young wave's ν falls as N^−3.1, between each pair of resolutions and
-  for all three waves.
+  for all three waves. So at one cell size harmonic n of a wave is damped
+  n^4.1 times as fast as its fundamental. Up to t_b/2 the second harmonic
+  at ε = 0.01 loses that much, to 2% at N = 64 and 0.3% at 128.
 - ν grows with the wave's age because the van Leer limiter clips the
   crests. The third harmonic grows to 0.11 of the fundamental and stays
   there, and ν grows with it, from its value over the first 0.1 by 1.5

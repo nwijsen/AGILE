@@ -460,6 +460,13 @@ and the initial state.
   `wave_amp`, `wave_k` = k/2pi, `wave_dir`, `wave_front`), from the
   closed-form eigenvectors in `upstream_eigenmode`, checked against the
   linearised equations at start-up.
+- **A free ripple:** `ripple_amp`, `ripple_k` displace the shock by
+  ζ_0 cos(k_y y) at t = 0, and `front_dt` records the Fourier components
+  along y around the front. The field behind the front is bent with it
+  (`ripple_field`, the current-free one): [n·B] = 0 on a tilted front needs
+  that, and the response depends on it. `shock_waves.FreeRipple` is the
+  linear theory. The wall's echo of the waves rings the front again, so keep
+  it `make_pars.clear_gap` (shock_wave_pilot) away.
 - **The tests are planar.** With transverse structure, plain HLLD decouples
   the rows of cells behind a (nearly) parallel shock into density streaks
   one cell wide (2-7% of rho2 from 0.1% inflow noise at theta_Bn = 0), so
@@ -545,6 +552,18 @@ Lessons for runs like these:
   64, 128 and 256 cells (ε = 0.0025, before σ_tr = 1): a time offset of the
   captured shock's response, the time the upstream flow takes to cross 1.4–
   1.9 cells, so it vanishes with resolution.
+- Spontaneous emission (`emission.py`, `run_pilot.sh --emit`): the M_A = 4
+  shock emits at azimuth 180° (k_y < 0) at Ω_e, 0.35% above Ω_c, and the
+  M_A = 2.6 shock nowhere, so it is the control. Tell the ringing from a
+  decay by fitting both laws or against the control, not by an exponent: only
+  at M_A = 2.6 and 0° does a ripple decay as t^−3/2 within a run.
+- The scheme makes that emission grow, by 0.09 per unit time at 64 cells and
+  0.08 at 128: a captured front answers as if 1/ζ̂ were off by a constant of
+  first order in the cell size. Compare with the theory that has it
+  (`emission.scheme_shift`, `shifted`).
+- An emitting front steepens its own ripple (`second_order.py`) before the
+  wave behind it breaks. For a linear run to t ≈ 6 drive it at ε ≤ 5·10⁻⁵,
+  and give a free ripple k_yζ_0 ≤ 0.004.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 
@@ -567,6 +586,10 @@ it means for the shock runs:
   grows 1.5–2.3 times as the van Leer limiter clips the crests (the third
   harmonic reaches 0.11, by t ≈ 1.2 at N = 64), so give ν with the wave's
   age.
+- So at one cell size harmonic n is damped n^4.1 times as fast as the
+  fundamental (`harmonics.HARMONIC` in shock_wave_pilot). A captured front
+  is damped less: the breaking model there needs n^3.1 (`ringing.FRONT`) for
+  fronts as wide as the runs'.
 - At 64 cells per wavelength the scheme can leave a θ_c run up to 9%
   below the linear theory by t = 1 (2% on the incident wave, 7% on the
   transmitted one); 128 cells cut that to an eighth. The pilot's ε = 0.0025

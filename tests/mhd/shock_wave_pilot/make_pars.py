@@ -9,12 +9,18 @@ is 0.1 at 64 cells per wavelength, and the periodic y extent holds one
 wavelength of k_y. The wave fills the upstream at t = 0, so the shock is hit
 from the start.
 
+EMIT are the runs on the M_A = 4 shock, which emits fast waves
+spontaneously at azimuth 180 (k_y < 0) but not at 0, and on the M_A = 2.6
+one, which emits at neither: free ripples (ripple_amp, no wave), and waves
+that drive the front at azimuth 180 at the emission speed Omega_e and beside
+it. Their fronts are recorded every front_dt (<run>_front.dat).
+
 SCAN is the amplitude scan at theta_c (wall, hlld_blend): eps from 0.02 to
 0.001, each to the time it needs, in a box long enough for that
 (long_box); CHECKS the eps = 0.01 runs at 128 cells per wavelength, at
 theta_c and theta_c + 1.
 
-    python make_pars.py [--out DIR] [--scan] [RUN ...]
+    python make_pars.py [--out DIR] [--scan | --off | --emit] [RUN ...]
 
 writes DIR/<run>/run.par for the runs named (default: the pilot's, with
 --scan the scan's) and prints their names; --list only prints them.
@@ -25,6 +31,8 @@ import collections
 import math
 import os
 import sys
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'shock_wall'))
@@ -37,6 +45,7 @@ GAMMA = 1.6666666666666667
 DX = 0.1 / 64                    # the boxes are whole blocks of 32 cells at this
 NZ = 4
 INFLOW_GAP = 0.16                # long_box: the shock ends at least this far from the inflow
+WALL_GAP = 0.6                   # box 'far': the wall's echo of a driven ripple is then about 1%
 ANGLES = {                       # name: (angle of incidence in degrees, time_max)
     'a53': (math.degrees(math.atan2(8.0, 6.0)), 0.4),
     'a75': (75.0, 0.4),
@@ -45,11 +54,18 @@ ANGLES = {                       # name: (angle of incidence in degrees, time_ma
     'acm1': ('critical', 1.0, -1.0),
     'acp1': ('critical', 1.0, 1.0),
     'acp2': ('critical', 1.0, 2.0),
+    'free': (None, 3.0),                # no wave: a free ripple
+    # into the M_A = 4 shock at azimuth 180: the angle at which the wave runs along
+    # the front at the emission speed Omega_e (linear_solver), and one on each side
+    'em': (87.0897, 2.0), 'emm': (87.06, 2.0), 'emp': (87.12, 2.0),
 }
 # time_max None is the angle's; box 'pilot' is the pilot's box for the angle,
-# 'long' long_box(time_max); cells per incident wavelength; dtsave_dat
-Run = collections.namedtuple('Run', 'setup angle scheme amp tmax box cells dtsave',
-                             defaults=(None, 'pilot', 64, 0.025))
+# 'long' long_box(time_max), 'clear' and 'far' a far_box with the wall clear_gap
+# and WALL_GAP behind the shock; cells per incident wavelength; dtsave_dat; M_A;
+# azimuth of k along the shock, 0 or 180 degrees; front_dt; courantpar. amp is
+# wave_amp, or for a free ripple its slope k_y zeta_0
+Run = collections.namedtuple('Run', 'setup angle scheme amp tmax box cells dtsave mach azimuth front_dt courant',
+                             defaults=(None, 'pilot', 64, 0.025, 3.0, 0, 0.0, 0.5))
 RUNS = [
     Run('wall', 'a53', 'hlld_blend', 1.0e-2), Run('frame', 'a53', 'hlld_blend', 1.0e-2),
     Run('wall', 'a75', 'hlld_blend', 1.0e-2), Run('frame', 'a75', 'hlld_blend', 1.0e-2),
@@ -68,16 +84,28 @@ SCAN = [
 OFF = [Run('wall', a, 'hlld_blend', 1.0e-2, dtsave=0.0125) for a in ('acm1', 'acp1', 'acm2', 'acp2')]
 CHECKS = [Run('wall', 'ac', 'hlld_blend', 1.0e-2, cells=128, dtsave=0.05),
           Run('wall', 'acp1', 'hlld_blend', 1.0e-2, cells=128, dtsave=0.0125)]
+# the free ripples and the wave at the emission speed, once at an amplitude that keeps the front
+# linear and once at one that makes it steepen (second_order.py); EMIT_TREND, for the trend with
+# resolution: the linear ones to t = 2 at 32 cells, and the emitting ripple's start at 128.
+# courantpar sums over the directions, so 0.9 is 0.3 along each; against 0.5 it changes the ripple by
+# 1% (0.1-0.2% of zeta_0)
+FREE = Run('wall', 'free', 'hlld_blend', 1.0e-2, None, 'clear', 64, 0.25, 4.0, 0, 0.0025, 0.9)
+EMIT = [FREE, FREE._replace(mach=2.6),
+        Run('wall', 'em', 'hlld_blend', 1.0e-4, None, 'far', 64, 0.05, 4.0, 180, 0.0025, 0.9),
+        Run('wall', 'em', 'hlld_blend', 2.0e-3, 1.4, 'far', 64, 0.05, 4.0, 180, 0.0025, 0.9)]
+EMIT_TREND = [r._replace(cells=32, tmax=2.0) for r in (EMIT[0], EMIT[2], EMIT[1])] + [FREE._replace(cells=128, tmax=0.5)]
 
 
-def shock_par():
-    return {'usr_list': dict(SHOCK), 'mhd_list': {'mhd_gamma': GAMMA}}
+def shock_par(mach=SHOCK['mach_a']):
+    return {'usr_list': dict(SHOCK, mach_a=mach), 'mhd_list': {'mhd_gamma': GAMMA}}
 
 
 def name_of(run):
     """e.g. wall_ac_hlld_blend, wall_ac_hlld_blend_e00025_t2 (eps = 0.0025 to
     t = 2), wall_ac_hlld_blend_n128 (128 cells per wavelength)"""
     name = f'{run.setup}_{run.angle}_{run.scheme}'
+    if run.mach != SHOCK['mach_a']:
+        name += f'_m{run.mach:g}'.replace('.', '')
     if run.amp != 1.0e-2:
         name += f'_e{run.amp:g}'.replace('.', '')
     if run.tmax is not None and run.tmax != ANGLES[run.angle][1]:
@@ -111,21 +139,44 @@ def long_box(angle, tmax, u2):
     return lx, lx - gap
 
 
-def par_text(run, theta_c, u2):
-    setup, angle, scheme, amp = run.setup, run.angle, run.scheme, run.amp
+def far_box(gap, tmax, u2, cells):
+    """A wall box for a run to tmax with the wall gap behind the shock at t = 0,
+    length and shock position"""
+    n = 32 * max(1, 64 // cells)            # whole blocks at the run's resolution
+    lx = n * math.ceil((u2 * tmax + gap + INFLOW_GAP) / DX / n) * DX
+    return lx, lx - gap
+
+
+def clear_gap(sol, tmax):
+    """How far from the shock the wall must be at t = 0 for none of the fast
+    waves the shock sends back from it to return by tmax. A free ripple needs
+    that: it sheds most of its amplitude at once, and the wall's echo of that
+    rings the shock again."""
+    _, cf2, _ = sw.fast_slow_speeds(sol.rho2, sol.p2, np.array([sol.bx, sol.by2, 0.0]),
+                                    sol.gamma, np.array([1.0, 0.0, 0.0]))
+    return 0.5 * (math.sqrt(cf2) - sol.u2) * tmax
+
+
+def par_text(run, theta_c, sol):
+    setup, angle, scheme, amp, u2 = run.setup, run.angle, run.scheme, run.amp, sol.u2
     ang, tmax = ANGLES[angle][:2]
     tmax = tmax if run.tmax is None else run.tmax
     if angle == 'a53':
         kx, ky = 6.0, 8.0            # the wave of the wave_fast tests
+    elif angle == 'free':
+        kx, ky = 0.0, 10.0
     else:
         a = math.radians(theta_c + sum(ANGLES[angle][2:]) if ang == 'critical' else ang)
         kx, ky = 10.0 * math.cos(a), 10.0 * math.sin(a)
     ly = 1.0 / ky
+    ky = -ky if run.azimuth == 180 else ky
     ny = (80 if angle == 'a53' else 64) * run.cells // 64
     if run.box == 'long':
         if setup != 'wall':
             raise ValueError('long boxes are for the wall setup')
         lx, x0 = long_box(angle, tmax, u2)
+    elif run.box in ('clear', 'far'):
+        lx, x0 = far_box(clear_gap(sol, tmax) + 0.02 if run.box == 'clear' else WALL_GAP, tmax, u2, run.cells)
     else:
         lx, x0 = pilot_box(setup, angle, u2)
     if setup == 'wall':
@@ -145,15 +196,23 @@ def par_text(run, theta_c, u2):
     nx = round(lx / DX) * run.cells // 64
     dx = 0.1 / run.cells
     nblocks = nx // 32 * (ny // 16)        # one block across z
-    shock = ''.join(f'   {k:<8s} = {v!r}d0\n' for k, v in SHOCK.items())
+    shock = ''.join(f'   {k:<8s} = {v!r}d0\n' for k, v in dict(SHOCK, mach_a=run.mach).items())
+    if angle == 'free':
+        title = f'free ripple, slope {amp:g}'
+        usr_extra += (f'   ripple_amp = {amp / (2 * math.pi * ky):.10e}\n'
+                      f'   ripple_k  = {ky:.16f}d0\n')
+    else:
+        title = f'angle of incidence {math.degrees(math.atan2(abs(ky), kx)):.6f} deg'
+        title += ', azimuth 180' if run.azimuth == 180 else ''
+        usr_extra += (f"   wave_mode = 'fast'\n   wave_amp  = {amp:.4e}\n"
+                      f'   wave_k    = {kx:.16f}d0, {ky:.16f}d0, 0.0d0\n')
+    if run.front_dt > 0:
+        usr_extra += f'   front_dt  = {run.front_dt}d0\n'
     return f"""\
- ! shock-wave pilot: {setup}, angle of incidence {math.degrees(math.atan2(ky, kx)):.6f} deg, {scheme}
+ ! shock-wave pilot: {setup}, {title}, {scheme}
  &usr_list
 {shock}   x_shock0 = {x0:.6f}d0
-{usr_extra}   wave_mode = 'fast'
-   wave_amp  = {amp:.4e}
-   wave_k    = {kx:.16f}d0, {ky:.16f}d0, 0.0d0
- /
+{usr_extra} /
 
  &filelist
    base_filename    = '{name_of(run)}'
@@ -206,7 +265,7 @@ def par_text(run, theta_c, u2):
  /
 
  &paramlist
-   courantpar       = 0.5d0
+   courantpar       = {run.courant}d0
  /
 
  &mhd_list
@@ -220,24 +279,24 @@ def main():
     ap.add_argument('runs', nargs='*', help="runs to write (default: the pilot's)")
     ap.add_argument('--scan', action='store_true', help="the scan's runs by default instead")
     ap.add_argument('--off', action='store_true', help='the runs off the critical angle instead')
+    ap.add_argument('--emit', action='store_true', help='the runs on the emitting shock and its control instead')
     ap.add_argument('--out', default=OUTDIR, help='where (default: %(default)s)')
     ap.add_argument('--list', action='store_true', help='only print the run names')
     args = ap.parse_args()
-    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS}
-    names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off else RUNS)]
+    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND}
+    names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off
+                                               else EMIT + EMIT_TREND if args.emit else RUNS)]
     unknown = [n for n in names if n not in runs]
     if unknown:
         raise SystemExit(f'unknown runs {unknown}; the runs are {list(runs)}')
     if args.list:
         print('\n'.join(names))
         return
-    par = shock_par()
-    u2 = ShockSolution(par).u2
-    theta_c = sw.critical_angle(par)
+    theta_c = sw.critical_angle(shock_par())
     for name in names:
         os.makedirs(os.path.join(args.out, name), exist_ok=True)
         with open(os.path.join(args.out, name, 'run.par'), 'w') as f:
-            f.write(par_text(runs[name], theta_c, u2))
+            f.write(par_text(runs[name], theta_c, ShockSolution(shock_par(runs[name].mach))))
         print(name)
 
 

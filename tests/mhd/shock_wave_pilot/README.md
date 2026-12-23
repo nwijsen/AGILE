@@ -205,17 +205,21 @@ incident wave's second harmonic ("seeded rays").
   = 0.29 is twice too far, and σ_tr wrongly breaks the wave at the front,
   where it never narrows below 8 cells.
 - −1°: between the two. The shock comes as near as x_N = 0.04, closer than
-  either age clock allows, and 0.02–0.12 earlier than σ_tr predicts, then moves
-  out: by t = 0.9 the front at x_N = 0.025 is 9 cells wide again.
+  either age clock allows, and 0.02–0.12 earlier than σ_tr predicts, then
+  moves out: by t = 0.9 the front at x_N = 0.025 is 9 cells wide again.
   `ringing.py` traces this to the incident wave's harmonics and the beat of
   the steady wave with the switch-on's ringing at ω_c, k_c, which stays at the
   shock. Its model (the linear switch-on field plus quadratic steepening,
   nothing fitted) breaks at x_N = 0.04–0.1 at t = 0.53–0.55 and then moves
-  out, as the run does. Without the ringing the nearest shock is at
-  x_N = 0.1, from 0.42 (at 0.07 it stops at 6.2 cells, just short of one);
-  the ringing alone never breaks. So the beat brings the shock in to 0.04 and
-  holds it back from 0.1 outward, by 0.12–0.24. With the shock reflecting the
-  correction the model misses the one at 0.04, by 0.1 cells.
+  out, as the run does. Harmonic n is damped n^3.1 times as fast as the
+  fundamental there, which makes the model's fronts as wide as the runs';
+  smooth harmonics are damped as n^4.1 (`wave_damping`), and with that its
+  fronts are twice as wide and none passes the 6-cell rule. Without the
+  ringing the nearest shock is at x_N = 0.1, from 0.42 (at 0.07 it stops at
+  6.2 cells, just short of one); the ringing alone never breaks. So the beat
+  brings the shock in to 0.04 and holds it back from 0.1 outward, by
+  0.12–0.24. With the shock reflecting the correction the model misses the one
+  at 0.04, by 0.1 cells.
 - +2°: σ_tr passes 1 at x_N ≤ 0.04 and nothing breaks; wave and ripple stay
   on the linear theory. σ_tr = 1 is not sufficient for a bound wave off
   resonance.
@@ -419,3 +423,87 @@ rule frozen with them:
   below the prediction at +1°, and in the 128-cell run at θ_c it stops at
   2.78 at t = 2.1, 1% below the cap rule (2.80), where the prediction goes
   on to 2.87 at t = 3.
+
+## Spontaneous emission
+
+The M_A = 4 shock (θ_Bn = 45°, M_f = 2.83) emits spontaneously. Its
+dispersion function D has a real zero Ω_e just above the critical speed Ω_c
+of ripples that run along the shock toward −y (azimuth φ = 180° of k_⊥; 0°
+is along B_1t, +y). A ripple at that speed keeps its amplitude and feeds a
+fast wave that leaves the shock slowly. The M_A = 2.6 shock emits nowhere and
+is the control. In units of v_A1:
+
+| | Ω_c | Ω_e |
+|---|---|---|
+| M_A = 4, φ = 180° | 1.62657 | 1.63234, 0.35% above Ω_c |
+| M_A = 4, φ = 0° | 2.37625 | none |
+| M_A = 2.6, φ = 180° | 0.89751 | none |
+| M_A = 2.6, φ = 0° | 1.75408 | none |
+
+`linear_solver.py` finds these, and no growing ripple on either shock at any
+azimuth from 0 to 180° in steps of 5°. It is an independent solver of the
+same linear problem; `shock_waves.py` agrees with it to six digits.
+
+```bash
+python emission.py --theory               # the theory against linear_solver.py: emission_theory.txt
+python second_order.py                    # what a ripple makes of itself, and the check of it
+python ringing.py --emission --workers 4  # when that breaks a driven ripple: ringing_emission.txt
+STREAMS=2 NP=3 ./run_pilot.sh --emit      # the runs (EMIT, EMIT_TREND): about 9 h on 6 cores
+python emission.py                        # the runs against the theory: emission.txt, emission.png
+python harmonics.py --emit                # the driven runs' snapshots: harmonics_emission.txt
+```
+
+The runs are free ripples (`ripple_amp`, no wave) on both shocks and fast
+waves that drive the M_A = 4 one at Ω_e, at 64 cells per wavelength, some also
+at 32 or 128. Their fronts are recorded every 0.0025 (`front_dt`). `emission.py`
+takes the ripple from the mass deficit at k_y, less the mass of the waves
+behind the front, and splits a free ripple into the parts that run each way.
+
+- **A free ripple** (`shock_waves.FreeRipple`) sheds three quarters of its
+  amplitude by t = 0.1. On the M_A = 4 shock the part at 180° goes on
+  ringing at Ω_e with 0.062 ζ_0. The other parts decay, two of them slower
+  than t^−3/2 for as long as a run can last: as t^−0.6 at 0°, and as t^−0.7
+  at 180° on the M_A = 2.6 shock (t^−3/2 only after t ≈ 100). At 0° on that
+  shock t^−3/2 holds from t ≈ 3. The wall must be far, as its echo of what
+  the ripple sheds rings the front again.
+- **A driven ripple** grows as t where the wave runs along the front at Ω_e,
+  at 87.0897° and φ = 180°: |ζ|k_y/ε = 6.9, 12.9 and 19.1 at t = 2, 4 and 6
+  (`SwitchOn`). An angle 0.03° away takes only 3–5% off that at t = 6; at
+  86.9° and 87.3° the ripple beats, and is at 0.7 and 3.1 then.
+- **The front steepens itself** (`second_order.py`). Ideal MHD has no length
+  scale, so every harmonic of a ripple at Ω_e is at a zero of D as well and
+  grows from the products of the others: about ζ_t = −γ (ω/k) ζ_y² with
+  γ = 0.98, which kinks a ripple of slope s after 1/(2γωs). The wave that
+  drives the ripple also shifts its speed along the front, which matters
+  while s is less than about 10 ε. `ringing.py` has the driven ripple kink at
+  t = 1.4–1.9 for ε = 0.001 and no earlier than 5.7 for 0.0001, before the
+  wave behind the front breaks, and not by t = 8 for 0.00005, where it is 2%
+  below the linear one at t = 6 and 5–6% at 8. The growth that the scheme adds
+  at 128 cells (below) makes that 4% and 15%.
+
+The runs, at 64 cells unless said otherwise:
+
+- **The M_A = 4 shock emits, the M_A = 2.6 shock does not.** From t = 0.5 to
+  2.85 the 180° part of the ripple on the M_A = 4 shock rings on at
+  0.071–0.077 ζ_0 with ω = 114.87 (ω_e = 114.81): a constant amplitude fits it
+  to 3%, t^−3/2 to no better than 64%. The other parts decay, at 0° on the
+  M_A = 2.6 shock as t^−3/2 to 8% (a constant amplitude: 61%).
+- **The fast wave behind the front** is the ripple's: at x_N it has the
+  amplitude the ripple had x_N/v_gx earlier (v_gx = 0.18), to 1–3%.
+- **Driven at Ω_e** the ripple grows as t. At ε = 0.0001 it is 13–16% above
+  the linear theory, and from t = 0.8 within 1% of it with the scheme's error
+  (below; one factor of 1.06 fitted). At ε = 0.002 the front steepens itself:
+  over t = 0.7–1.35 the ripple grows at 2.4 per unit time instead of 3.7
+  (`second_order.py`: 2.3), and at t = 1 the second harmonic of its slope is
+  0.32 of the first (0.34).
+- **The scheme makes the emission grow.** A captured front answers as if
+  1/ζ̂, ζ̂ the free ripple's transform, were off by a constant (`scheme_shift`,
+  a fit to 1%). That moves the zero of D off the real axis: the 180° part of
+  the M_A = 4 ripple grows at 0.09 per unit time, and still at 0.08 at 128
+  cells, where the ripple itself is within 2% of the theory at t ≤ 0.35 (64
+  cells: 10%). The error is of first order in the cell size once the damping
+  of the waves behind the front, which works against the growth, is taken
+  out; so 256 cells should halve it, and 32 have a decay instead. At 64
+  cells pure HLLD does about the same (0.07), koren and cada3 worse
+  (0.15–0.16), as they damp the waves less. At M_A = 2.6 the same error
+  speeds up the decay, at 180° to 0.6 of the theory by t = 2.75.

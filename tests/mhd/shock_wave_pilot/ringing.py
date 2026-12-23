@@ -12,10 +12,14 @@ incident wave and its harmonics, up to 6 k) and quadratic steepening:
                         = [-(1/unit) d/dtheta (w^2/2)]_n - 0.063 n^3.1 a_n
 
 with the exact fast-mode dispersion Omega, steepening that breaks a sine of
-amplitude eps after unit = 0.01 t_b/eps, and the scheme's damping at 64 cells
-(wave_damping). Nothing is fitted. w' starts from zero and leaves through the
-shock, which fits the theta_c run best, or is reflected there with -1, the
-coefficient at the cut-off ('reflect').
+amplitude eps after unit = 0.01 t_b/eps, and the fundamental's damping by the
+scheme at 64 cells (wave_damping). Nothing is fitted. A smooth harmonic is
+damped more than n^3.1, as n^4.1 (harmonics.HARMONIC), and the runs' second
+and third are; but the limiter keeps a steep front steep, and n^3.1 makes the
+model's fronts as wide as the runs' at eps = 0.01, n^4.1 twice as wide. w'
+starts from zero and leaves through the shock, which fits the theta_c run
+best, or is reflected there with -1, the coefficient at the cut-off
+('reflect').
 
 The steady part of w_lin is the pole of the Bromwich integral: the steady
 wave behind its front x_N = v_gx t. The ringing is all the rest.
@@ -27,16 +31,22 @@ rule.
     python ringing.py                   # all angles, the test at -1 deg: ringing.txt
     python ringing.py --harmonics 2     # the test as first run
     python ringing.py --fine            # at 128 cells against the wICE runs: ringing_n128.txt
+    python ringing.py --emission        # the ripple driven at the emission speed: ringing_emission.txt
 """
 import argparse
+import functools
 import math
 import os
+import shutil
+import tempfile
 import types
 
 import numpy as np
 
 import harmonics as h
-from harmonics import OUTDIR, pw, sw
+from harmonics import OUTDIR, POWER, pw, sw
+import emission
+import second_order
 import off_critical as o
 import shocklets as sh
 
@@ -57,7 +67,8 @@ sigma = Re(2 i a_2/a_1^2) |a_1|).
 """
 XN = o.XN
 NH, NTH = 42, 128
-GAMMA1, POWER = 0.063, 3.1
+GAMMA1 = 0.063
+FRONT = 3.1                 # harmonic n is damped n^FRONT times as fast as the fundamental
 HALF = 1024                 # cells on either side of the shock, at 64 per wavelength
 DT = 0.003125
 
@@ -74,12 +85,12 @@ def projected(th, ts, xn, L, chunk=4096):
     return out * np.exp(th.sigma * ts)[:, None]
 
 
-def plane_wave(ages, t_b, damp, nmax, nh=64, dt=1e-3):
+def plane_wave(ages, t_b, damp, nmax, nh=64, dt=1e-3, power=FRONT):
     """harmonics 1 to nmax at the ages of a plane wave that breaks at t_b and
-    is damped at damp n^3.1"""
+    is damped at damp n^power"""
     n, a = np.arange(nh + 1), np.zeros(nh + 1, dtype=complex)
     a[1] = 1
-    e = np.exp(-0.5 * dt * damp * n**POWER)
+    e = np.exp(-0.5 * dt * damp * n**power)
 
     def f(a):
         w = np.fft.irfft(np.r_[a, np.zeros(nh)] * 2 * nh, 4 * nh)
@@ -98,20 +109,22 @@ class Setup:
     """the linear field of one run and what the model needs of its waves"""
 
     def __init__(self, rundir, nin=6, tmax=1.0, cells=64, damp=GAMMA1, damp_in=None, fine_t=1, incident='measured',
-                 filt=0.0):
+                 filt=0.0, span=60.0, power=FRONT):
         """damp: the scheme's damping of the transmitted fundamental; damp_in:
         of the incident one, for amplitudes wave_damping has not run.
         incident: 'measured' (wave_damping's runs, at 64 and 128 cells),
         'plane' (every harmonic, the fundamental too, a plane wave's damped at
         damp_in) or 'pure' (the fundamental alone, unsteepened). filt adds a
         damping filt (n/NH)^16 that acts only near the last harmonic kept: with
-        damp = 0, the sink for what shocks dissipate"""
-        self.damp, self.filt, f = damp, filt, cells // 64
+        damp = 0, the sink for what shocks dissipate. span: SwitchOn's; 12
+        resolves the fronts to the model's time step. power: harmonic n is
+        damped n^power times as fast as the fundamental"""
+        self.damp, self.filt, self.power, f = damp, filt, power, cells // 64
         self.nh, self.nth, self.half, self.dt = NH * f, NTH * f, HALF * f, DT / fine_t
         sol, wave, inter, swon = h.theory(rundir)
         if abs(tmax - float(sw.read_par([os.path.join(rundir, 'run.par')])['stoplist']['time_max'])) > 1e-9:
-            swon = sw.SwitchOn(inter, tmax)         # valid up to its own tmax only
-        self.wave = wave
+            swon = sw.SwitchOn(inter, tmax, span=span)      # valid up to its own tmax only
+        self.wave, self.reach = wave, pw.reach(inter, swon)
         self.inter, self.gamma = inter, sol.gamma
         self.k, _, tb = h.trapped_mode(inter)
         self.kn = np.linalg.norm(self.k)
@@ -127,40 +140,46 @@ class Setup:
         if incident == 'pure':
             A = [np.ones(t.size)] + [np.zeros(t.size)] * (nin - 1)
         elif incident == 'plane':
-            A = plane_wave(age, tb_in, damp_in, nin)
+            A = plane_wave(age, tb_in, damp_in, nin, power=power)
         else:
             self.A1 = h.reference(dict(t_b=tb_in, eps=wave.amp, dx=dx), age)
             A = self.A1
             B = [h.simple_wave(age / tb_in, n) for n in range(1, nin + 1)]
             loss = np.where(B[2] > 1e-6, A[2] / np.maximum(B[2], 1e-12), 1.0) if nin > 2 else 1.0
         # the incident wave's harmonics: measured to 3 k, above that the
-        # simple wave's with the 3 k damping scaled as n^3.1
+        # simple wave's with the 3 k damping scaled as n^power
         if incident == 'measured' and damp_in is None:
-            A = [(-1j)**(n - 1) * (A[n - 1] if n <= 3 else B[n - 1] * np.minimum(loss, 1)**((n / 3)**POWER))
+            A = [(-1j)**(n - 1) * (A[n - 1] if n <= 3 else B[n - 1] * np.minimum(loss, 1)**((n / 3)**power))
                  for n in range(1, nin + 1)]
         elif incident == 'measured':
-            A = [A[0]] + plane_wave(age, tb_in, damp_in, nin)[1:]
+            A = [A[0]] + plane_wave(age, tb_in, damp_in, nin, power=power)[1:]
         inters = [inter] + [h.harmonic_interaction(rundir, n) for n in range(2, nin + 1)]
         L = sh.fast_vector(inter, pw.scales(sol))[0]
         ts = np.maximum(t, 1e-9)
-        self.lin = np.zeros((nin + 1, t.size, x.size), dtype=complex)
+        self.lin, self.th = np.zeros((nin + 1, t.size, x.size), dtype=complex), [None]
         for n in range(1, nin + 1):
-            th = swon if n == 1 else sw.SwitchOn(inters[n - 1], tmax, span=60.0 if n == 2 else 60.0 / n)
-            self.lin[n] = projected(h.driven(th, t, A[n - 1]), ts, x, L) / wave.amp
+            th = swon if n == 1 else sw.SwitchOn(inters[n - 1], tmax, span=span if n == 2 else span / n)
+            self.th.append(h.driven(th, t, A[n - 1]))
+            self.lin[n] = projected(self.th[n], ts, x, L) / wave.amp
         self.lin[:, 0] = 0
         self.a1, self.a2 = self.lin[1], self.lin[2]
         self.s = 1 if inter.omega_n - self.k @ inter.q2[1:4] > 0 else -1
         self.kc, self.wc, self.om2 = cutoff(self)
-        # the steady part behind its front
-        m = sw.families(inter)['fast'][0]
-        self.vg = inter.modes[m]['vgx']
-        if self.vg is not None:
-            self.steady_lin = np.array([0 * self.a1] + [self.pole(i, a, L, wave.amp) for i, a in zip(inters, A)])
-            self.s1 = self.steady_lin[1]
+        self.vg = inter.modes[sw.families(inter)['fast'][0]]['vgx']
+        self.inters, self.A, self.L = inters, A, L
 
-    def pole(self, inter, a, L, amp):
+    @functools.cached_property
+    def steady_lin(self):
+        """the steady part of the harmonics behind its front, where v_gx > 0"""
+        return np.array([0 * self.a1] + [self.pole(i, a) for i, a in zip(self.inters, self.A)])
+
+    @property
+    def s1(self):
+        return self.steady_lin[1]
+
+    def pole(self, inter, a):
         m = inter.modes[sw.families(inter)['fast'][0]]
-        c = inter.amps[sw.families(inter)['fast'][0]] * (L @ m['r']) / amp
+        c = inter.amps[sw.families(inter)['fast'][0]] * (self.L @ m['r']) / self.wave.amp
         ret = self.t[:, None] - self.x[None, :] / m['vgx']
         return np.where(ret > 0, c * np.interp(ret, self.t, np.asarray(a, dtype=complex)) * np.exp(1j * m['kx'] * self.x), 0)
 
@@ -173,6 +192,34 @@ class Setup:
         c2 = (q2[5:8] @ kv / kn)**2 / q2[0]
         cf = np.sqrt(0.5 * (a2 + va2 + np.sqrt(np.maximum((a2 + va2)**2 - 4 * a2 * c2, 0))))
         return q2[1:4] @ kv + self.s * kn * cf
+
+    def front(self, so, nmax):
+        """Where the shock emits (so, second_order.SecondOrder at its emission
+        frequency): the ripple's harmonics per wave_amp by the linear theory
+        and with what the front makes of itself, (nmax + 1, t) each, and the
+        linear field with the fast waves that these harmonics send out"""
+        amp, ts = self.wave.amp, np.maximum(self.t, 1e-9)
+        lin = np.array([0 * self.t] + [th.ripple(ts) for th in self.th[1:]])
+        push = (amp * self.A[0] * self.inter.inc[0] / self.wave.dq[0], so.shifts(self.wave, nmax))
+        c = so.steepen(self.t, lin, self.damp, nmax, abs(so.om) - abs(self.inter.omega_n), self.power, wave=push)
+        out = np.zeros((nmax + 1, len(self.t), len(self.x)), dtype=complex)
+        out[:len(self.lin)] = self.lin
+        # the ripple's own harmonics, held after the end and faded out there
+        extra = c.copy()
+        extra[:len(lin)] -= lin
+        n_end = len(self.t) // 8
+        fade = np.cos(0.5 * np.pi * np.arange(1, n_end + 1) / n_end)**2
+        spec = emission.Spectrum(np.arange(len(self.t) + n_end) * self.dt, band=60.0)
+        fast = int(np.argmin(np.abs(so.kx - self.k[0])))
+        per_ripple = self.L @ (so.amps[fast] * so.r[fast])
+        front = sw.Front(self.inter.sol, self.inter.kt)
+        for n in range(1, nmax + 1):
+            kx = sw.Response(front).modes(self.inter.omega_n + spec.om / n)[0]
+            kx = kx[np.arange(len(kx)), np.argmin(np.abs(kx - self.k[0]), axis=1)]
+            a = spec(np.concatenate([extra[n], extra[n, -1] * fade]))
+            out[n] += spec.back((a * n * per_ripple / amp)[:, None] * np.exp(1j * n * np.outer(kx, self.x)))[:len(self.t)]
+        lin = np.concatenate([lin, np.zeros((nmax + 1 - len(lin), len(self.t)))])
+        return lin / amp, c / amp, out
 
     def reflection(self):
         """the shock's coefficient for a fast wave coming back at omega_N, as
@@ -211,7 +258,7 @@ def model(s, field, reflect=False, at=XN):
     N = 2 * HALF
     X = (np.arange(N) - HALF) * s.dx
     kx = 2 * math.pi * np.fft.fftfreq(N, s.dx)
-    g = s.damp * n**POWER + s.filt * (n / NH)**16
+    g = s.damp * n**s.power + s.filt * (n / NH)**16
     nin = len(field)
     # w' over the carrier n k_c, so that the reflection is an odd extension
     prop = np.array([np.exp(-1j * DT * (s.omega(m * s.kc + kx, m) - m * s.inter.omega_n)) if m else 0 * kx for m in n])
@@ -220,7 +267,7 @@ def model(s, field, reflect=False, at=XN):
     wall = edge[HALF:]
     b = np.zeros((NH + 1, N), dtype=complex)
     ix = [int(np.argmin(np.abs(s.x - v))) for v in at]
-    win = [(s.x >= f * s.lam + 2 * abs(s.inter.xi)) for f in h.FRONT_LAMBDA]
+    win = [(s.x >= f * s.lam + 2 * s.reach) for f in h.FRONT_LAMBDA]
     win = win[0] & ~win[1]
     lin = lambda j: field[:, j] * wall        # noqa: E731
     half = np.exp(-0.5 * DT * g)[:, None]
@@ -281,7 +328,7 @@ def second(s, src):
     order, on (t, x)"""
     N = 2 * HALF
     kx = 2 * math.pi * np.fft.fftfreq(N, s.dx)
-    prop = np.exp(-1j * DT * (s.omega(2 * s.kc + kx, 2) - 2 * s.inter.omega_n) - DT * GAMMA1 * 2**POWER)
+    prop = np.exp(-1j * DT * (s.omega(2 * s.kc + kx, 2) - 2 * s.inter.omega_n) - DT * GAMMA1 * 2**s.power)
     car = np.exp(2j * s.kc * s.x)
     X = (np.arange(N) - HALF) * s.dx
     edge = 0.5 * (1 - np.tanh((np.abs(X) - 1.35) / 0.06))
@@ -345,8 +392,7 @@ def table(s, r, label):
 def temp_run(source, **keys):
     """a directory holding source (a par file) as run.par with the par keys
     given changed, for Setup; the caller removes it"""
-    import tempfile
-    from make_wice import setkey        # noqa: F401
+    from make_wice import setkey
     with open(source) as f:
         text = f.read()
     for k, v in keys.items():
@@ -437,7 +483,6 @@ def delay():
                                f'{b[5]:16.2f}{b[6]:6.2f}')
                     print(out[-1], flush=True)
         finally:
-            import shutil
             shutil.rmtree(d)
         out.append('')
     with open(os.path.join(OUTDIR, 'ringing_delay.txt'), 'w') as f:
@@ -519,7 +564,6 @@ def bound():
                 s = Setup(d, 2, 3.0, 128, 0.0072, None, 1, incident='pure')
                 rec = model(s, s.lin, False, at)
             finally:
-                import shutil
                 shutil.rmtree(d)
             a1, a2 = np.abs(rec.A[..., 1]), np.abs(rec.A[..., 2])
             sig = np.where(a1 >= 0.2, 2 * a2 / np.maximum(a1, 1e-12), np.nan)     # where the wave is (0.2 eps)
@@ -601,6 +645,64 @@ def above():
     print('\n'.join(out))
 
 
+KINK = 4.0          # the ripple's slope falls this much faster than its fundamental's: a kink
+
+
+def steepest(c):
+    """how much faster than its fundamental's the slope of the ripple c (n,
+    t) falls at its steepest, per time"""
+    n, th = np.arange(len(c)), np.arange(512) * 2 * math.pi / 512
+    fall = (np.exp(1j * np.outer(th, n)) @ (n[:, None]**2 * c)).real
+    return np.abs(fall).max(0) / np.maximum(np.abs(c[1]), 1e-30)
+
+
+def _emission_row(i):
+    """a line of emission_runs"""
+    from make_wice import mp
+    cells, tmax, nmax, at, ts = (h._JOB[k] for k in ('cells', 'tmax', 'nmax', 'at', 'ts'))
+    e, (damp, din, power) = h._JOB['rows'][i]
+    sol = mp.ShockSolution(mp.shock_par(4.0))
+    run = mp.Run('wall', 'em', 'hlld_blend', e, tmax, 'far', cells, 0.05, 4.0, 180, 0.0025, 0.9)
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, 'run.par'), 'w') as f:
+            f.write(mp.par_text(run, None, sol))
+        s = Setup(d, 6, tmax, cells, damp, din, 1, incident='plane', span=12.0, power=power)
+    lin, c, field = s.front(second_order.at_emission(sol, s.inter.kt[0]), nmax)
+    late = np.nonzero((steepest(c) >= KINK) & (s.t > 0.2))[0]
+    first = []
+    for w in (field, s.lin):
+        f = first_shocks(model(s, w, False, at), lam_ratio(s), 128 / cells)
+        k = int(np.nanargmin(f)) if np.isfinite(f).any() else None
+        first.append(f'{f[k]:.2f}, {at[k]:.2f}' if k is not None else 'none')
+    return (f'{e:8g}{f"{damp:g} n^{power:g}":>15s}{s.t[late[0]] if len(late) else np.nan:7.2f}{first[0]:>15s}{first[1]:>15s}   '
+            + ' '.join(f'{abs(c[1, k] / lin[1, k]):.3f},{2 * abs(c[2, k] / c[1, k]):.2f}' for k in np.rint(ts / s.dt).astype(int)))
+
+
+def emission_runs(eps=(1e-3, 3e-4, 1e-4, 5e-5), tmax=8.0, cells=128, nmax=16, workers=1):
+    """Item: the wave at the emission speed of the M_A = 4 shock, azimuth 180
+    (make_pars 'em'): how long the ripple stays linear, when the front makes a
+    kink of itself (second_order.py), and when and where the wave behind it
+    first breaks, with the front's own harmonics in it and without"""
+    ts = np.arange(1, int(tmax) + 1)
+    # the least and the most damping of the harmonics
+    damps = {128: ((0.0072, 0.0048, FRONT), (0.013, 0.0084, h.HARMONIC)),
+             64: ((0.063, 0.042, FRONT), (0.10, 0.073, h.HARMONIC))}[cells]
+    out = [f'A fast wave at the emission speed of the M_A = 4 shock (ringing.py --emission), {cells} cells, incident '
+           'wave a plane wave with its harmonics', '',
+           '|c1|: the ripple over the linear one; slope 2:1, the second harmonic of the slope of the ripple over the '
+           f'first; kink: when that slope falls {KINK:g} times as fast as its fundamental\'s; wave: when and where the '
+           'fast wave behind the shock first has a shocklet as steep as at 128 cells, with the harmonics of the front '
+           'and without. The damping of harmonic n: of a young wave, n^3.1, and of an old one, n^4.1', '',
+           f'{"eps":>8s}{"damping":>15s}{"kink":>7s}{"wave, at x_N":>15s}{"without":>15s}   '
+           + ' '.join(f't = {t:<6d}' for t in ts) + '  (|c1|, slope 2:1)']
+    rows = [(e, d) for e in eps for d in damps]
+    job = dict(rows=rows, tmax=tmax, cells=cells, nmax=nmax, at=np.round(np.arange(0.02, 1.3001, 0.02), 4), ts=ts)
+    out += h._map(_emission_row, len(rows), job, workers, lambda i, line: print(line, flush=True))
+    with open(os.path.join(OUTDIR, f'ringing_emission{"" if cells == 128 else f"_n{cells}"}.txt'), 'w') as f:
+        f.write('\n'.join(out) + '\n')
+    print('\n'.join(out))
+
+
 def table_fine(s, r, label, r64=None):
     """table() by the 128-cell rule (off_critical.RULE_FINE); against the run
     at 64 cells where r64 is given"""
@@ -646,6 +748,8 @@ def main():
     ap.add_argument('--delay', action='store_true', help='theta_c, eps = 0.0025: breaking with and without damping')
     ap.add_argument('--bound', action='store_true', help='above theta_c: the bound wave\'s second harmonic')
     ap.add_argument('--above', action='store_true', help='the wICE runs above theta_c against the model')
+    ap.add_argument('--emission', action='store_true', help='a wave at the emission speed of the M_A = 4 shock')
+    ap.add_argument('--workers', type=int, default=1, help='processes for --emission')
     ap.add_argument('offsets', nargs='*', type=int)
     a = ap.parse_args()
     sh.XN = XN
@@ -663,6 +767,9 @@ def main():
         return
     if a.above:
         above()
+        return
+    if a.emission:
+        emission_runs(workers=a.workers)
         return
     name = f'ringing_{"_".join(f"{v:+d}" for v in a.offsets)}.txt' if a.offsets else 'ringing.txt'
     out = [RULE, f'incident harmonics up to {a.harmonics} k', '']

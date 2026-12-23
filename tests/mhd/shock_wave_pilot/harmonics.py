@@ -48,6 +48,7 @@ phase convention of plot_waves.py:
     python harmonics.py [RUN ...]       # analyse (default: RUNS), then report
     python harmonics.py --replot        # report from the caches
     python harmonics.py --phase         # the ripple's lead over the theory: harmonics_phase.txt
+    python harmonics.py --emit          # the waves at the emission speed of the M_A = 4 shock (EMIT): harmonics_emission.txt
 
 writes <run>/harmonics.npz per run, and OUTDIR/harmonics.txt (also
 printed), OUTDIR/harmonics.png (the pilot's runs) and, once any of them is
@@ -89,12 +90,17 @@ SCAN_FINE = ['wall_ac_hlld_blend_n128', 'wice_ac_e00025_t2_n128', 'wice_ac_e0001
 LINEAR = ['wice_ac_e0001_t25_n128', 'wice_ac_e00006_t3_n128', 'wice_ac_e00003_t3_n128']
 NU_128 = (0.0072, 0.013)    # the scheme's damping of the transmitted wave at 128 cells (wave_damping)
 RUNS = list(dict.fromkeys(PILOT + SCAN + SCAN_FINE))
+# driven at the emission speed (make_pars.EMIT); emission.py reads their fronts
+EMIT = ['wall_em_hlld_blend_m4_e00001', 'wall_em_hlld_blend_m4_e0002_t14']
 UP_CELLS = 16           # the upstream window
 FRONT_CELLS = 16        # the downstream fit behind the window's start, for locate()
 FRONT_LAMBDA = (0.125, 0.375)   # the trapped wave's front, in incident wavelengths behind the
                                 # shock beyond 2|xi|: 8 to 24 cells at 64 per wavelength
-NU_1K = (0.0, 0.08)     # the scheme's damping at 64 cells per wavelength (wave_damping)
-NU_2K = (0.0, 0.55)     # and at 32, the 2 k modes: a bracket
+POWER = 3.1             # the scheme's damping falls as (cells per wavelength)^-POWER (wave_damping), so at one
+HARMONIC = POWER + 1    # cell size it is n^HARMONIC times as fast for harmonic n of a wave
+NU_1K = (0.0, 0.08)     # the scheme's damping at 64 cells per wavelength
+NU_2K = (0.0, 0.55)     # and at 32. The 2 k modes are damped at twice that (HARMONIC), which makes the 2 k_y ripple
+                        # driven at theta_c 5-7% smaller at t = 0.4-0.6 than 0.55 does
 EPS_TRANS = 0.01        # wave_damping's transmitted wave: amplitude
 FAMS = sw.FAMILIES
 INK, INK2, GRID = '#191919', '#666666', '#e6e6e6'
@@ -386,14 +392,13 @@ def _fit_snapshot(j):
                f2_mis=np.full(len(NU_2K), np.nan), f2_rms=np.full((len(NU_2K), 3), np.nan), tr1=nan,
                tr2=np.full(len(NU_2K), nan), tr2_drv=np.full(len(NU_2K), nan), c_single=np.full(3, nan))
     xn = x - sol.shock_position(t)
-    lo = 8 * dx + 2 * abs(inter.xi)
+    lo = 8 * dx + 2 * g['reach']
     hi = min(t, g['x_end'] - sol.shock_position(t) - 8 * dx)
     win = (xn >= lo) & (xn <= hi)
     envs = envs_single = []
     if t > 0 and win.sum() >= 4:
         front = xn[win] <= lo + FRONT_CELLS * dx
-        at = ((xn[win] >= FRONT_LAMBDA[0] * lam + 2 * abs(inter.xi))
-              & (xn[win] <= FRONT_LAMBDA[1] * lam + 2 * abs(inter.xi)))
+        at = (xn[win] >= FRONT_LAMBDA[0] * lam + 2 * g['reach']) & (xn[win] <= FRONT_LAMBDA[1] * lam + 2 * g['reach'])
         F1 = family_fields(th1[0.0], t, xn[win])
         r1 = fit(s['E1'][win], F1, scale)
         out['f1'] = np.array([r1['amps'].get(f, nan) for f in FAMS])
@@ -486,7 +491,7 @@ def process(name, quiet=False, workers=1):
 
     _map(_fit_snapshot, nt, dict(snaps=[{k: v for k, v in s.items() if k != 'grid'} for s in snaps], grid=(x, y, z),
                                  dx=dx, sol=sol, inter=inter, th1=th1, th2=th2, scale=scale, lam=lam, l_tr=l_tr,
-                                 x_end=x_end), workers, show)
+                                 x_end=x_end, reach=pw.reach(inter, swon)), workers, show)
     # the trapped wave's own steepening: sigma_tr = int |A_tr| dt / (eps_tr t_b,tr)
     a_tr = np.nan_to_num(np.abs(out['tr1']))
     out['sigma_tr'] = np.concatenate([[0.0], np.cumsum(0.5 * (a_tr[1:] + a_tr[:-1]) * np.diff(ts))]) \
@@ -522,7 +527,8 @@ def at(r, key, t, nu=None):
 
 def label(r):
     off = r['angle'] - 79.3607
-    ang = 'θ_c' if abs(off) < 0.1 else f'θ_c {off:+.0f}°' if abs(off) < 2.1 else f'{r["angle"]:.0f}°'
+    ang = ('θ_c' if abs(off) < 0.1 else f'θ_c {off:+.0f}°' if abs(off) < 2.1 else f'{r["angle"]:.0f}°' if off > -90
+           else f'{-r["angle"]:.2f}° at azimuth 180°')
     scheme = 'hlld' if r['name'].endswith('hlld') else 'hlld_blend'
     setup = 'wall' if r['frame'] == 'wall' else 'shock_frame'
     res = '' if cells(r) == 64 else f', {cells(r)} cells/λ'
@@ -1108,8 +1114,16 @@ def main():
     ap.add_argument('runs', nargs='*', default=RUNS, help='runs to analyse (default: RUNS)')
     ap.add_argument('--replot', action='store_true', help='only the report, from the caches')
     ap.add_argument('--phase', action='store_true', help="the ripple's lead over the theory: harmonics_phase.txt")
+    ap.add_argument('--emit', action='store_true', help='the runs EMIT instead: harmonics_emission.txt')
     ap.add_argument('--workers', type=int, default=1, help='processes to share each run\'s snapshots over')
     args = ap.parse_args()
+    if args.emit:
+        names = [n for n in EMIT if os.path.exists(os.path.join(OUTDIR, n, 'run.par'))]
+        text = '\n\n'.join(run_report(load(n) if args.replot else process(n, workers=args.workers)) for n in names)
+        print(text)
+        with open(os.path.join(OUTDIR, 'harmonics_emission.txt'), 'w') as f:
+            f.write(text + '\n')
+        return
     if args.phase:
         res = {n: load(n) for n in PHASE_RUNS if os.path.exists(os.path.join(OUTDIR, n, 'harmonics.npz'))}
         text = '\n'.join(phase_report(res, snapshots=True))

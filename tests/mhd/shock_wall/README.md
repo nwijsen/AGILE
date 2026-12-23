@@ -174,6 +174,32 @@ per wavelength). To see it in `view_shock_3d.py`, take eps ~ 0.1, a longer
 wavelength or a critical angle (a fast wave at 80 degrees in the x-y plane
 gives |xi| |k| = 3 eps).
 
+## A rippled shock
+
+`ripple_amp` displaces the shock at t = 0:
+
+```fortran
+ &usr_list
+   ripple_amp = 1.6d-4             ! to x_shock0 + ripple_amp cos(2 pi ripple_k y)
+   ripple_k   = 10.0d0             ! a whole number of wavelengths in y
+   front_dt   = 2.5d-3             ! record the front this often (0: never)
+ /
+```
+
+There is no wave in the inflow then: the ripple is free. The field behind
+the front bends with it, so that ∇·B = 0. The ripple sends out waves and
+dies away, unless the shock emits spontaneously along y or -y;
+`shock_waves.FreeRipple` is the linear theory. The wall sends the waves
+back, so put it far enough behind the shock for them to return late
+(`clear_gap` in `../shock_wave_pilot/make_pars.py`).
+
+`front_dt` writes the Fourier components along y of the plasma around the
+front to `<base_filename>_front.dat`, with a wave in the inflow too. It
+needs a uniform grid. [`../shock_wave_pilot`](../shock_wave_pilot/README.md)
+follows ripples with it (`emission.py`).
+
+## Parallel shocks
+
 **Parallel shocks need HLL at the shock once anything varies across it.**
 The tests here are planar. With 0.1% density noise in the inflow (32 cells
 across), plain `hlld` decouples the rows of cells behind a shock within

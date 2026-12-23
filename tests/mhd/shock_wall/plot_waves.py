@@ -214,7 +214,16 @@ def default_window(cube, inter, wave):
     return lo, hi
 
 
-def switch_on_window(cube, inter):
+def reach(inter, swon):
+    """The displacement of the shock that the windows keep clear of: the
+    steady |xi|, or the largest of the switch-on theory up to its tmax where
+    the steady one is far above it: near the emission speed (SwitchOn) the
+    ripple grows without a steady state in sight"""
+    c = np.abs(swon.ripple(np.linspace(0.0, swon.tmax, 41))).max()
+    return abs(inter.xi) if abs(inter.xi) < 10 * c else c
+
+
+def switch_on_window(cube, inter, swon):
     """x_N range behind the shock to compare with the switch-on theory: past
     the smeared shock, short of the start-up defect (at x_N = u2 t) and of
     the wall or the sponge layer. The theory has the modes' fronts in it, so
@@ -222,7 +231,7 @@ def switch_on_window(cube, inter):
     sol, t = inter.sol, cube['t']
     dx = cube['x'][1] - cube['x'][0]
     x_end = sol.sponge_start if sol.frame == 'shock' else sol.xmax
-    return (8 * dx + 2 * abs(inter.xi),
+    return (8 * dx + 2 * reach(inter, swon),
             min(sol.u2 * t, x_end - sol.shock_position(t)) - 8 * dx)
 
 
@@ -469,7 +478,7 @@ def report(cube, inter, wave, window, reflected=False, theory=None):
 def report_families(cube, inter, swon, window, reflected, res):
     """The downstream part of report against the switch-on theory"""
     dx = cube['x'][1] - cube['x'][0]
-    lo, hi = window if window else switch_on_window(cube, inter)
+    lo, hi = window if window else switch_on_window(cube, inter, swon)
     fit = fit_families(cube, inter, swon, (lo, hi), reflected) if hi - lo >= 8 * dx else None
     if fit is None:
         print(f'    window x_N in [{lo:.4g}, {hi:.4g}] too short for a fit')
