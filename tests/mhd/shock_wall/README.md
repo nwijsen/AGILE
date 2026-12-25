@@ -238,9 +238,9 @@ long as the run lasts.
   ranks, and on CPUs and GPUs.
 
 `<base_filename>_turb.txt` lists the waves; `shock_waves.Turbulence` rebuilds
-their exact sum from it, at any point and time. At `time_max` the run prints how
-far the upstream plasma is from it. The explicit waves (`wave_*`) can be there
-too, but the list does not have them.
+their exact sum from it, at any point and time. The explicit waves (`wave_*`) can
+be there too, but the list does not have them. At `time_max` the run prints how
+far the upstream plasma is from the sum of all waves.
 
 Waves steepen on the way in, all of them together: for fast waves with
 |k|/2 pi from 1.8 to 10 the first break on their way over a distance of 1.9

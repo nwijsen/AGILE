@@ -510,9 +510,9 @@ The `shock_wall` shock at rest in its normal incidence frame: inflow
 (u1,0,0) at min1, zero-gradient outflow at max1 behind a sponge layer
 (`addsource_usr`, `mhd_source_usr = T`) that relaxes rho, v and p to the
 exact downstream state. Its `mod_usr.fpp` copies `shock_wall`'s `solve_rh`
-and wave code: keep the two, and the Python, in step. It lacks two things of
-`shock_wall`: the turbulence (`turb_*`), and `checked_eigenmode`, which finds
-the fast and slow waves with k along B.
+and wave code: keep the two, and the Python, in step. Of the wave code it lacks
+the turbulence (`turb_*`) and `checked_eigenmode`, which finds the fast and slow
+waves with k along B.
 
 - **A shock at rest locks to its sub-cell position**, which biases the
   entropy and slow waves it emits by a resolution-independent factor

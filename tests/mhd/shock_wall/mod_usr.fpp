@@ -319,11 +319,12 @@ contains
     if (abs(cos(theta)) < 1.0d-12) bx  = 0.0d0
     if (abs(sin(theta)) < 1.0d-12) by1 = 0.0d0
 
-    ! fast magnetosonic speed along the normal
+    ! fast magnetosonic speed along the normal; the inner root vanishes at a
+    ! parallel shock with equal sound and Alfven speeds
     cs1 = sqrt(mhd_gamma*p1/rho1)
     va1 = bmag/sqrt(rho1)
     ca  = cs1**2 + va1**2
-    cf1 = sqrt(0.5d0*(ca + sqrt(ca**2 - 4.0d0*cs1**2*bx**2/rho1)))
+    cf1 = sqrt(0.5d0*(ca + sqrt(max(ca**2 - 4.0d0*cs1**2*bx**2/rho1, 0.0d0))))
 
     u1 = mach_a*va1
     if (u1 <= cf1*(1.0d0 + 1.0d-6)) then

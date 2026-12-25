@@ -170,8 +170,8 @@ class ShockSolution:
         self.cs1 = math.sqrt(self.gamma * self.p1 / self.rho1)
         self.va1 = self.bmag / math.sqrt(self.rho1)
         ca = self.cs1**2 + self.va1**2
-        self.cf1 = math.sqrt(0.5 * (ca + math.sqrt(
-            ca**2 - 4 * self.cs1**2 * self.bx**2 / self.rho1)))
+        self.cf1 = math.sqrt(0.5 * (ca + math.sqrt(max(
+            ca**2 - 4 * self.cs1**2 * self.bx**2 / self.rho1, 0.0))))
         self.u1 = self.mach_a * self.va1
         if self.u1 <= self.cf1 * (1 + 1e-6):
             raise ValueError(f"mach_a = {self.mach_a} is below the fast speed "
