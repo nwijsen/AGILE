@@ -118,6 +118,8 @@ PAIRS = {'a': (('long', 1.0e-2), ('short', 1.0e-3)), 'b': (('short', 1.0e-2), ('
          'c': (('long', 1.0e-3), ('short', 1.0e-3)), 'd': (('long', 1.0e-2), ('reversed', 1.0e-3)),
          'e': (('long', 1.0e-2), ('sideways', 1.0e-3))}
 PAIR = [KNOWN._replace(pair=p) for p in 'abcd']
+# the weak wave of d alone, to hold d against: one wavelength of it in y, on nearly the same cells
+LONE = KNOWN._replace(pair='reversed', dtsave=0.3)
 
 
 def shock_par(mach=SHOCK['mach_a'], theta=SHOCK['theta_bn']):
@@ -128,6 +130,8 @@ def name_of(run):
     """e.g. wall_ac_hlld_blend, wall_ac_hlld_blend_e00025_t2 (eps = 0.0025 to
     t = 2), wall_ac_hlld_blend_n128 (128 cells per wavelength)"""
     name = f'{run.setup}_{run.angle}_{run.scheme}' if not run.pair else f'{run.setup}_pair_{run.pair}'
+    if run.pair in WAVES:
+        name = f'{run.setup}_{run.pair}_alone'
     if run.theta != SHOCK['theta_bn']:
         name += f'_th{run.theta:g}'.replace('.', '')
     if run.mach != SHOCK['mach_a']:
@@ -187,7 +191,7 @@ def pair_waves(run, k):
     """The waves of a run with a pair, [(wave_k, wave_amp, title)]: each at the critical angle of its direction, those that run
     as the long one does along its k"""
     out = []
-    for name, amp in PAIRS[run.pair]:
+    for name, amp in PAIRS.get(run.pair, ((run.pair, 1.0e-3),)):
         azimuth, size = WAVES[name]
         kv = [size * v for v in k]
         if azimuth:
@@ -239,6 +243,10 @@ def par_text(run, theta_c, sol):
     waves = pair_waves(run, (kx, ky, 0.0)) if run.pair else [((kx, ky, 0.0), amp, None)]
     if any(k[2] for k, *_ in waves):        # one wavelength along z too
         nz, lz, block = ny, f'{ly:.16f}', (min(32, ny // 2),) * 2
+    elif run.pair in WAVES:
+        ly = 1.0 / abs(waves[0][0][1])
+        ny = 6 * round(ly * ky / 6 * ny)                        # three blocks
+        block = ny // 3, NZ
     elif run.pair:
         ny, ly = 2 * ny, 2 * ly
     nblocks = nx // 32 * (ny // block[0]) * (nz // block[1])
@@ -250,7 +258,7 @@ def par_text(run, theta_c, sol):
         title = f'angle of incidence {math.degrees(math.atan2(abs(ky), kx)):.6f} deg'
         title += ', azimuth 180' if run.azimuth == 180 else ''
         if run.pair:
-            title = 'two waves, ' + ' and '.join(name for *_, name in waves)
+            title = ('two waves, ' if len(waves) > 1 else 'alone, ') + ' and '.join(name for *_, name in waves)
         vector = [f'{k[0]:.16f}d0, {k[1]:.16f}d0, ' + (f'{k[2]:.16f}d0' if k[2] else '0.0d0') for k, *_ in waves]
         usr_extra += ('   wave_mode = ' + ', '.join(["'fast'"] * len(waves)) + '\n'
                       '   wave_amp  = ' + ', '.join(f'{a:.4e}' for _, a, _ in waves) + '\n'
@@ -334,7 +342,7 @@ def main():
     ap.add_argument('--out', default=OUTDIR, help='where (default: %(default)s)')
     ap.add_argument('--list', action='store_true', help='only print the run names')
     args = ap.parse_args()
-    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND + EMIT_REF + FLAT + [KNOWN] + PAIR}
+    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND + EMIT_REF + FLAT + [KNOWN] + PAIR + [LONE]}
     names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off else EMIT + EMIT_TREND
                                                if args.emit else FLAT + [KNOWN] if args.flat else PAIR if args.pair else RUNS)]
     unknown = [n for n in names if n not in runs]

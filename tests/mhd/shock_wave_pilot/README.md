@@ -620,7 +620,7 @@ wavelengths in y (128 cells).
 ```bash
 python make_wice5.py                      # par files and jobs: E at 64 cells, A and D at 128
 python predict_pairs.py --workers 4       # before the runs: pairs_predictions.txt and .json, read-only
-STREAMS=2 NP=3 ./run_pilot.sh --pair      # A to D: about 4.5 h on 6 cores, 12 GB
+STREAMS=2 NP=3 ./run_pilot.sh --pair      # A to D: about 5 h on 6 cores, 12 GB
 python make_wice5.py --refs               # the front records of A and of E at 32 cells, thinned, for the GPU test
 wice5/submit_all.sh                       # on wICE: the GPU test, and the rest if it passes
 python pairs.py                           # the runs against the predictions: pairs.txt, pairs.png
@@ -649,3 +649,30 @@ python pairs.py --flat wice_pair_e_n64    # does the strong wave's front stay tw
 - The frozen predictions are `pairs_predictions.txt`, SHA-1
   `53123cf5a12f21cca4740d1d4874163630de7e09`, and `.json`,
   `bccd2e178cb9acfbac3926de654f281e57c553cf`.
+
+### What A to D showed
+
+By the rule a strong wave limits a weak one that runs with it, and leaves one
+that runs the other way alone. Means over t = 0.6 to 1.1, the model with the
+front's own steepening in brackets:
+
+| run | wave | arrives | k\|ζ\|/ε | linear theory | model | share |
+|---|---|---|---|---|---|---|
+| A | long, strong | 0.96 | 2.22 | 2.95 | 2.21 (2.11) | 0.75 |
+| | short, weak | 0.84 | 1.02 | 2.72 | 1.14 (0.90) | 0.37 |
+| B | short, strong | 0.88 | 2.02 | 2.90 | 2.09 (2.01) | 0.70 |
+| | long, weak | 0.93 | 2.04 | 2.84 | 2.07 (2.06) | 0.72 |
+| C | long, weak | 0.98 | 2.98 | 3.03 | 3.00 (3.00) | 0.98 |
+| | short, weak | 0.94 | 3.08 | 3.13 | 3.17 (3.15) | 0.98 |
+| D | long, strong | 0.96 | 2.22 | 2.96 | 2.22 (2.12) | 0.75 |
+| | reversed, weak | 0.99 | 3.80 | 3.56 | – | 1.07 |
+
+- **The weak wave** has 0.38 of its share in C in A (rule: below 0.55) and
+  0.73 in B (below 0.85). These hold whatever damping behind the front the
+  shares assume: 0.35 to 0.41 and 0.72 to 0.74.
+- **The strong wave** keeps the ceiling that it has alone (2.23,
+  `wall_ac_hlld_blend_t12`).
+- **In A** the weak ripple follows the model without the front's own
+  steepening to t = 0.6; from 0.8 on it is two thirds of the way to the one
+  with it, and the front's sum wave, at k_y of both together, all the way. The
+  model has no cubic terms, which act on the weak wave at the same order.

@@ -43,6 +43,7 @@ FLAT = 0.05, 0.10, 0.10                 # run e: the most that the strong wave's
                                         # those of the wave alone, and its sidebands along z over it
 CONTROL = {'a': ('c', 1), 'b': ('c', 0)}                # the weak wave of a and b, beside another weak one: run and wave
 ALONE = mp.name_of(mp.KNOWN)            # the long strong wave alone
+LONE = mp.name_of(mp.LONE)              # the weak wave of d alone
 PRED = os.path.join(OUTDIR, 'pairs_predictions.json')
 READING = f"""
 HOW THE RUNS ARE READ, fixed before them
@@ -135,6 +136,17 @@ class Fronts:
 
     def share(self, n):
         return mean(self.t, self.slope[n]) / mean(self.t, self.linear(n))
+
+
+def lone(name=LONE):
+    """A run with one wave: t, the wave's slope, what of it arrives and the slope of the linear theory for that"""
+    rundir = os.path.join(OUTDIR, name)
+    rec, r = Record(rundir), c.read(rundir)
+    inter, t = sw.Interaction(rec.sol, sw.IncidentWave(rec.sol, rec.par)), r['t']
+    a = resample(rec.t, rec.incident(inter.wave)[0], t)
+    z = linear(inter, t, np.convolve(np.pad(a, len(HANN) // 2, mode='edge'), HANN, 'valid'), c.damping(inter, 64))
+    return dict(t=t, slope=r['slope'], arrives=np.abs(a),
+                linear=c.smooth(t, np.abs(z) * np.linalg.norm(inter.kt), 4 * math.pi / abs(inter.omega_n)))
 
 
 def linear(inter, t, a, nu):
@@ -261,7 +273,7 @@ def verdict(f, pred, control=None):
 
 
 def report(names):
-    """(lines, fronts, predictions) of the runs against the frozen predictions"""
+    """(lines, fronts, predictions, the weak wave of d alone) of the runs against the frozen predictions"""
     fronts = {n: Fronts(os.path.join(OUTDIR, n)) for n in names}
     preds = {n: Pred(n) for n in names}
     shares = {letter(n): {i: f.share(i) for i in (0, 1)} for n, f in fronts.items() if letter(n) == 'c'}
@@ -271,9 +283,8 @@ def report(names):
            f'   {"run":<17s} {"wave":<14s} {"arrives":<13s} {"mean slope":<37s} {"share":<13s} by the rule',
            f'   {"":<17s} {"":<14s} {"run":<6s} {"model":<6s} {"run":<6s} {"linear":<7s} {"trapped wave":<13s} {"own terms":<9s} '
            f'{"run":<6s} {"model":<6s}']
-    ok_all = True
     for n, f in fronts.items():
-        for i, (line, ok) in enumerate(verdict(f, preds[n], shares.get('c') if f.cells == 64 else None)):
+        for i, (line, _) in enumerate(verdict(f, preds[n], shares.get('c') if f.cells == 64 else None)):
             w, pr = preds[n].waves[i], preds[n]
             m = {k: w['mean'].get(k) for k in ('linear', 'breaking', 'both')}
             arrives = mean(f.t, np.abs(f.a[i]))
@@ -281,7 +292,11 @@ def report(names):
                        f'{mean(f.t, f.slope[i]):<6.2f} {mean(f.t, f.linear(i)):<7.2f} '
                        + ''.join(f'{m[k]:<{n}.2f} ' if m[k] is not None else f'{"-":<{n}s} ' for k, n in (('breaking', 13), ('both', 9)))
                        + f'{f.share(i):<6.2f} {w["share"]:<6.2f} {line}')
-            ok_all &= ok
+    one = lone() if any(letter(n) == 'd' for n in names) and os.path.exists(os.path.join(OUTDIR, LONE, f'{LONE}_front.dat')) else None
+    if one:
+        m = {k: mean(one['t'], one[k]) for k in ('arrives', 'slope', 'linear')}
+        out += ['', f'The weak wave of d alone ({LONE}): {m["arrives"]:.2f} arrives, mean slope {m["slope"]:.2f}, linear theory '
+                f'{m["linear"]:.2f}, share {m["slope"] / m["linear"]:.2f}']
     out += ['', 'In time:', '']
     times = [v for v in np.arange(0.2, 1.11, 0.1)]
     out.append(f'   {"t":<46s}' + ''.join(f'{v:7.2f}' for v in times))
@@ -293,7 +308,10 @@ def report(names):
                              ('both', "and the front's own steepening")):
                 if k in pr.waves[i]:
                     out.append(f'      {label:<43s}' + ''.join(f'{v:7.2f}' for v in pr.at(i, k, times)))
-    return out, fronts, preds, ok_all
+    if one:
+        out.append(f'   {LONE:<46s}' + ''.join(f'{v:7.2f}' for v in np.interp(times, one['t'], one['slope'])))
+        out.append(f'      {"linear theory":<43s}' + ''.join(f'{v:7.2f}' for v in np.interp(times, one['t'], one['linear'])))
+    return out, fronts, preds, one
 
 
 def flat(name, ref=ALONE):
@@ -315,30 +333,43 @@ def flat(name, ref=ALONE):
             + ('stay two-dimensional' if ok else 'do not stay two-dimensional')]
 
 
-def figure(fronts, preds, path):
-    """The weak wave's slope against time in A, C and D, with the linear theory for what arrives and the model"""
+def apart(heights, gap):
+    """The heights of labels moved apart to at least gap, in their order and around their mean"""
+    order = np.argsort(heights)
+    y = np.array(heights, dtype=float)[order]
+    low = np.maximum.accumulate(y - gap * np.arange(len(y))) + gap * np.arange(len(y))
+    out = np.empty(len(y))
+    out[order] = low - np.mean(low - y)
+    return out
+
+
+def figure(fronts, preds, one, path):
+    """The weak wave's slope against time in A, C and D, with the linear theory for what arrives, the model, and in D the
+    same wave alone (one, if it has been run)"""
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     ink, ink2, grid = h.INK, h.INK2, h.GRID
     panels = [n for k in 'acd' for n in fronts if letter(n) == k and fronts[n].cells == 64]
     titles = {'a': 'A: a strong wave runs with it', 'c': 'C, the control: another weak one runs with it',
-              'd': 'D: a strong wave runs across it'}
-    colour = '#257de0'
+              'd': 'D: a strong wave runs the other way'}
+    colour, light, model, top = '#257de0', '#84b9f3', "model, with and without the front's own steepening", 5.0
     fig, axes = plt.subplots(1, len(panels), figsize=(4.3 * len(panels), 4.0), sharey=True, squeeze=False)
     for ax, n in zip(axes[0], panels):
         f, pr, key = fronts[n], preds[n], letter(n)
         i = 1
-        t = f.t[(f.t >= 0.05) & (f.t <= f.t[-1] - 2 * f.period[i])]        # the running mean needs a period on each side
+        t = f.t[(f.t >= 0.05) & (f.t <= SPAN[1] + 1e-9)]                   # the running mean needs a period on each side
         lin, run = f.linear(i), f.slope[i]
         ax.plot(t, np.interp(t, f.t, lin), color=ink, lw=1.5, ls=(0, (6, 4)), label='linear theory for what arrives')
         if 'breaking' in pr.waves[i]:
             lo, hi = (pr.at(i, k, t) for k in ('both', 'breaking'))
-            ax.fill_between(t, lo, hi, color=ink2, alpha=0.22, lw=0, label='model: the trapped wave breaks')
+            ax.fill_between(t, lo, hi, color=ink2, alpha=0.22, lw=0, label=model)
             for v in (lo, hi):
                 ax.plot(t, v, color=ink2, lw=0.6, alpha=0.6)
+        if key == 'd' and one:
+            ax.plot(t, np.interp(t, one['t'], one['slope']), color=light, lw=1.5, label='the weak wave alone, run')
         ax.plot(t, np.interp(t, f.t, run), color=colour, lw=2, solid_capstyle='round', label='run')
-        ax.axvspan(*SPAN, color=ink2, alpha=0.06, lw=0)
+        ax.axvspan(*SPAN, color=ink2, alpha=0.06, lw=0, label='the times of the means')
         ax.set_title(titles[key], loc='left', fontsize=10, color=ink)
         ax.set_xlabel('t', color=ink, fontsize=9.5)
         ax.set_xlim(0, f.t[-1])
@@ -350,19 +381,21 @@ def figure(fronts, preds, path):
         for side in ('left', 'bottom'):
             ax.spines[side].set_color(grid)
         ax.tick_params(colors=ink2, labelsize=8.5)
-        ends = {'linear': np.interp(t[-1], f.t, lin), 'run': np.interp(t[-1], f.t, run)}
-        for k, v in ends.items():
-            ax.annotate({'linear': 'linear theory', 'run': 'run'}[k], (t[-1], v), xytext=(4, 0), textcoords='offset points',
-                        va='center', ha='left', fontsize=8.5, color=ink, annotation_clip=False)
+        ends = {'linear theory': np.interp(t[-1], f.t, lin), 'run': np.interp(t[-1], f.t, run)}
+        if key == 'd' and one:
+            ends['alone'] = np.interp(t[-1], one['t'], one['slope'])
+        for label, v in zip(ends, apart(list(ends.values()), 0.05 * top)):
+            ax.annotate(label, (t[-1], v), xytext=(4, 0), textcoords='offset points', va='center', ha='left', fontsize=8.5,
+                        color=ink, annotation_clip=False)
     axes[0, 0].set_ylabel('slope of the weak wave, k|ζ| / ε', color=ink, fontsize=9.5)
-    axes[0, 0].set_ylim(0, None)
+    axes[0, 0].set_ylim(0, top)
     handles, labels = {}, []
     for ax in axes[0]:
         for hd, lb in zip(*ax.get_legend_handles_labels()):
             handles.setdefault(lb, hd)
-    order = ['run', 'linear theory for what arrives', 'model: the trapped wave breaks']
+    order = ['run', 'the weak wave alone, run', 'linear theory for what arrives', model, 'the times of the means']
     fig.legend([handles[k] for k in order if k in handles], [k for k in order if k in handles], loc='upper left',
-               bbox_to_anchor=(0.05, 0.93), ncol=3, frameon=False, fontsize=9, labelcolor=ink)
+               bbox_to_anchor=(0.05, 0.93), ncol=5, frameon=False, fontsize=9, labelcolor=ink)
     fig.suptitle('The ripple of a weak critical wave (ε = 0.001) under a strong one (ε = 0.01)', x=0.01, ha='left',
                  fontsize=11.5, color=ink)
     fig.tight_layout(rect=(0, 0, 0.97, 0.88), w_pad=2.5)
@@ -381,12 +414,12 @@ def main():
     names = args.runs or runs_there()
     if not names:
         raise SystemExit(f'no run with two waves in {OUTDIR}')
-    out, fronts, preds, _ = report(names)
+    out, fronts, preds, one = report(names)
     if not args.runs:
         with open(os.path.join(OUTDIR, 'pairs.txt'), 'w') as g:
             g.write('\n'.join(out) + '\n')
         if any(letter(n) in 'acd' and f.cells == 64 for n, f in fronts.items()):
-            figure(fronts, preds, os.path.join(OUTDIR, 'pairs.png'))
+            figure(fronts, preds, one, os.path.join(OUTDIR, 'pairs.png'))
     print('\n'.join(out))
 
 
