@@ -91,9 +91,9 @@ changed the ripple by 5 to 20% there.
   turbulence the tests of shock_wall give the same bits as before.
 - **Cost** on the box of the runs, in CPU time per step on one rank: 5.0 s
   without waves, 5.1, 5.3 and 5.5 s with 50, 200 and 500. The finite-volume
-  update takes 90 to 95% of it; the waves cost about 1 ms each, for the 58,000
-  ghost cells of the inflow that a step fills (three stages, three layers). In
-  parallel only the ranks with inflow blocks pay it.
+  update takes 90 to 95% of it. The sum of the waves takes 0.6 ms per wave: 10 ns
+  for each of the 58,000 ghost cells of the inflow that a step fills (three
+  stages, three layers). In parallel only the ranks with inflow blocks pay it.
 - **The linear theory** (`fronts.Theory`, one integral per line) against the
   sum of the `SwitchOn` responses of all 500 waves: 0.02 on line 1, 0.005 on
   line 2 and 0.001 on the others, rms over t = 0.05 to 1.2. The rest on line 1

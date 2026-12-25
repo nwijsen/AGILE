@@ -305,6 +305,8 @@ def report(f, rundir):
     lines, (run, sent), (dense, start) = f.ahead()
     scale, t = scales(f.sol), f.rec.t
     print(f'\n{f.name}: {len(f.waves.amp)} waves, rms amplitude {f.amp:.4g}, to t = {t[-1]:.3f}')
+    if f.name == 'seven':
+        print('  Their phases were chosen (README.md): with random ones they break before the front in 28% of the draws')
     print(f'\n  The waves {D} cells ahead of the front, t = {SPAN[0]} to {SPAN[1]}\n')
     row('line k_y L/2 pi', lines[:f.lines[-1] + 1])
     energy = lambda v: np.sum(np.abs(v / scale)**2, axis=-1)                                               # noqa: E731
@@ -350,10 +352,11 @@ def against(strong, weak):
     row = lambda name, v: print(f'  {name:46s}' + ' '.join(f'{x:6.3f}' for x in v))                       # noqa: E731
     k = strong.lines - 1
     row('line k_y L/2 pi', strong.lines)
-    row('ripple, strong over weak', (strong.slope(strong.z) / weak.slope(weak.z))[k])
-    row('rms of the difference over the weak one', (size(strong.t, strong.z / strong.amp - weak.z / weak.amp) * weak.ky / weak.slope(weak.z))[k])
-    row('linear theory for what arrives, likewise', (strong.slope(strong.lin) / weak.slope(weak.lin))[k])
-    row('rms of the difference over the weak one', (size(strong.t, strong.lin / strong.amp - weak.lin / weak.amp) * weak.ky / weak.slope(weak.lin))[k])
+    for name, v, w in (('ripple, strong over weak', strong.z, weak.z),
+                       ('linear theory for what arrives, likewise', strong.lin, weak.lin)):
+        whole = weak.slope(w)[k]
+        row(name, strong.slope(v)[k] / whole)
+        row('rms of the difference over the weak one', weak.slope(v * weak.amp / strong.amp - w)[k] / whole)
 
 
 def running(t, v, span=0.1):
