@@ -462,6 +462,15 @@ and the initial state.
   `upstream_eigenmode`, checked against the linearised equations at start-up.
   `upstream_prim` adds them up; one wave has its own path there, so that its
   results stay the same to the last digit.
+- **Turbulence:** `turb_nmodes` adds up to 2000 eigenmodes with random
+  directions and phases (`turb_seed`, `turb_amp`, `turb_kmin`, `turb_kmax`,
+  `turb_slope`, `turb_mix`, `turb_dims`; definitions in the header).
+  `draw_turbulence` draws them on rank 0 with its own integer generator, so a
+  seed gives the same waves everywhere, and lists them in `_turb.txt`, from
+  which `shock_waves.Turbulence` rebuilds their sum exactly.
+  `check_turbulence` compares the upstream with the sum at `time_max`; it only
+  stops a run that is off by half, since waves of 20 cells lose percents.
+  `add_turbulence` runs over all modes in every ghost cell of the inflow.
 - **A free ripple:** `ripple_amp`, `ripple_k` displace the shock by
   ζ_0 cos(k_y y) at t = 0, and `front_dt` records the Fourier components
   around the front, at k_y and 2 k_y, or at the (k_y, k_z) of all waves in
@@ -501,7 +510,9 @@ The `shock_wall` shock at rest in its normal incidence frame: inflow
 (u1,0,0) at min1, zero-gradient outflow at max1 behind a sponge layer
 (`addsource_usr`, `mhd_source_usr = T`) that relaxes rho, v and p to the
 exact downstream state. Its `mod_usr.fpp` copies `shock_wall`'s `solve_rh`
-and wave code: keep the two, and the Python, in step.
+and wave code: keep the two, and the Python, in step. It lacks two things of
+`shock_wall`: the turbulence (`turb_*`), and `checked_eigenmode`, which finds
+the fast and slow waves with k along B.
 
 - **A shock at rest locks to its sub-cell position**, which biases the
   entropy and slow waves it emits by a resolution-independent factor

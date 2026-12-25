@@ -192,6 +192,62 @@ per wavelength). To see it in `view_shock_3d.py`, take eps ~ 0.1, a longer
 wavelength or a critical angle (a fast wave at 80 degrees in the x-y plane
 gives |xi| |k| = 3 eps).
 
+## Turbulence in the inflow
+
+`turb_nmodes` adds synthetic turbulence: up to 2000 linear eigenmodes with
+random directions and phases, which fill the upstream at t = 0 and enter as
+long as the run lasts.
+
+```fortran
+ &usr_list
+   turb_nmodes = 500               ! how many waves (0: none)
+   turb_seed   = 1                 ! the same seed: the same waves, anywhere
+   turb_amp    = 1.0d-2            ! rms of |dv|/v_ph of all waves together
+   turb_kmin   = 1.5d0             ! |k|/2 pi of the longest and the shortest;
+   turb_kmax   = 8.5d0             !   at least 16 cells per wavelength
+   turb_slope  = -1.6666666666666667d0  ! one-dimensional spectrum of that rms (the default)
+   turb_mix    = 1.0d0, 0.0d0, 0.0d0, 0.0d0  ! energy of fast, Alfven, slow, entropy
+   turb_dims   = 2                 ! k in the x-y plane, or 3: in space
+ /
+```
+
+- **Amplitude.** With a the amplitude of a wave, |dv| over its own phase
+  speed (drho/rho1 for the entropy mode), turb_amp^2 is the sum of a^2/2.
+- **Spectrum.** Each kind in `turb_mix` gets the same number of waves, one in
+  each of equal steps of ln|k|, and a^2 goes as |k|^(turb_slope + 1): on
+  average over the seeds each step has its share of the spectrum.
+- **Directions.** They are drawn evenly over the circle or the sphere. Then
+  k_y and k_z move to the nearest values m/L that fit the periodic box, and
+  k_x stays as it was drawn, so that the signal does not repeat. Each wave
+  keeps its weight, so on average a line of the box gets the a^2 that the
+  isotropic spectrum has within half a line of it. A wave that would pass
+  `turb_kmax` goes to the next line inwards: in 2D choose `turb_kmin` L and
+  `turb_kmax` L half-way between two whole numbers, or the outermost line is
+  empty and the next one too strong. The longest waves can end up to half a
+  line below `turb_kmin` (in 3D 0.7).
+- **Special directions.** Waves along the normal (k_y = k_z = 0) are kept.
+  Along the field the eigenvectors are the limits of those next to it. A slow or
+  Alfven wave across the field stands still: its k_x is shifted by 0.001 |k|,
+  and if that does not make it move (k_y = 0 at theta_bn = 90) it is left out
+  and its share goes to the other waves of its kind.
+- **Entry.** The run stops if a wave does not move into the domain (group
+  velocity along x in the frame of the wall). For fast waves in all directions
+  that needs a shock that is fast enough: M_A > 2.7 at theta_bn = 45 degrees.
+- **Random numbers.** They come from a generator in `mod_usr.fpp` that uses
+  integers only, on one rank, so a seed gives the same waves on any number of
+  ranks, and on CPUs and GPUs.
+
+`<base_filename>_turb.txt` lists the waves; `shock_waves.Turbulence` rebuilds
+their exact sum from it, at any point and time. At `time_max` the run prints how
+far the upstream plasma is from it. The explicit waves (`wave_*`) can be there
+too, but the list does not have them.
+
+Waves steepen on the way in, all of them together: for fast waves with
+|k|/2 pi from 1.8 to 10 the first break on their way over a distance of 1.9
+from `turb_amp` = 0.012 to 0.019 on, depending on the seed.
+[`../shock_turbulence`](../shock_turbulence/README.md) follows the ripple of
+the shock under such an inflow.
+
 ## A rippled shock
 
 `ripple_amp` displaces the shock at t = 0:

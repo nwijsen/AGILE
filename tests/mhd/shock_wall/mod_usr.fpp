@@ -42,6 +42,25 @@
 !> take one value per wave, wave_k three. shock_waves.py gives the linear
 !> response of the shock and plot_waves.py compares a run with it.
 !>
+!> Turbulence: turb_nmodes more eigenmodes, drawn from turb_seed, with random
+!> phases and isotropic directions in the x-y plane (turb_dims = 2) or in
+!> space (3). They fill the upstream at t = 0 and enter as long as the run
+!> lasts. |k|/2 pi is drawn between turb_kmin and turb_kmax with the
+!> one-dimensional spectrum |k|**turb_slope; k_y and k_z then move to values
+!> that fit the periodic box, which takes some of the longest waves to about
+!> half a line below turb_kmin. With a = |dv|/v_ph the amplitude of a wave,
+!> v_ph its own phase speed (a = drho/rho1 for the entropy mode),
+!>    turb_amp**2 = sum over the waves of a**2/2:
+!> turb_amp is the rms, over space and time, of the sum of all
+!> a cos(k.x - omega t + phi). turb_mix gives the shares of the fast, Alfven,
+!> slow and entropy waves in the energy, the sum of rho1 a**2 v_ph**2/2 (an
+!> entropy wave counts with the sound speed as v_ph). See draw_turbulence for
+!> how the waves are drawn and why they are isotropic in a periodic box. They
+!> are listed in <base_filename>_turb.txt, without those of wave_mode;
+!> shock_waves.Turbulence rebuilds their sum from it. The sum is evaluated in
+!> every ghost cell of the inflow, on CPUs and with OpenACC in parallel; with
+!> OpenMP offload the cells of a block take turns.
+!>
 !> ripple_amp and ripple_k displace the shock at t = 0 to x_shock0 +
 !> ripple_amp cos(2 pi ripple_k y): without a wave, a free ripple. The field
 !> bends with it, so that div B = 0 (ripple_field). front_dt > 0 writes the
@@ -53,7 +72,8 @@
 !> primitive variables over the middle half of the downstream and upstream
 !> regions, to rh_tol, and stops the run (so the test fails) if any is off.
 !> With waves, check_wave compares the shape of the upstream perturbation
-!> with their eigenvectors instead, to wave_tol, and the amplitude of each.
+!> with their eigenvectors instead, to wave_tol, and the amplitude of each;
+!> with turbulence, check_turbulence compares it with the sum of all waves.
 !> write_profile = T writes the primitive variables along x at time_max.
 module mod_usr
   use mod_agile
@@ -114,9 +134,27 @@ module mod_usr
   double precision :: wave_front(nwave_max) = 1.0d30
   !> width of the front (code units); 0 means one wavelength
   double precision :: wave_width(nwave_max) = 0.0d0
+  !> largest residual of an eigenvector in the linearised equations
+  double precision, parameter :: res_max = 1.0d-10
   !> check_wave: largest departure of the upstream perturbation at time_max
   !> from the shape of the eigenvectors, in units of the largest wave_amp
   double precision :: wave_tol = 2.0d-2
+  !> how many waves of turbulence the inflow carries (0: none), and the seed
+  !> they are drawn from
+  integer :: turb_nmodes = 0
+  integer :: turb_seed = 1
+  !> their amplitude: the square root of the sum of a**2/2, a = |dv|/v_ph
+  double precision :: turb_amp = 1.0d-2
+  !> the range of |k|/2 pi and the exponent of the spectrum in it. The
+  !> shortest wave needs 16 cells, and a wavelength 1/turb_kmin must fit in
+  !> the periodic domain
+  double precision :: turb_kmin = 0.0d0, turb_kmax = 0.0d0
+  double precision :: turb_slope = -5.0d0/3.0d0
+  !> the shares of fast, Alfven, slow and entropy waves in the energy (any
+  !> scale)
+  double precision :: turb_mix(4) = [1.0d0, 0.0d0, 0.0d0, 0.0d0]
+  !> 2: k in the x-y plane, 3: k in space
+  integer :: turb_dims = 2
   !> amplitude of the initial displacement of the shock along x (code units)
   double precision :: ripple_amp = 0.0d0
   !> its wave number along y over 2 pi: a whole number of wavelengths must
@@ -158,10 +196,19 @@ module mod_usr
   double precision :: wave_w(nwave_max) = 1.0d0
   ${GPU_DECLARE_CREATE('nwaves, wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
 
+  ! .. the waves of the turbulence, each dq = turb_dq cos(turb_kvec.x -
+  ! turb_omega t + turb_phi) ..
+  integer, parameter :: nturb_max = 2000, i8 = selected_int_kind(18)
+  integer :: nturb = 0
+  double precision :: turb_dq(8,nturb_max) = 0.0d0, turb_kvec(3,nturb_max) = 0.0d0
+  double precision :: turb_omega(nturb_max) = 0.0d0, turb_phi(nturb_max) = 0.0d0
+  ${GPU_DECLARE_CREATE('nturb, turb_dq, turb_kvec, turb_omega, turb_phi')}$
+
   !> the Fourier components of the front's record: how many, and their
   !> (k_y, k_z) (set_front_modes)
+  integer, parameter :: nfront_max = 512
   integer :: nfront = 0
-  double precision :: front_k(2,nwave_max*(nwave_max+1)) = 0.0d0
+  double precision :: front_k(2,nfront_max) = 0.0d0
 
 contains
 
@@ -197,7 +244,7 @@ contains
 
     usr_set_parameters => set_shock_parameters
     usr_init_one_grid  => initonegrid_usr
-    if (nwaves > 1) usr_init_one_grid => initonegrid_waves
+    if (nwaves > 1 .or. turb_nmodes > 0) usr_init_one_grid => initonegrid_waves
     usr_special_bc     => specialbound_usr
     if (check_rh .or. write_profile .or. front_dt > 0.0d0) &
        usr_process_global => check_and_record
@@ -240,7 +287,9 @@ contains
     namelist /usr_list/ n_up, t_up, b_up, l_unit, theta_bn, mach_a, &
        init_mode, x_shock0, shock_width, check_rh, rh_tol, write_profile, &
        wave_mode, wave_amp, wave_k, wave_dir, wave_phase, wave_front, &
-       wave_width, wave_tol, ripple_amp, ripple_k, front_dt, front_length
+       wave_width, wave_tol, turb_nmodes, turb_seed, turb_amp, turb_kmin, &
+       turb_kmax, turb_slope, turb_mix, turb_dims, ripple_amp, ripple_k, &
+       front_dt, front_length
 
     wave_k      = 0.0d0
     wave_k(1,:) = 4.0d0
@@ -301,26 +350,29 @@ contains
 
     if (abs(ripple_amp) > 0.0d0) then
        if (trim(init_mode) /= 'shock' .or. shock_width <= 0.0d0 .or. &
-          ripple_k <= 0.0d0 .or. nwaves > 0) &
+          ripple_k <= 0.0d0 .or. nwaves > 0 .or. turb_nmodes > 0) &
           call mpistop("shock_wall: ripple_amp needs init_mode = 'shock', &
-          &shock_width > 0, ripple_k > 0 and wave_mode = 'none'")
+          &shock_width > 0, ripple_k > 0, wave_mode = 'none' and no turbulence")
        if (abs(ripple_k*(xprobmax2 - xprobmin2) &
           - anint(ripple_k*(xprobmax2 - xprobmin2))) > 1.0d-8) &
           call mpistop('shock_wall: ripple_k must fit whole wavelengths in y')
     end if
+
+    if (mype == 0) call print_shock(bmag, cs1, va1, r)
+    call set_waves()
+    if (turb_nmodes /= 0) call set_turbulence()
+
     if (front_dt > 0.0d0) then
        if (refine_max_level > 1) &
           call mpistop('shock_wall: front_dt needs refine_max_level = 1')
        call set_front_modes()
-       if (nfront == 0) call mpistop('shock_wall: front_dt needs ripple_k or &
-          &a wave with wave_k(2:3)')
+       if (nfront == 0) call mpistop('shock_wall: front_dt needs ripple_k, &
+          &turbulence or a wave with wave_k(2:3)')
     end if
-
-    if (mype == 0) call print_shock(bmag, cs1, va1, r)
-    call set_waves()
 
     ${GPU_UPDATE_DEVICE('rho1, p1, vin, vy2, bx, by1')}$
     ${GPU_UPDATE_DEVICE('nwaves, wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
+    ${GPU_UPDATE_DEVICE('nturb, turb_dq, turb_kvec, turb_omega, turb_phi')}$
 
   end subroutine set_shock_parameters
 
@@ -446,7 +498,7 @@ contains
   !> for any k.
   subroutine set_waves()
     use mod_comm_lib, only: mpistop
-    double precision :: kv(3), kmag, c, cp, cm, dq(8), dqx(8), ub(3), dk(3), lt, res
+    double precision :: kv(3), kmag, c, dq(8), ub(3), lt, res
     integer          :: idir, n
 
     do n = 1, nwaves
@@ -467,11 +519,10 @@ contains
        kmag = norm2(kv)
        if (kmag == 0.0d0) call mpistop('shock_wall: wave_k is zero')
 
-       call upstream_eigenmode(wave_mode(n), kv, wave_dir(n), c, dq)
+       call checked_eigenmode(wave_mode(n), kv, wave_dir(n), c, dq, res)
        if (all(dq == 0.0d0)) call mpistop('shock_wall: this wave_mode does not &
           &propagate along wave_k (Alfven and slow waves need k.B /= 0)')
-       res = eigen_residual(kv, wave_dir(n)*c, dq)
-       if (.not. res <= 1.0d-10) then
+       if (.not. res <= res_max) then
           if (mype == 0) write(unitterm,'(a,es10.2)') ' shock_wall: eigenvector &
              &residual', res
           call mpistop('shock_wall: the wave is not an eigenmode of the upstream &
@@ -481,14 +532,8 @@ contains
        wave_dq(:,n)   = wave_amp(n)*dq
        ub = [vin, -vy2, 0.0d0]
        wave_omega(n) = dot_product(kv, ub) + wave_dir(n)*c*kmag
-
-       ! group velocity along x, d omega/d k_x: the speed of the front
-       dk = [1.0d-5*kmag, 0.0d0, 0.0d0]
-       call upstream_eigenmode(wave_mode(n), kv + dk, wave_dir(n), cp, dqx)
-       call upstream_eigenmode(wave_mode(n), kv - dk, wave_dir(n), cm, dqx)
-       wave_vgx(n) = vin + wave_dir(n)*(cp*norm2(kv + dk) &
-          - cm*norm2(kv - dk))/(2.0d0*dk(1))
-
+       ! the speed of the front
+       wave_vgx(n)  = group_velocity_x(wave_mode(n), kv, wave_dir(n))
        wave_phi0(n) = wave_phase(n)*dpi/180.0d0
        wave_x0(n)   = wave_front(n)
        wave_w(n)    = wave_width(n)
@@ -499,6 +544,42 @@ contains
 
   end subroutine set_waves
 
+  !> Group velocity along x, d omega/d k_x, of a mode of the upstream plasma,
+  !> in the wall frame
+  double precision function group_velocity_x(mode, kv, s) result(vgx)
+    character(len=*), intent(in) :: mode
+    double precision, intent(in) :: kv(3)
+    integer, intent(in)          :: s
+    ! .. local ..
+    double precision :: dk(3), cp, cm, dqx(8)
+
+    dk = [1.0d-5*norm2(kv), 0.0d0, 0.0d0]
+    call upstream_eigenmode(mode, kv + dk, s, cp, dqx)
+    call upstream_eigenmode(mode, kv - dk, s, cm, dqx)
+    vgx = vin + s*(cp*norm2(kv + dk) - cm*norm2(kv - dk))/(2.0d0*dk(1))
+
+  end function group_velocity_x
+
+  !> upstream_eigenmode and the residual of its eigenvector (huge if the mode
+  !> does not propagate along kv). For k along B the weights of the fast and
+  !> the slow wave come from round-off; where that spoils the eigenvector it
+  !> is the one of the pure sound or Alfven wave instead.
+  subroutine checked_eigenmode(mode, kv, s, c, dq, res)
+    character(len=*), intent(in)  :: mode
+    double precision, intent(in)  :: kv(3)
+    integer, intent(in)           :: s
+    double precision, intent(out) :: c, dq(8), res
+
+    call upstream_eigenmode(mode, kv, s, c, dq)
+    res = huge(res)
+    if (all(dq == 0.0d0)) return
+    res = eigen_residual(kv, s*c, dq)
+    if (res <= res_max) return
+    call upstream_eigenmode(mode, kv, s, c, dq, pure_along_b=.true.)
+    res = eigen_residual(kv, s*c, dq)
+
+  end subroutine checked_eigenmode
+
   !> Phase speed c >= 0 (plasma frame) and eigenvector dq = (drho, dv, dp,
   !> dB) of the upstream mode `mode` with wave vector kv, its phase
   !> moving along s*kv (s = +-1). The closed-form eigenvectors of Roe &
@@ -507,21 +588,25 @@ contains
   !> compressive and the e_t parts through alpha_f and alpha_s, the Alfven
   !> wave is along e_g. Normalised to |dv| = c, or drho = rho1 for the
   !> entropy mode. c = 0 (with dq = 0) if the mode does not propagate along
-  !> k, e.g. Alfven and slow waves with k normal to B.
-  subroutine upstream_eigenmode(mode, kv, s, c, dq)
+  !> k, e.g. Alfven and slow waves with k normal to B. pure_along_b: for k
+  !> along B the faster of the pure sound and Alfven waves is the fast wave.
+  subroutine upstream_eigenmode(mode, kv, s, c, dq, pure_along_b)
     character(len=*), intent(in)  :: mode
     double precision, intent(in)  :: kv(3)
     integer, intent(in)           :: s
     double precision, intent(out) :: c, dq(8)
+    logical, intent(in), optional :: pure_along_b
     ! .. local ..
     double precision :: nv(3), b0(3), bt(3), et(3), eg(3), bn, a2, ca2, can2
     double precision :: d, cf2, cs2, af, as, sg, sr, vnorm
+    logical          :: along_b
 
     nv  = kv/norm2(kv)
     b0  = [bx, by1, 0.0d0]
     bn  = dot_product(b0, nv)
     bt  = b0 - bn*nv
-    if (norm2(bt) > 1.0d-12*max(norm2(b0), tiny(1.0d0))) then
+    along_b = .not. norm2(bt) > 1.0d-12*max(norm2(b0), tiny(1.0d0))
+    if (.not. along_b) then
        et = bt/norm2(bt)
     else
        ! k along B: the transverse polarisation is free; take the part of y
@@ -545,6 +630,13 @@ contains
     else
        af = 1.0d0
        as = 0.0d0
+    end if
+    if (along_b .and. present(pure_along_b)) then
+       ! equal speeds: the sound wave, whatever the round-off
+       af  = merge(1.0d0, 0.0d0, a2 >= ca2*(1.0d0 - 1.0d-9))
+       as  = 1.0d0 - af
+       cf2 = merge(a2, ca2, af > 0.0d0)
+       cs2 = merge(ca2, a2, af > 0.0d0)
     end if
     sg = sign(1.0d0, bn)
     sr = sqrt(rho1)
@@ -652,8 +744,292 @@ contains
 
   end subroutine print_wave
 
+  !> Check the parameters of the turbulence, draw its waves on the first rank
+  !> and send them to the others
+  subroutine set_turbulence()
+    use mod_comm_lib, only: mpistop
+    double precision :: lbox(3), dx(3), cells
+
+    lbox = [xprobmax1 - xprobmin1, xprobmax2 - xprobmin2, xprobmax3 - xprobmin3]
+    ! of the coarsest level, which the inflow may be on
+    dx   = lbox/dble([domain_nx1, domain_nx2, domain_nx3])
+    if (turb_nmodes < 0 .or. turb_nmodes > nturb_max) &
+       call mpistop('shock_wall: turb_nmodes must be between 0 and nturb_max')
+    if (turb_dims /= 2 .and. turb_dims /= 3) &
+       call mpistop('shock_wall: turb_dims must be 2 or 3')
+    if (.not. turb_amp > 0.0d0) call mpistop('shock_wall: turb_amp must be &
+       &positive; turb_nmodes = 0 switches the turbulence off')
+    if (.not. (turb_kmin > 0.0d0 .and. turb_kmax > turb_kmin)) &
+       call mpistop('shock_wall: turbulence needs 0 < turb_kmin < turb_kmax')
+    if (any(turb_mix < 0.0d0) .or. count(turb_mix > 0.0d0) == 0 .or. &
+       count(turb_mix > 0.0d0) > turb_nmodes) call mpistop('shock_wall: &
+       &turb_mix needs shares >= 0, and a wave for each that is not 0')
+    cells = 1.0d0/(turb_kmax*maxval(dx(1:turb_dims)))
+    if (cells < 16.0d0*(1.0d0 - 1.0d-12)) then
+       if (mype == 0) write(unitterm,'(a,f6.2,a)') ' shock_wall: a wavelength &
+          &1/turb_kmax has', cells, ' cells'
+       call mpistop('shock_wall: turb_kmax leaves fewer than 16 cells per &
+          &wavelength')
+    end if
+    if (turb_kmin*minval(lbox(2:turb_dims)) < 1.0d0 - 1.0d-12) call &
+       mpistop('shock_wall: a wavelength 1/turb_kmin must fit in the periodic &
+       &y extent, and in z with turb_dims = 3')
+
+    if (mype == 0) call draw_turbulence(lbox)
+    call MPI_BCAST(nturb, 1, MPI_INTEGER, 0, icomm, ierrmpi)
+    ! all ranks stop: on GPUs mpistop ends only the rank that calls it
+    if (nturb < 0) call mpistop('shock_wall: a wave of the turbulence cannot &
+       &enter, or no wave of a family in turb_mix propagates')
+    call MPI_BCAST(turb_dq, size(turb_dq), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
+    call MPI_BCAST(turb_kvec, size(turb_kvec), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
+    call MPI_BCAST(turb_omega, size(turb_omega), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
+    call MPI_BCAST(turb_phi, size(turb_phi), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
+
+  end subroutine set_turbulence
+
+  !> Draw the waves of the turbulence and list them in
+  !> <base_filename>_turb.txt; nturb = -1 if one of them cannot enter or a
+  !> family has none.
+  !>
+  !> The random numbers come from a generator of our own (uniform), so that
+  !> turb_seed gives the same waves on every machine. Each family in turb_mix
+  !> has its own draw, of equal numbers of waves:
+  !>
+  !> - |k|: one in each of equal steps of ln |k| from turb_kmin to turb_kmax,
+  !>   at random in it. With a ~ |k|**((turb_slope + 1)/2) the sum of a**2 per
+  !>   unit of |k| goes as |k|**turb_slope, on average over the seeds in
+  !>   every step.
+  !> - direction: a sequence that fills the circle, or the sphere, evenly,
+  !>   turned by a random angle: multiples of the golden ratio, or of the pair
+  !>   of numbers that does the same in the plane. The phase of a wave moves
+  !>   along +k; the opposite direction is as likely.
+  !> - k_y and k_z then move to the nearest values m/L that fit the periodic
+  !>   box. k_x stays, so the inflow does not repeat. A line k_y = m/L, the
+  !>   one at 0 included, so gets at every k_x what the isotropic spectrum
+  !>   holds in the strip of width 1/L around it, and sums over the waves
+  !>   are the integrals over the isotropic spectrum by the midpoint rule.
+  !>   |k| can end up to 1/(2L) below turb_kmin, with turb_dims = 3 up to
+  !>   1/(sqrt(2) L) (hence turb_kmin >= 1/L). A wave that would end above
+  !>   turb_kmax goes to the next line inwards, which matters in narrow bands
+  !>   and for the outermost line: with turb_dims = 2 that gets about 0.9 of
+  !>   its strip if turb_kmax L lies half-way between two whole numbers, and
+  !>   nothing if turb_kmax L is one.
+  !>
+  !> It is a, and not the energy, that is isotropic: v_ph varies with the
+  !> direction. A wave with k along B or normal to it may have no eigenvector
+  !> of its family to round-off (checked_eigenmode): its k_x is shifted by
+  !> 0.001 |k|. If that does not help, as for Alfven and slow waves with k_y
+  !> = 0 at theta_bn = 90, which stand still, the wave is left out before the
+  !> amplitudes are scaled to turb_mix and turb_amp. Every wave must be
+  !> able to enter: the group velocity along x must be positive.
+  subroutine draw_turbulence(lbox)
+    use mod_comm_lib, only: mpistop
+    double precision, intent(in) :: lbox(3)
+    ! .. local ..
+    character(len=7), parameter :: family(4) = ['fast   ', 'alfven ', 'slow   ', &
+                                                'entropy']
+    double precision, parameter :: golden = 0.6180339887498949d0
+    double precision, parameter :: pair(2) = [0.7548776662466927d0, &
+                                              0.5698402909980532d0]
+    double precision, dimension(nturb_max) :: a, vph, vgx, phase
+    double precision :: k(3,nturb_max), kn(3), kv(3), kmag, turn(2), az, mu, u
+    double precision :: c, dq(8), res, share(4)
+    integer          :: fam(nturb_max), n, n0, nf, nleft, f, i, attempt, unit
+    integer(i8)      :: gen(6)
+
+    call start_uniform(turb_seed, gen)
+    n     = 0
+    nleft = 0
+    do f = 1, 4
+       if (.not. turb_mix(f) > 0.0d0) cycle
+       ! the first families take the waves that are over
+       nf = turb_nmodes/count(turb_mix > 0.0d0)
+       if (count(turb_mix(1:f) > 0.0d0) <= mod(turb_nmodes, &
+          count(turb_mix > 0.0d0))) nf = nf + 1
+       n0 = n
+       turn(1) = uniform(gen)
+       turn(2) = uniform(gen)
+       do i = 1, nf
+          u    = uniform(gen)
+          kmag = turb_kmin*(turb_kmax/turb_kmin)**((dble(i-1) + u)/dble(nf))
+          u    = uniform(gen)
+          if (turb_dims == 2) then
+             az = 2.0d0*dpi*turn(1)
+             kn = kmag*[cos(az), sin(az), 0.0d0]
+             turn(1) = modulo(turn(1) + golden, 1.0d0)
+          else
+             mu = 1.0d0 - 2.0d0*turn(1)
+             az = 2.0d0*dpi*turn(2)
+             kn = kmag*[mu, sqrt(1.0d0 - mu**2)*cos(az), sqrt(1.0d0 - mu**2)*sin(az)]
+             turn = modulo(turn + pair, 1.0d0)
+          end if
+          call fit_box(kn)
+
+          do attempt = 1, 4
+             kv = 2.0d0*dpi*kn
+             call checked_eigenmode(family(f), kv, 1, c, dq, res)
+             if (res <= res_max) exit
+             kn(1) = kn(1) - sign(1.0d-3*kmag, kn(1))
+          end do
+          if (.not. res <= res_max) then
+             nleft = nleft + 1
+             cycle
+          end if
+
+          n = n + 1
+          fam(n)         = f
+          k(:,n)         = kn
+          a(n)           = kmag**(0.5d0*(turb_slope + 1.0d0))
+          phase(n)       = 360.0d0*u
+          vph(n)         = merge(sqrt(mhd_gamma*p1/rho1), c, f == 4)
+          vgx(n)         = group_velocity_x(family(f), kv, 1)
+          turb_kvec(:,n) = kv
+          turb_omega(n)  = dot_product(kv, [vin, -vy2, 0.0d0]) + c*norm2(kv)
+          turb_phi(n)    = phase(n)*dpi/180.0d0
+          turb_dq(:,n)   = dq
+          if (.not. vgx(n) > 0.0d0) then
+             write(unitterm,'(3a,3f10.4,a,es12.4)') ' shock_wall: the ', &
+                trim(family(f)), ' wave with k/2 pi =', kn, ' has the group &
+                &velocity along x', vgx(n)
+             nturb = -1
+             return
+          end if
+       end do
+       if (n == n0) then
+          write(unitterm,'(3a)') ' shock_wall: no ', trim(family(f)), &
+             ' wave of the turbulence propagates'
+          nturb = -1
+          return
+       end if
+       ! this family's share of the energy
+       a(n0+1:n) = a(n0+1:n)*sqrt(turb_mix(f)/sum((a(n0+1:n)*vph(n0+1:n))**2))
+    end do
+    nturb = n
+    a(1:n) = a(1:n)*(turb_amp/sqrt(0.5d0*sum(a(1:n)**2)))
+    do i = 1, n
+       turb_dq(:,i) = a(i)*turb_dq(:,i)
+    end do
+
+    open(newunit=unit, file=trim(base_filename)//'_turb.txt', status='replace')
+    write(unit,'(a)') '# the waves of the turbulence: dq cos(k.x - omega t + &
+       &phase), k = 2 pi (kx, ky, kz), wall frame'
+    write(unit,'(5(a,i0))') '# turb_nmodes ', turb_nmodes, ' turb_seed ', &
+       turb_seed, ' turb_dims ', turb_dims, ' waves ', n, ' left_out ', nleft
+    write(unit,'(a,8es25.16e3)') '# turb_amp turb_kmin turb_kmax turb_slope &
+       &turb_mix ', turb_amp, turb_kmin, turb_kmax, turb_slope, turb_mix
+    ! the uniform state and mhd_gamma
+    write(unit,'(a,9es25.16e3)') '# upstream ', rho1, vin, -vy2, 0.0d0, p1, bx, &
+       by1, 0.0d0, mhd_gamma
+    write(unit,'(a)') '# family (1 fast, 2 alfven, 3 slow, 4 entropy) kx ky kz &
+       &a phase(deg) v_ph v_gx omega drho dv1 dv2 dv3 dp db1 db2 db3'
+    do i = 1, n
+       write(unit,'(i2,16es25.16e3)') fam(i), k(:,i), a(i), phase(i), vph(i), &
+          vgx(i), turb_omega(i), turb_dq(:,i)
+    end do
+    close(unit)
+
+    do f = 1, 4
+       share(f) = sum((a(1:n)*vph(1:n))**2, mask=fam(1:n) == f) &
+          /sum((a(1:n)*vph(1:n))**2)
+    end do
+    call print_turbulence()
+
+  contains
+
+    !> Move k_y and k_z (over 2 pi) to values that fit the box, |k| staying
+    !> below turb_kmax: beyond it the one that moved out most goes one inwards
+    subroutine fit_box(kf)
+      double precision, intent(inout) :: kf(3)
+      double precision                :: out(2:3)
+      integer                         :: m(2:3), id
+
+      out = 0.0d0
+      do id = 2, turb_dims
+         m(id)   = nint(kf(id)*lbox(id))
+         out(id) = abs(dble(m(id))/lbox(id)) - abs(kf(id))
+         kf(id)  = dble(m(id))/lbox(id)
+      end do
+      do while (norm2(kf) > turb_kmax .and. any(out > 0.0d0))
+         id      = 1 + maxloc(out, dim=1)
+         m(id)   = m(id) - sign(1, m(id))
+         kf(id)  = dble(m(id))/lbox(id)
+         out(id) = 0.0d0
+      end do
+
+    end subroutine fit_box
+
+    !> Summary of the turbulence
+    subroutine print_turbulence()
+      double precision :: r(8)
+      integer          :: is
+      character(len=*), parameter :: f1 = '(2x,a36,4es14.6)', f2 = '(2x,a36,4(2x,i0))'
+
+      r = sqrt(0.5d0*sum(turb_dq(:,1:n)**2, dim=2))
+      is = minloc(vgx(1:n), dim=1)
+      write(unitterm,'(a)') ' ---------------- shock_wall: turbulence carried by the inflow -----------'
+      write(unitterm,f2) 'waves, seed', n, turb_seed
+      if (nleft > 0) write(unitterm,f2) 'left out: do not propagate', nleft
+      write(unitterm,f1) 'turb_amp', turb_amp
+      write(unitterm,f1) 'energy: fast, alfven, slow, entropy', share
+      write(unitterm,f1) '|k|/2 pi, smallest and largest', &
+         minval(norm2(k(:,1:n), dim=1)), maxval(norm2(k(:,1:n), dim=1))
+      write(unitterm,f2) 'wavelengths in y, z, up to', nint(maxval(abs(k(2,1:n)))*lbox(2)), &
+         nint(maxval(abs(k(3,1:n)))*lbox(3))
+      write(unitterm,f1) 'group velocity along x, from, to', vgx(is), maxval(vgx(1:n))
+      write(unitterm,f1) 'the slowest wave: k/2 pi', k(:,is)
+      write(unitterm,f1) 'rms drho/rho1, |dv|/u1', r(1)/rho1, norm2(r(2:4))/u1
+      write(unitterm,f1) 'rms dp/p1, |dB|/|B1|', r(5)/p1, norm2(r(6:8))/sqrt(bx**2 + by1**2)
+      write(unitterm,'(a)') ' ----------------------------------------------------------------------'
+
+    end subroutine print_turbulence
+
+  end subroutine draw_turbulence
+
+  !> The state of uniform for a seed, different for every seed. The generator
+  !> is linear: the numbers of the seeds 1, 2, 3, ... are independent only if
+  !> the state does not go linearly with the seed, hence the squares
+  subroutine start_uniform(seed, gen)
+    integer, intent(in)      :: seed
+    integer(i8), intent(out) :: gen(6)
+    ! .. local ..
+    integer(i8), parameter :: p = 2147483647_i8
+    integer(i8)            :: s
+    integer                :: i, j
+    double precision       :: u
+
+    s = modulo(int(seed,i8), p)
+    do i = 1, 6
+       do j = 1, 3
+          s = modulo(s**2 + 12345_i8, p)
+       end do
+       gen(i) = 1_i8 + s
+    end do
+    gen(1) = 1_i8 + modulo(int(seed,i8), 4294967086_i8)
+    gen(4) = 1_i8 + modulo(int(seed,i8), 4294944442_i8)
+    do i = 1, 20
+       u = uniform(gen)
+    end do
+
+  end subroutine start_uniform
+
+  !> The next number in (0, 1) of the generator MRG32k3a (L'Ecuyer 1999). Its
+  !> integers stay well within 64 bits, so every compiler gives the same ones
+  double precision function uniform(gen)
+    integer(i8), intent(inout) :: gen(6)
+    ! .. local ..
+    integer(i8), parameter :: m1 = 4294967087_i8, m2 = 4294944443_i8
+    integer(i8)            :: p1, p2
+
+    p1 = modulo(1403580_i8*gen(2) - 810728_i8*gen(1), m1)
+    p2 = modulo(527612_i8*gen(6) - 1370589_i8*gen(4), m2)
+    gen   = [gen(2), gen(3), p1, gen(5), gen(6), p2]
+    uniform = dble(1_i8 + modulo(p1 - p2, m1))/dble(m1 + 1_i8)
+
+  end function uniform
+
   !> Primitive upstream state (rho, v1, v2, v3, p, b1, b2, b3) at x and time
-  !> qt: the inflow, velocity (vin,-vy2,0), plus the waves it carries
+  !> qt: the inflow, velocity (vin,-vy2,0), plus the waves and the turbulence
+  !> it carries
   pure subroutine upstream_prim(x, qt, q)
     ${GPU_ROUTINE_SEQ()}$
     double precision, intent(in)  :: x(1:ndim), qt
@@ -661,6 +1037,7 @@ contains
 
     call first_wave(x, qt, q)
     if (nwaves > 1) call add_waves(x, qt, q)
+    if (nturb > 0) call add_turbulence(x, qt, q)
 
   end subroutine upstream_prim
 
@@ -705,6 +1082,25 @@ contains
     end do
 
   end subroutine add_waves
+
+  !> Add the turbulence to q
+  pure subroutine add_turbulence(x, qt, q)
+    ${GPU_ROUTINE_SEQ()}$
+    double precision, intent(in)    :: x(1:ndim), qt
+    double precision, intent(inout) :: q(8)
+    ! .. local ..
+    double precision :: amp
+    integer          :: n, iv
+
+    do n = 1, nturb
+       amp = cos(turb_kvec(1,n)*x(1) + turb_kvec(2,n)*x(2) + turb_kvec(3,n)*x(3) &
+             - turb_omega(n)*qt + turb_phi(n))
+       do iv = 1, 8
+          q(iv) = q(iv) + amp*turb_dq(iv,n)
+       end do
+    end do
+
+  end subroutine add_turbulence
 
   !> Conserved variables from primitive q = (rho, v1, v2, v3, p, b1, b2, b3)
   pure subroutine prim_to_cons(q, w)
@@ -760,7 +1156,7 @@ contains
   !> another width.
   !>
   !> With ripple_amp the jump sits at x_start + ripple_amp cos(2 pi ripple_k y).
-  !> Several waves have initonegrid_waves.
+  !> Several waves, and turbulence, have initonegrid_waves.
   subroutine initonegrid_usr(ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,ixGmax3,&
      ixmin1,ixmin2,ixmin3,ixmax1,ixmax2,ixmax3,w,x)
     integer, intent(in)             :: ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,&
@@ -798,8 +1194,8 @@ contains
 
   end subroutine initonegrid_usr
 
-  !> The initial state of initonegrid_usr with the sum of several waves
-  !> upstream. In a loop of its own: with the sum inside that of
+  !> The initial state of initonegrid_usr with the sum of several waves or of
+  !> turbulence upstream. In a loop of its own: with the sum inside that of
   !> initonegrid_usr the compiler fuses other operations there, and a run
   !> with one wave would change in the last digits.
   subroutine initonegrid_waves(ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,ixGmax3,&
@@ -931,7 +1327,7 @@ contains
   !> skips this part.
   !>
   !> With waves in the inflow the downstream plateau and the inflow fluxes
-  !> carry them too, so check_wave replaces all of this.
+  !> carry them too, so check_wave, or check_turbulence, replaces all of this.
   subroutine check_shock(iit, qt)
     use mod_comm_lib, only: mpistop
     integer, intent(in)          :: iit
@@ -965,8 +1361,11 @@ contains
 
     if (write_profile) call write_profile_x(qt)
     if (.not. check_rh) return
-    if (nwaves > 0) then
-       ! the downstream state and the totals now carry the waves
+    ! with waves the downstream state and the totals carry them too
+    if (nturb > 0) then
+       call check_turbulence(qt)
+       return
+    else if (nwaves > 0) then
        call check_wave(qt)
        return
     end if
@@ -1238,6 +1637,86 @@ contains
 
   end subroutine solve_normal
 
+  !> With turbulence in the inflow: compare the upstream region at qt with the
+  !> exact sum of all the waves, cell by cell, from the inflow boundary to 8
+  !> cells before the unperturbed shock. Per variable it prints the rms of the
+  !> sum and of the difference, in units of rho1, cf1, gamma p1 or sqrt(rho1)
+  !> cf1, and over all of them the run's amplitude on the sum (least squares).
+  !> The scheme damps the shortest waves most on their way in, so the
+  !> difference only has to stay below half of the sum: that catches waves
+  !> injected with the wrong phases, frequencies or amplitudes.
+  subroutine check_turbulence(qt)
+    use mod_comm_lib, only: mpistop
+    double precision, intent(in) :: qt
+    ! .. local ..
+    integer, parameter :: nq = 8
+    double precision, parameter :: err_max = 0.5d0
+    double precision   :: xb, dv, q(nq), qe(nq), q0(nq), scale(nq)
+    double precision   :: loc(3*nq+1), glob(3*nq+1), rms(nq), err(nq), total
+    character(len=4)   :: qname(nq) = ['rho ', 'v_x ', 'v_y ', 'v_z ', &
+                                       'p   ', 'B_x ', 'B_y ', 'B_z ']
+    integer            :: iigrid, igrid, ix1, ix2, ix3, k
+
+    xb = x_start - u2*qt - 8.0d0*dx_finest
+    if (xb - xprobmin1 < 16.0d0*dx_finest) call mpistop('shock_wall: at time_max &
+       &no upstream region is left to check the turbulence; shorten time_max, &
+       &or check_rh = F')
+
+    q0 = [rho1, vin, -vy2, 0.0d0, p1, bx, by1, 0.0d0]
+    scale(1)   = rho1
+    scale(2:4) = cf1
+    scale(5)   = mhd_gamma*p1
+    scale(6:8) = sqrt(rho1)*cf1
+
+    ! loc = [volume integrals of the sum squared, the difference squared and
+    !        the run times the sum per variable, and the volume]
+    loc = 0.0d0
+    do iigrid = 1, igridstail
+       igrid = igrids(iigrid)
+       dv = rnode(rpdx1_,igrid)*rnode(rpdx2_,igrid)*rnode(rpdx3_,igrid)
+       associate(w => ps(igrid)%w, x => ps(igrid)%x)
+       do ix3 = ixMlo3, ixMhi3
+          do ix2 = ixMlo2, ixMhi2
+             do ix1 = ixMlo1, ixMhi1
+                if (x(ix1,ix2,ix3,1) > xb) cycle
+                call cell_primitive(w(ix1,ix2,ix3,1:nw_phys), q)
+                call upstream_prim(x(ix1,ix2,ix3,1:ndim), qt, qe)
+                q  = (q - q0)/scale
+                qe = (qe - q0)/scale
+                loc(1:nq)        = loc(1:nq) + dv*qe**2
+                loc(nq+1:2*nq)   = loc(nq+1:2*nq) + dv*(q - qe)**2
+                loc(2*nq+1:3*nq) = loc(2*nq+1:3*nq) + dv*q*qe
+                loc(3*nq+1)      = loc(3*nq+1) + dv
+             end do
+          end do
+       end do
+       end associate
+    end do
+    call MPI_ALLREDUCE(loc, glob, 3*nq+1, MPI_DOUBLE_PRECISION, MPI_SUM, icomm, &
+       ierrmpi)
+    rms   = sqrt(glob(1:nq)/glob(3*nq+1))
+    err   = sqrt(glob(nq+1:2*nq)/glob(3*nq+1))
+    total = sqrt(sum(err**2)/sum(rms**2))
+
+    if (mype == 0) then
+       write(unitterm,'(a,es12.4,a,f8.4,a,f8.4,a)') ' shock_wall: turbulence &
+          &check at t =', qt, ', upstream x in [', xprobmin1, ',', xb, ']'
+       write(unitterm,'(2x,a4,2(3x,a14))') 'q', 'rms of the sum', 'the difference'
+       do k = 1, nq
+          write(unitterm,'(2x,a4,2(3x,es14.4))') qname(k), rms(k), err(k)
+       end do
+       write(unitterm,'(2x,2(a,f8.4))') 'all: difference over the sum', total, &
+          ', amplitude on the sum', sum(glob(2*nq+1:3*nq))/sum(glob(1:nq))
+    end if
+    if (.not. total <= err_max) then
+       if (mype == 0) write(unitterm,'(a,f4.2)') ' shock_wall: the upstream &
+          &differs from the sum of the waves by more than ', err_max
+       call mpistop('shock_wall: turbulence check failed')
+    end if
+    if (mype == 0) write(unitterm,'(a)') ' shock_wall: turbulence check passed'
+
+  end subroutine check_turbulence
+
   !> Total mass and total energy over the leaf blocks (host data)
   subroutine total_mass_energy(tot)
     double precision, intent(out) :: tot(2)
@@ -1314,9 +1793,12 @@ contains
 
   !> The Fourier components in the front's record: the (k_y, k_z) of every
   !> wave, or (ripple_k, 0) if that is set, their doubles, sums and
-  !> differences, each once. q is real, so K and -K are one component.
+  !> differences, each once. q is real, so K and -K are one component. For
+  !> turbulence with k in the x-y plane every k_y that fits, up to twice its
+  !> largest; for k in space the (k_y, k_z) of its waves.
   subroutine set_front_modes()
-    double precision :: kb(2,nwave_max)
+    use mod_comm_lib, only: mpistop
+    double precision :: kb(2,nwave_max), ly
     integer          :: nb, i, j
 
     nb = nwaves
@@ -1337,6 +1819,16 @@ contains
           call add(kb(:,i) - kb(:,j))
        end do
     end do
+    if (nturb > 0 .and. turb_dims == 2) then
+       ly = xprobmax2 - xprobmin2
+       do i = 1, 2*nint(maxval(abs(turb_kvec(2,1:nturb)))*ly/(2.0d0*dpi))
+          call add([dble(i)/ly, 0.0d0])
+       end do
+    else
+       do i = 1, nturb
+          call add(turb_kvec(2:3,i)/(2.0d0*dpi))
+       end do
+    end if
 
   contains
 
@@ -1350,6 +1842,8 @@ contains
          ml = wavelengths(front_k(:,l)/(2.0d0*dpi))
          if (all(m == ml) .or. all(m == -ml)) return
       end do
+      if (nfront == nfront_max) call mpistop('shock_wall: too many (k_y, k_z) &
+         &for the record of the front')
       nfront = nfront + 1
       front_k(:,nfront) = 2.0d0*dpi*k
 
@@ -1439,7 +1933,8 @@ contains
     if (iit == 0) then
        open(newunit=unit, file=trim(base_filename)//'_front.dat', &
           access='stream', form='unformatted', status='replace')
-       if (nfront == 2 .and. all(front_k(2,:) == 0.0d0)) then
+       if (nfront == 2 .and. all(front_k(2,:) == 0.0d0) .and. &
+          abs(front_k(1,2) - 2.0d0*front_k(1,1)) < 1.0d-9*abs(front_k(1,1))) then
           write(unit) dble(nup), dble(nwin), dble(nv), dx_finest, front_k(1,1), &
              x_start, u2, xprobmin1, front_dt
        else

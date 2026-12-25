@@ -31,6 +31,10 @@ Everything is computed in the normal incidence frame of the shock and
 returned in the frame of the run: the wall (downstream rest) frame of
 shock_wall or the shock frame of shock_frame, which shock_rh.py reads from
 the par files (--frame overrides it). Needs numpy and f90nml.
+
+Turbulence rebuilds the turbulence in the inflow of a shock_wall run with
+turb_nmodes > 0 from the list of its waves, which leaves out those of
+wave_mode; each of them has the same response.
 """
 
 import argparse
@@ -141,14 +145,29 @@ def fast_slow_speeds(rho, p, b, gamma, n):
 def eigenmode(rho, p, b, gamma, kv, mode, s):
     """Phase speed c >= 0 in the plasma frame and the eigenvector (drho, dv,
     dp, dB) of a mode with wave vector kv, its phase moving along s*kv
-    (s = +-1), normalised to |dv| = c (drho = rho for the entropy mode).
-    The same formulas as upstream_eigenmode in mod_usr.fpp."""
+    (s = +-1), normalised to |dv| = c (drho = rho for the entropy mode): the
+    same as checked_eigenmode in mod_usr.fpp"""
+    c, dq, along_b = closed_form(rho, p, b, gamma, kv, mode, s)
+    if along_b and mode in ('fast', 'slow'):
+        # their weights come from round-off here
+        q, om = np.array([rho, 0, 0, 0, p, *b], dtype=float), s * c * np.linalg.norm(kv)
+        r = matrix(q, gamma, kv) @ dq - om * dq
+        if np.abs(r).max() > 1e-10 * abs(om) * np.abs(dq).max():
+            c, dq, _ = closed_form(rho, p, b, gamma, kv, mode, s, pure_along_b=True)
+    return c, dq
+
+
+def closed_form(rho, p, b, gamma, kv, mode, s, pure_along_b=False):
+    """c and dq by the formulas of upstream_eigenmode in mod_usr.fpp, and
+    whether k is along B. pure_along_b: the faster of the pure sound and
+    Alfven waves along B is then the fast wave"""
     b = np.asarray(b, dtype=float)
     kv = np.asarray(kv, dtype=float)
     n = kv / np.linalg.norm(kv)
     bn = b @ n
     bt = b - bn * n
-    if np.linalg.norm(bt) > 1e-12 * max(np.linalg.norm(b), 1e-300):
+    along_b = not np.linalg.norm(bt) > 1e-12 * max(np.linalg.norm(b), 1e-300)
+    if not along_b:
         et = bt / np.linalg.norm(bt)
     else:
         # k along B: the transverse polarisation is free; take the part of
@@ -164,6 +183,10 @@ def eigenmode(rho, p, b, gamma, kv, mode, s):
         als = math.sqrt(max(cf2 - a2, 0.0) / (cf2 - cs2))
     else:
         af, als = 1.0, 0.0
+    if along_b and pure_along_b:
+        # equal speeds: the sound wave, whatever the round-off
+        ca2 = (b @ b) / rho
+        af, als, cf2, cs2 = (1.0, 0.0, a2, ca2) if a2 >= ca2 * (1 - 1e-9) else (0.0, 1.0, ca2, a2)
     sg = 1.0 if bn >= 0 else -1.0
     sr = math.sqrt(rho)
     dq = np.zeros(8)
@@ -184,14 +207,14 @@ def eigenmode(rho, p, b, gamma, kv, mode, s):
         dq[1:4] = -s * sg * eg
         dq[5:8] = sr * eg
     elif mode == 'entropy':
-        return 0.0, np.array([rho, 0, 0, 0, 0, 0, 0, 0], dtype=float)
+        return 0.0, np.array([rho, 0, 0, 0, 0, 0, 0, 0], dtype=float), along_b
     else:
         raise ValueError(mode)
     vnorm = np.linalg.norm(dq[1:4])
     if c < 1e-8 * math.sqrt(cf2) or vnorm == 0:
         raise ValueError(f'the {mode} mode does not propagate along this k '
                          '(k normal to B?)')
-    return c, dq * (c / vnorm)
+    return c, dq * (c / vnorm), along_b
 
 
 # ---------------------------------------------------------------------------
@@ -207,7 +230,8 @@ class IncidentWave:
         mesh = par.get('meshlist', {})
         self.mode = str(usr['wave_mode']).strip().lower()
         if self.mode not in MODES:
-            raise ValueError(f"wave_mode = '{self.mode}': nothing to analyse")
+            raise ValueError(f"wave_mode = '{self.mode}': nothing to analyse" + (
+                ' (the inflow carries turbulence: see Turbulence)' if usr.get('turb_nmodes') else ''))
         self.amp = float(usr['wave_amp'])
         self.s = int(usr['wave_dir'])
         self.ly = (float(mesh.get('xprobmax2', 1.0)) - float(mesh.get('xprobmin2', 0.0)))
@@ -267,6 +291,72 @@ class IncidentWave:
             ('|dB|/|B1|', f'{np.linalg.norm(self.dq[5:8]) / bmag:.4e}'),
         ]
         return '\n'.join(f'{a:>36s}  {b}' for a, b in rows)
+
+
+class Turbulence:
+    """The waves of a shock_wall run with turb_nmodes > 0, from the list the
+    run writes, <base_filename>_turb.txt. Wave n is dq[n] cos(2 pi k[n].x -
+    omega[n] t + phase[n]) in the wall frame, phase in degrees.
+
+    One entry per wave: family (one of MODES), k (n, 3), amp, phase, vph,
+    vgx, omega and dq (n, 8). q0 is the uniform upstream state, params the
+    parameters of the draw."""
+
+    def __init__(self, path):
+        with open(path) as f:
+            head = [line[1:].split() for line in f if line.startswith('#')]
+        self.params = {k: int(v) for k, v in zip(head[1][::2], head[1][1::2])}
+        v = [float(a) for a in head[2][5:]]
+        self.params.update(zip(head[2][:4], v), turb_mix=v[4:])
+        v = [float(a) for a in head[3][1:]]
+        self.q0, self.gamma = np.array(v[:8]), v[8]
+        t = np.loadtxt(path, ndmin=2)
+        self.family = [MODES[int(f) - 1] for f in t[:, 0]]
+        self.k, self.dq = t[:, 1:4], t[:, 9:17]
+        self.amp, self.phase, self.vph, self.vgx, self.omega = t[:, 4:9].T
+
+    def __len__(self):
+        return len(self.amp)
+
+    def state(self, x, y, z, t):
+        """The uniform upstream state plus the turbulence, in primitive
+        variables, at points (x, y, z) and time t, shape (..., 8)"""
+        x, y, z = np.broadcast_arrays(x, y, z)
+        q = np.broadcast_to(self.q0, x.shape + (8,)).copy()
+        for k, om, ph, dq in zip(self.k, self.omega, self.phase, self.dq):
+            arg = 2 * math.pi * (k[0] * x + k[1] * y + k[2] * z) - om * t + math.radians(ph)
+            q += np.cos(arg)[..., None] * dq
+        return q
+
+    def lines(self, x, t):
+        """The distinct (k_y, k_z)/2 pi, shape (l, 2), and the complex
+        amplitude at each x of the waves on them, (l, len(x), 8): the
+        perturbation is the real part of their sum over l times exp(2 pi i
+        (k_y y + k_z z))"""
+        x = np.atleast_1d(np.asarray(x, dtype=float))
+        kt, line = np.unique(self.k[:, 1:], axis=0, return_inverse=True)
+        a = self.dq * np.exp(1j * (np.radians(self.phase) - self.omega * t))[:, None]
+        out = np.zeros((len(kt), len(x), 8), dtype=complex)
+        for n, i in enumerate(line.ravel()):
+            out[i] += np.exp(2j * math.pi * self.k[n, 0] * x)[:, None] * a[n]
+        return kt, out
+
+    def on_grid(self, x, y, z, t):
+        """state on the grid of the 1D arrays x, y and z, (nx, ny, nz, 8)"""
+        kt, a = self.lines(x, t)
+        q = np.zeros((len(x), len(y), len(z), 8))
+        for (ky, kz), al in zip(kt, a):
+            e = np.exp(2j * math.pi * (ky * np.asarray(y)[:, None] + kz * np.asarray(z)))
+            q += (al[:, None, None, :] * e[None, :, :, None]).real
+        return q + self.q0
+
+    def wave(self, n, sol, par):
+        """Wave n as the IncidentWave of the shock sol of a run with the
+        parameters par"""
+        usr = dict(par.get('usr_list', {}), wave_mode=self.family[n], wave_dir=1,
+                   wave_amp=self.amp[n], wave_k=self.k[n].tolist(),
+                   wave_phase=self.phase[n], wave_front=1.0e30)
+        return IncidentWave(sol, dict(par, usr_list=usr))
 
 
 # ---------------------------------------------------------------------------
