@@ -759,9 +759,11 @@ class SwitchOn:
     The forcing exp(-i omega_N t) H(t) has the Laplace transform i/(omega -
     omega_N); the response is the Bromwich integral of that times Response,
     on Im omega = sigma, sampled uniformly in Re omega over omega_N +- span
-    |omega_N|. The sampling makes the result periodic in t with period
-    2.5 tmax, and sigma = alias/period damps the periodic copies by
-    exp(-alias): use it up to t = tmax.
+    |omega_N|, or +- span k_t if that is more: a wave can be almost at rest
+    in the NIF, and the response has the frequencies of all waves with k_t
+    (velocities of order one, as rho1 = p1 = 1). The sampling makes the
+    result periodic in t with period 2.5 tmax, and sigma = alias/period damps
+    the periodic copies by exp(-alias): use it up to t = tmax.
 
     nu > 0 damps the shock's response at the rate nu, as a scheme damps the
     waves it carries: the response at omega is the undamped one at omega +
@@ -776,7 +778,7 @@ class SwitchOn:
         period = 2.5 * tmax
         self.dw = 2 * math.pi / period
         self.sigma = alias / period
-        m = int(math.ceil(span * abs(inter.omega_n) / self.dw))
+        m = int(math.ceil(span * max(abs(inter.omega_n), np.linalg.norm(inter.kt)) / self.dw))
         self.n = np.arange(-m, m + 1)
         om = inter.omega_n + self.n * self.dw + 1j * (self.sigma + nu)
         resp = Response(inter)
@@ -800,10 +802,10 @@ class SwitchOn:
     def field(self, ts, xn, family=None, taper=0.25, chunk=256):
         """q(t, x_N) at the times ts and distances xn >= 0 behind the shock,
         shape (len(ts), len(xn), 8); with family (a FAMILIES name) only that
-        family's modes. A Gaussian taper of width taper span |omega_N| in
-        frequency removes the Gibbs ripples of the truncated integral at the
-        mode fronts, smoothing them over a time of order 1/(taper span
-        omega_N), far below a wave period."""
+        family's modes. A Gaussian taper of width taper times the range of
+        frequencies removes the Gibbs ripples of the truncated integral at
+        the mode fronts, smoothing them over a time of order one over that
+        width, far below a wave period."""
         ts = np.atleast_1d(np.asarray(ts, dtype=float))
         xn = np.atleast_1d(np.asarray(xn, dtype=float))
         w = self.f * np.exp(-(self.n / (taper * self.n.max()))**2) * self.dw / (2 * math.pi)
