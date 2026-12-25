@@ -577,9 +577,11 @@ Lessons for runs like these:
   zero cell size with `emission.to_zero`: only the front's part of it, with
   the waves' damping added back, is of first order.
 - The ceiling rule (`ceiling.py`): at θ_c the ripple's slope k_y|ζ| grows to
-  what the linear theory has at σ_tr = 1. The fourth batch (`wice4/`) tests
-  it at θ_Bn = 45°, M_A = 4.1, 4.75 and 8, and at 80°, M_A = 3; the records of
-  the fronts are enough to read it (`ceiling.py RUN`).
+  what the linear theory has at σ_tr = 1. The fourth batch (`wice4/`) tested
+  it at θ_Bn = 45°, M_A = 4.1, 4.75 and 8, and at 80°, M_A = 3 (`ceiling.py
+  RUN`, from the records of the fronts): confirmed within 15%, but for
+  M_A = 4.75, undecided at 1.18. It marks the end of the fast growth, not a
+  maximum: compare shocks at the same σ_tr (`ceiling_age.py`).
 - Read a front behind which a wave breaks with `ceiling.displacement`, whose
   wave amplitudes change with the distance from the front. The constant ones
   of `emission.decompose` give up to 10% less there (64 cells).

@@ -572,6 +572,7 @@ python ceiling.py --control --workers 5     # the model against runs that exist:
 python predict_wice4.py --workers 5         # before the runs: wice4_predictions.txt and .json, read-only
 wice4/submit_all.sh                         # on wICE, once the third batch's GPU test has passed
 python ceiling.py wice_ac_m41_n128 ...      # the runs against the predictions, by their reading rule
+python ceiling_age.py --workers 5           # after the runs, against the steepening age: ceiling_age.txt, .png
 ```
 
 - **Before the batch**, at 64 cells: without a wave the four shocks stay flat
@@ -588,6 +589,50 @@ python ceiling.py wice_ac_m41_n128 ...      # the runs against the predictions, 
   amplitudes change with the distance from it (`ceiling.displacement`):
   constant ones, as in `emission.decompose`, give up to 10% less at 64 cells.
   The last two periods of a record are left out.
+
+### What the fourth batch showed
+
+By the frozen reading rule the ceiling rule is **confirmed at three shocks and
+undecided at M_A = 4.75**, 1.18 of the rule against a limit of 1.15. It fails
+nowhere. Largest slopes over ε at 128 cells, in brackets over the rule:
+
+| θ_Bn | M_A | rule | run | 64 cells | model | without the front's own steepening | verdict |
+|---|---|---|---|---|---|---|---|
+| 45° | 4.1 | 2.07 | 2.30 (1.11) | (1.15) | 2.07 | 2.34 | confirmed |
+| 45° | 4.75 | 1.96 | 2.31 (1.18) | (1.22) | 2.00 | 2.29 | undecided |
+| 45° | 8 | 1.37 | 1.54 (1.13) | (1.20) | 1.42 | 1.72 | confirmed |
+| 80° | 3 | 1.06 | 1.19 (1.12) | (1.17) | 1.10 | 1.10 | confirmed |
+
+- **Which model fits where.** At M_A = 4.1 and 4.75 the one without the
+  front's own steepening, within 2%; at M_A = 8 the run is about halfway
+  between the two; at 80° both are 8% too low, which is not explained.
+- **The executable.** All eight runs used the one that passed the third
+  batch's GPU test: their copies have its MD5,
+  `a1e90eb85f9b10f3d0e7d536acc018e2`.
+
+**Against the steepening age: an analysis made after the runs**
+(`ceiling_age.py`), which leaves the verdicts as they are. The age σ_tr is the
+time integral of the trapped wave's measured amplitude, 1 when it breaks. Shocks
+are to be compared at the same age, as the runs end at different ones. The
+slope over the rule, ε = 0.01:
+
+| σ_tr | 1 | 1.5 | 2 | 2.5 | end of the run | linear theory there |
+|---|---|---|---|---|---|---|
+| 45°, M_A 3 (64 cells) | 0.92 | 0.95 | 0.95 | 0.96 | 1.02 at 3.9 | 1.52 |
+| 45°, M_A 4.1 | 0.92 | 0.98 | 1.02 | 1.04 | 1.10 at 4.1 | 1.87 |
+| 45°, M_A 4.75 | 0.94 | 1.02 | 1.06 | 1.10 | 1.18 at 4.4 | 1.99 |
+| 45°, M_A 8 | 0.93 | 0.98 | 1.01 | 1.02 | 1.11 at 4.4 | 2.09 |
+| 80°, M_A 3 | 0.95 | 1.01 | 1.05 | 1.10 | 1.11 at 2.8 | 1.52 |
+
+- **The rule marks the end of the fast growth, not a maximum.** When the wave
+  breaks all five are at 0.92 to 0.95 of it. After that they creep on, by 0.10
+  to 0.24 of the rule to the end of the run, and part of the 11 to 18% above
+  the rule is this creep.
+- **The amplitude**, on the M_A = 3 shock: at σ_tr = 1 the slope is 0.95, 0.93,
+  0.92 and 0.89 of the rule at ε = 0.0025, 0.005, 0.01 and 0.02. At 0.02 it
+  then falls, to 0.81 at σ_tr = 2.3. All but 0.01 are read from snapshots,
+  which give ages 4 to 8% and slopes up to 4% lower than the record of the
+  front.
 
 ## Two waves at once
 
