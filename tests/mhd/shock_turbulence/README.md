@@ -1,0 +1,122 @@
+# shock_turbulence: many fast waves in front of the shock
+
+A study, not part of any test suite. The θ_Bn = 45°, M_A = 3 shock of
+[`shock_wall`](../shock_wall/README.md) runs into many fast waves at once.
+[`shock_wave_pilot`](../shock_wave_pilot/README.md) found that one critical
+wave ripples the front up to a ceiling, where the trapped wave behind the
+front breaks, and that two critical waves that run the same way along the front
+share one. Here: does each k_y of a rippled front level off at its own ceiling,
+or do the waves share one, when there are seven of them, and in isotropic
+turbulence?
+
+| run | inflow | rms amplitude |
+|---|---|---|
+| `seven` | seven fast waves at the critical angle θ_c = 79.36°, all along the same k, k_y = 2πm/L with m = 2 to 8, amplitudes ∝ k^(−1/3) (a k^(−5/3) spectrum). **Their phases were chosen** (below) | 0.01 |
+| `strong` | turbulence: 500 fast waves, `turb_seed = 1`, isotropic in the x–y plane, \|k\|/2π from 1.5/L to 8.5/L, k^(−5/3) | 0.01 |
+| `weak` | the same waves | 10⁻⁴ |
+| `alone` | the shortest of the seven by itself, same amplitude, phase and set-up: the control | 0.0031 |
+
+All are 2D, with a periodic y extent L = 0.85 and 64 cells per 0.1, the
+wavelength of m = 8.5 along y. The box is 2.5 × 0.85 (1600 × 544 × 4 cells); the
+front starts at x = 1.9 and is 0.19 from the inflow at the end, t = 1.2. The
+amplitude is |δv| over the phase speed, and the rms amplitude the root of
+Σ a²/2, as `turb_amp` in shock_wall. "Line m" is k_y = 2πm/L.
+
+σ is the share of its time to breaking that a wave has behind it: its gradient
+has grown by 1/(1 − σ), and at σ = 1 it breaks.
+
+## The phases of the seven waves were chosen
+
+The seven waves run the same way at the same speed, so their sum is one wave,
+which steepens as a whole. With random phases it breaks before it reaches the
+shock in 28% of the draws, and its σ there has a median of 0.92. The runs are
+about the waves behind the front, so the phases are the first of 4000 random
+sets (numpy `default_rng(11)`) for which σ at the front is at most 0.72, that of
+the pilot's single wave of amplitude 0.01 and wavelength 0.1: set 10, σ = 0.675.
+4.3% of the sets pass. The ripple took no part in the choice.
+
+What random phases would do, by the model below: 0.77 of the linear ripple on
+lines 5 to 8 together (0.70 to 0.84 for the first twelve sets) against 0.71 for
+the chosen ones, and 0.91 (0.78 to 1.02) against 0.97 on lines 2 to 4. A single
+one of the lines 5 to 8 varies by a factor of 2 to 3 from set to set.
+
+## What to expect
+
+[`expectations.txt`](expectations.txt) has the numbers that `expect.py` made
+before the runs. The ripple is k_y|ζ|, rms over t = 0.6 to 1.1; "share" is its
+ratio to the linear theory for the field that arrives.
+
+- **`seven`: one ceiling for all.** Each of the waves sends a fast wave behind
+  the front that stays there and runs along it. These run the same way at the
+  same speed, so they steepen together, and the sum breaks when their gradients
+  together have had the time. It becomes a sawtooth with the period of the
+  long waves, in which the short ones lose most. Shares: 0.94, 1.03, 0.94, 0.95
+  on lines 2 to 5 and 0.61, 0.59, 0.46 on lines 6 to 8.
+- **`alone`:** line 8 has the share 0.92 by itself, twice that among the seven.
+  Had each wave a ceiling of its own, lines 2 to 8 would all have 0.99 to 0.92.
+- **`strong`: no ceiling, but steep waves.** Few waves in isotropic turbulence
+  are within the few degrees around the critical angle that feed the trapped
+  wave, and those have random phases: its σ reaches 0.24 (along +y) and 0.31
+  (−y) by t = 1.2. Every line should follow the linear theory for what arrives,
+  to 2% in the rms. What arrives is not 100 times `weak`, though: all waves
+  together steepen on their way in, to σ = 0.61 at the front, where the
+  gradient is 2.5 times the initial one. By an estimate to second order that
+  changes the arriving field by a few percent on lines 1 and 2 and by 10 to 30%
+  on the others. At `turb_amp` = 0.0165 the first wave would break before the
+  front, so in turbulence of this width that comes before a ceiling of the
+  ripple.
+- **`weak`:** linear.
+
+The model is that of the pilot (`ceiling.py`), with all waves as harmonics of a
+base wave of wavelength L. It leaves out the front's own quadratic terms, which
+changed the ripple by 5 to 20% there.
+
+## Checks
+
+- **The upstream** (`inflow`: `turb_amp` = 10⁻⁴, 500 waves, 64 cells per
+  shortest wave; `inflow.py`) at t = 0.5 over 0.57 from the inflow: rms
+  difference from the exact sum 0.0027 of its rms, 0.0009 next to the inflow and
+  0.0044 at the far end. Amplitude over the exact one in six bands of |k|:
+  1.0000 to 0.9999, 0.9995 and 0.9988 for the shortest, with a phase lag of up
+  to 0.4°.
+- **The spectrum:** share of a² on lines 0 to 8, drawn against the isotropic
+  k^(−5/3): 0.114 0.287 0.283 0.135 0.077 0.049 0.029 0.019 0.008 against 0.118
+  0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. The run keeps the energy of
+  each line to 0.9998 (line 0) to 0.9967 (line 8).
+- **div B** over |k||δB|: rms 0.001, largest 0.015.
+- **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block
+  sizes give the same bits.
+- **One wave** of the turbulence against the same wave given explicitly
+  (`wave_*`), for all four kinds: the same to 4·10⁻¹⁴ at t = 0.1. Without
+  turbulence the tests of shock_wall give the same bits as before.
+- **Cost** on the box of the runs, in CPU time per step on one rank: 5.0 s
+  without waves, 5.1, 5.3 and 5.5 s with 50, 200 and 500. The finite-volume
+  update takes 90 to 95% of it; the waves cost about 1 ms each, for the 58,000
+  ghost cells of the inflow that a step fills (three stages, three layers). In
+  parallel only the ranks with inflow blocks pay it.
+- **The linear theory** (`fronts.Theory`, one integral per line) against the
+  sum of the `SwitchOn` responses of all 500 waves: 0.02 on line 1, 0.005 on
+  line 2 and 0.001 on the others, rms over t = 0.05 to 1.2. The rest on line 1
+  is how both treat [n·B] = 0 at the start, when the waves fill the upstream up
+  to the front; over t = 0.6 to 1.1 it is 0.005.
+
+## Run
+
+With `AGILE_DIR` set and the venv active:
+
+```bash
+./run_study.sh                    # the four runs, one after another: 2 to 2.5 h each on 6 cores
+python fronts.py > results.txt    # the tables, and the figure ripple.png
+./run_study.sh inflow half        # the runs of the checks
+python inflow.py ../output/shock_turbulence/inflow
+```
+
+- `make_runs.py` writes the par files. `fv_face_flux = 'shared'`,
+  `fv_max_batch = 1` and blocks of 64 × 32 × 4 give the same bits as the
+  defaults in half the time on a CPU.
+- `fronts.py` reads the record of the front. Per line it gives the ripple, and
+  the linear theory for the field that arrives, recorded 8 cells ahead of the
+  front and carried to it by the linearised equations. The theory for all waves
+  of a line together is one integral over the frequency, so nothing has to tell
+  60 waves on one line apart.
+- `inflow.py` compares the upstream plasma with the exact sum of the waves.

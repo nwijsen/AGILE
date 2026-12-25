@@ -1,0 +1,60 @@
+Expectations for the runs with many waves in front of the shock (README.md), made before the runs:
+2026-12-26 00:07, by expect.py (git blob 802e0504ffd4057aaf98b7895ad2a70b48310ece), make_runs.py (5bdc9e8d43963ca6c2fbb33932515ac676c88123)
+
+theta_Bn = 45, M_A = 3, 2D, 64 cells per 0.1, y extent L = 0.85, the front from x = 1.9 to 0.19 at t = 1.2.
+
+SEVEN WAVES, all along k at 79.361 degrees from the normal, the critical angle for +y, k_y = m/L
+
+  line m                     2         3         4         5         6         7         8
+  amplitude           0.006862  0.005995  0.005446  0.005056  0.004758  0.004520  0.004323
+  phase (degrees)     289.8490   68.4612   33.4445    6.4663  105.4710  261.7602  177.5444
+
+THE PHASES WERE CHOSEN. The seven waves run the same way at the same speed, so their sum is one wave that steepens as a whole,
+and for random phases it often breaks before it reaches the shock. The rule: of 4000 random sets (numpy default_rng(11),
+uniform) the first whose sigma at the front is at most 0.72, that of a single wave of amplitude 0.01 and wavelength 0.1
+(0.719), the strong wave of the pilot. That is set 10, sigma 0.675. No ripple entered the choice.
+Of all sets 4.3% pass; sigma has the median 0.92, 5 to 95% 0.73 to 1.19, and 28% break before the front.
+
+The ripple, rms over t = 0.6 to 1.1 of k_y |zeta| over the rms amplitude 0.01:
+  line m                                    2      3      4      5      6      7      8    5-8    2-4
+  linear theory for what arrives        1.136  1.230  1.372  1.293  1.262  1.295  0.852
+  with the trapped wave steepening      1.066  1.270  1.283  1.231  0.775  0.763  0.391
+  share: the second over the first      0.939  1.033  0.935  0.952  0.614  0.589  0.459  0.709  0.969
+     t = 0.2 to 0.4                     0.994  1.028  0.984  1.012  0.946  0.965  0.865  0.951  1.001
+     t = 0.4 to 0.6                     0.981  1.042  0.975  0.998  0.849  0.859  0.733  0.875  0.998
+     t = 0.6 to 0.8                     0.959  1.042  0.955  0.975  0.703  0.691  0.573  0.774  0.984
+     t = 0.8 to 1.05                    0.932  1.030  0.925  0.945  0.563  0.552  0.400  0.683  0.962
+  share of each wave by itself          0.994  0.986  0.975  0.962  0.947  0.932  0.917
+
+  Other phases, the first 12 random sets: the share
+  median                                0.944  0.889  0.848  0.824  0.786  0.646  0.762  0.773  0.912
+  lowest                                0.717  0.763  0.683  0.503  0.476  0.312  0.459  0.696  0.778
+  highest                               1.074  1.149  0.961  1.066  0.948  0.997  0.906  0.837  1.022
+
+  Other phases, the next 12 sets that pass the rule: the share
+  median                                1.019  0.973  0.870  0.785  0.629  0.791  0.667  0.761  0.954
+  lowest                                0.833  0.777  0.729  0.343  0.379  0.550  0.238  0.656  0.854
+  highest                               1.117  1.104  1.056  1.022  1.029  1.063  0.866  0.882  1.006
+  (the model carries waves on that broke before the front with the damping of the scheme)
+
+THE CONTROL, line 8 by itself with the same amplitude and phase: sigma 0.30 at the front, k_y |zeta| over
+the rms of the seven 1.209, linear 1.318, share 0.917; among the seven 0.459
+
+TURBULENCE: 500 fast waves, turb_seed = 1, |k|/2 pi from 1.7647 to 10.0000, spectrum
+|k|^-1.6667; the numbers are for turb_amp = 0.01 (run strong), and sigma is 100 times smaller for run weak
+
+Largest sigma of the waves as they reach the front: 0.61, at t = 0.74, in the direction 115 degrees from the
+normal: the gradient grows by 2.5 there. The first wave would break before the front at turb_amp = 0.0165.
+  by t =    0.2   0.4   0.6   0.8   1.0   1.2
+           0.19  0.35  0.38  0.61  0.61  0.61
+
+Largest sigma of the waves trapped behind the front by t = 1.2: 0.24 for those that run along +y, 0.31 along -y
+(over 0 to 0.3 behind the front). At 1 they would break and the ripple would stop following the linear theory.
+
+The ripple, rms over t = 0.6 to 1.1 of k_y |zeta| over turb_amp:
+  line k_y L/2 pi                           1      2      3      4      5      6      7      8
+  linear theory, waves as they start    0.305  0.368  0.534  0.365  0.274  0.281  0.169  0.154
+  with the trapped waves steepening     0.303  0.373  0.533  0.373  0.274  0.282  0.169  0.155
+  share: the second over the first      0.993  1.015  0.997  1.020  1.000  1.006  0.999  1.003
+  rms of the difference over the first  0.015  0.035  0.026  0.056  0.047  0.096  0.127  0.160
+  (the linear ripple by the two halves of the model agrees to 3e-03)
