@@ -731,6 +731,9 @@ def main():
     if args.save:
         import matplotlib
         matplotlib.use('Agg')
+    n = shock_waves.n_waves(shock_waves.read_par(args.i))
+    if n > 1:
+        raise SystemExit(f'the inflow of this run carries {n} waves; plot_waves.py compares a run with one')
     sol, wave, inter = shock_waves.from_files(args.i, args.frame)
     reflected = (args.reflected == 'yes' if args.reflected
                  else sol.frame == 'shock')

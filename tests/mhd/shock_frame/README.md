@@ -28,8 +28,8 @@ shock emits leaves the domain.
 The outflow boundary is zero-gradient (`typeboundary_max1 = 8*'cont'`), and
 the sponge layer is a user source term, so `agile.par` sets
 `mhd_source_usr = T`. The waves of `shock_wall` (`wave_mode`, `wave_amp`,
-`wave_k`, `wave_dir`, `wave_front`, ...) work the same here; see the top of
-`mod_usr.fpp` for the physics.
+`wave_k`, `wave_dir`, `wave_front`, ..., several at once too) work the same
+here; see the top of `mod_usr.fpp` for the physics.
 
 ## Run
 

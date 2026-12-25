@@ -1,6 +1,6 @@
 """Linear theory of a small wave hitting the shock_wall or shock_frame shock.
 
-The inflow of a shock_wall or shock_frame run can carry one linear eigenmode
+The inflow of a shock_wall or shock_frame run can carry linear eigenmodes
 of the upstream plasma toward the shock (&usr_list wave_mode, see
 mod_usr.fpp). In
 the linear limit the shock answers with a displacement, a ripple when the
@@ -8,7 +8,8 @@ wave has a wave vector along the shock surface, and sends six modes into
 the downstream plasma: entropy, the two Alfven waves, the two slow waves and
 the fast wave running away from the shock. Some of them can be evanescent
 (complex k_x), confined to the shock. The upstream plasma, super-fast in the
-shock frame, carries nothing back.
+shock frame, carries nothing back. Several waves add up, so each is taken on
+its own (one_wave).
 
 This script reproduces the incident wave exactly as mod_usr.fpp injects it,
 finds the downstream modes from the dispersion relation at the frequency
@@ -44,6 +45,24 @@ WAVE_DEFAULTS = dict(wave_mode='none', wave_amp=1.0e-2, wave_k=[4.0, 0.0, 0.0],
                      wave_dir=1, wave_phase=0.0, wave_front=1.0e30,
                      wave_width=0.0)
 MODES = ('fast', 'alfven', 'slow', 'entropy')
+
+
+def n_waves(par):
+    """How many waves the inflow of a run with these parameters carries"""
+    modes = np.atleast_1d(par.get('usr_list', {}).get('wave_mode', 'none'))
+    return next((i for i, m in enumerate(modes) if str(m).strip().lower() in ('none', '')), len(modes))
+
+
+def one_wave(par, n=0):
+    """The parameters of a run with only wave n (from 0) of those its inflow
+    carries: the wave_* of &usr_list hold one value per wave, wave_k three"""
+    usr = dict(par.get('usr_list', {}))
+    for key, default in WAVE_DEFAULTS.items():
+        m = np.size(default)
+        v = np.ravel(usr.get(key, default))[m * n:m * (n + 1)].tolist()
+        v += np.ravel(default).tolist()[len(v):]
+        usr[key] = v if m > 1 else v[0]
+    return dict(par, usr_list=usr)
 
 
 # ---------------------------------------------------------------------------
@@ -180,11 +199,11 @@ def eigenmode(rho, p, b, gamma, kv, mode, s):
 # ---------------------------------------------------------------------------
 
 class IncidentWave:
-    """The wave the inflow carries, in the frame of the run:
-    dq(x, t) = dq0 cos(k.x - omega t + phi0) times the front envelope."""
+    """The wave the inflow carries (its wave n, from 0), in the frame of the
+    run: dq(x, t) = dq0 cos(k.x - omega t + phi0) times the front envelope."""
 
-    def __init__(self, sol, par):
-        usr = dict(WAVE_DEFAULTS, **par.get('usr_list', {}))
+    def __init__(self, sol, par, n=0):
+        usr = one_wave(par, n)['usr_list']
         mesh = par.get('meshlist', {})
         self.mode = str(usr['wave_mode']).strip().lower()
         if self.mode not in MODES:
@@ -193,10 +212,7 @@ class IncidentWave:
         self.s = int(usr['wave_dir'])
         self.ly = (float(mesh.get('xprobmax2', 1.0)) - float(mesh.get('xprobmin2', 0.0)))
         self.lz = (float(mesh.get('xprobmax3', 1.0)) - float(mesh.get('xprobmin3', 0.0)))
-        kc = np.zeros(3)
-        kin = np.atleast_1d(np.asarray(usr['wave_k'], dtype=float))
-        kc[:kin.size] = kin
-        self.kvec = 2 * math.pi * kc
+        self.kvec = 2 * math.pi * np.array(usr['wave_k'], dtype=float)
         self.phi0 = math.radians(float(usr['wave_phase']))
         self.rho, self.p = sol.rho1, sol.p1
         self.b = np.array([sol.bx, sol.by1, 0.0])
@@ -879,22 +895,31 @@ def switch_on_summary(inter, tmax, n=10, tol=0.1):
     return '\n'.join(out)
 
 
-def critical_angle(par, step=0.25, iterations=50):
-    """The angle of incidence of a fast wave (k in the x-y plane, degrees)
-    above which a mode the shock transmits is evanescent: the transmitted
-    fast wave's group velocity along the normal has gone to zero. The first
-    such angle in steps of step from 60 degrees, then bisection; returns the
-    last angle at which every transmitted mode still propagates."""
+def along(azimuth):
+    """The unit vector (y, z) along the shock at an azimuth in degrees: 0 is
+    +y, the direction of the field along the shock, 90 is +z"""
+    a = math.radians(azimuth)
+    return round(math.cos(a), 15), round(math.sin(a), 15)
+
+
+def critical_angle(par, azimuth=0.0, step=0.25, iterations=50):
+    """The angle of incidence of a fast wave (degrees, k along the shock at
+    the azimuth) above which a mode the shock transmits is evanescent: the
+    transmitted fast wave's group velocity along the normal has gone to zero.
+    The first such angle in steps of step from 60 degrees, then bisection;
+    returns the last angle at which every transmitted mode still
+    propagates."""
     sol = ShockSolution(par)
+    ey, ez = along(azimuth)
 
     def evanescent(ang):
         a = math.radians(ang)
         usr = dict(par.get('usr_list', {}), wave_mode='fast', wave_dir=1,
-                   wave_k=[math.cos(a), math.sin(a), 0.0])
+                   wave_k=[math.cos(a), math.sin(a) * ey, math.sin(a) * ez])
         inter = Interaction(sol, IncidentWave(sol, dict(par, usr_list=usr)))
         return any(m['vgx'] is None for m in inter.modes)
 
-    hi = next(a for a in np.arange(60.0, 90.0, step) if evanescent(a))
+    hi = next(a for a in np.arange(60.0, 180.0, step) if evanescent(a))
     lo = hi - step
     for _ in range(iterations):
         mid = 0.5 * (lo + hi)
@@ -972,9 +997,11 @@ def plot_sweep(sol, angles, ripple, amps, evan, mode, plane):
     return fig
 
 
-def from_files(files, frame=None, **override):
-    par = read_par(files)
-    par.setdefault('usr_list', {}).update(override)
+def from_files(files, frame=None, n=0, **override):
+    """The shock of a run, its wave n (from 0) and the response to that.
+    override: other values for some of &usr_list, of that wave for wave_*"""
+    par = one_wave(read_par(files), n)
+    par['usr_list'].update(override)
     sol = ShockSolution(par, frame)
     wave = IncidentWave(sol, par)
     return sol, wave, Interaction(sol, wave)
@@ -984,6 +1011,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('-i', action='append', required=True, metavar='PAR',
                     help='a par file of the run; repeat -i for each')
+    ap.add_argument('--wave', type=int, metavar='N',
+                    help='only wave N (from 1) of a run with several')
     ap.add_argument('--mode', choices=MODES, help='override wave_mode')
     ap.add_argument('--k', nargs=3, type=float, metavar=('KX', 'KY', 'KZ'),
                     help='override wave_k (wave vector / 2 pi)')
@@ -1012,7 +1041,7 @@ def main():
         import matplotlib.pyplot as plt
         files = args.i
         par = read_par(files)
-        mode = args.mode or dict(WAVE_DEFAULTS, **par.get('usr_list', {}))['wave_mode']
+        mode = args.mode or one_wave(par, (args.wave or 1) - 1)['usr_list']['wave_mode']
         if 'theta_bn' in override or 'mach_a' in override:
             raise SystemExit('--sweep: set theta_bn and mach_a in a par file')
         res = sweep(files, mode, args.sweep, args.dir or 1)
@@ -1023,15 +1052,22 @@ def main():
         else:
             plt.show()
         return
-    sol, wave, inter = from_files(args.i, args.frame, **override)
-    print(sol.summary())
-    print('  ---- incident wave ----')
-    print(wave.summary())
-    print('  ---- linear response of the shock ----')
-    print(inter.summary())
-    if args.switch_on:
-        print()
-        print(switch_on_summary(inter, args.switch_on))
+    nw = max(n_waves(read_par(args.i)), 1)
+    if args.wave and not 1 <= args.wave <= nw:
+        raise SystemExit(f'--wave {args.wave}: the inflow carries {nw}')
+    if nw > 1 and not args.wave and set(override) & set(WAVE_DEFAULTS):
+        raise SystemExit(f'the inflow carries {nw} waves: --mode, --k and --dir need --wave')
+    for n in [args.wave - 1] if args.wave else range(nw):
+        sol, wave, inter = from_files(args.i, args.frame, n, **override)
+        if n == 0 or args.wave:
+            print(sol.summary())
+        print('  ---- incident wave' + (f' {n + 1} of {nw}' if nw > 1 else '') + ' ----')
+        print(wave.summary())
+        print('  ---- linear response of the shock ----')
+        print(inter.summary())
+        if args.switch_on:
+            print()
+            print(switch_on_summary(inter, args.switch_on))
 
 
 if __name__ == '__main__':

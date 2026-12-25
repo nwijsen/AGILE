@@ -32,14 +32,15 @@
 !> unit_temperature = t_up), so rho1 = p1 = 1 and the upstream beta is
 !> 2/B1**2. The defaults are the solar wind at 1 AU.
 !>
-!> Waves: the inflow can carry one linear eigenmode of the upstream plasma
+!> Waves: the inflow can carry linear eigenmodes of the upstream plasma
 !> (wave_mode = 'fast', 'alfven', 'slow' or 'entropy'),
 !> dq = wave_dq cos(k.x - omega t + phi0), k = 2 pi wave_k, from the
 !> closed-form MHD eigenvectors, checked against the linearised equations
-!> (set_wave). A wave vector along the shock ripples it. By default the wave
+!> (set_waves). A wave vector along the shock ripples it. By default a wave
 !> fills the upstream at t = 0; wave_front starts a train instead, moving at
-!> the group velocity. shock_waves.py gives the linear response of the shock
-!> and plot_waves.py compares a run with it.
+!> the group velocity. Up to nwave_max waves add up: the wave_* parameters
+!> take one value per wave, wave_k three. shock_waves.py gives the linear
+!> response of the shock and plot_waves.py compares a run with it.
 !>
 !> ripple_amp and ripple_k displace the shock at t = 0 to x_shock0 +
 !> ripple_amp cos(2 pi ripple_k y): without a wave, a free ripple. The field
@@ -51,9 +52,9 @@
 !> time_max with the exact one: the shock position and the averages of the
 !> primitive variables over the middle half of the downstream and upstream
 !> regions, to rh_tol, and stops the run (so the test fails) if any is off.
-!> With a wave, check_wave compares the shape of the upstream perturbation
-!> with the eigenvector instead, to wave_tol. write_profile = T writes the
-!> primitive variables along x at time_max.
+!> With waves, check_wave compares the shape of the upstream perturbation
+!> with their eigenvectors instead, to wave_tol, and the amplitude of each.
+!> write_profile = T writes the primitive variables along x at time_max.
 module mod_usr
   use mod_agile
   use mod_physics
@@ -91,26 +92,30 @@ module mod_usr
   double precision :: rh_tol = 1.0d-2
   !> at time_max, also write the profile along x to a text file
   logical :: write_profile = .false.
-  !> the wave the inflow carries: 'none', 'fast', 'alfven', 'slow', 'entropy'
-  character(len=20) :: wave_mode = 'none'
-  !> its amplitude: |dv| over the phase speed for fast, Alfven and slow
+  !> most waves the inflow can carry at once
+  integer, parameter :: nwave_max = 8
+  !> the waves the inflow carries: 'none', 'fast', 'alfven', 'slow', 'entropy'.
+  !> This and the next six hold one value per wave
+  character(len=20) :: wave_mode(nwave_max) = 'none'
+  !> the amplitude: |dv| over the phase speed for fast, Alfven and slow
   !> waves (the wave's Mach number), drho/rho1 for the entropy mode
-  double precision :: wave_amp = 1.0d-2
-  !> wave vector / 2 pi (wavelengths per unit length) along x, y, z; along y
-  !> and z a whole number of wavelengths must fit in the periodic domain
-  double precision :: wave_k(3) = [4.0d0, 0.0d0, 0.0d0]
+  double precision :: wave_amp(nwave_max) = 1.0d-2
+  !> wave vector / 2 pi (wavelengths per unit length) along x, y, z, by
+  !> default (4, 0, 0); along y and z a whole number of wavelengths must fit
+  !> in the periodic domain
+  double precision :: wave_k(3,nwave_max)
   !> +1: the phase moves along +k relative to the upstream plasma, -1:
   !> along -k. Either way the super-fast inflow carries it into the shock
-  integer :: wave_dir = 1
+  integer :: wave_dir(nwave_max) = 1
   !> phase at x = 0, t = 0 (degrees)
-  double precision :: wave_phase = 0.0d0
+  double precision :: wave_phase(nwave_max) = 0.0d0
   !> x of the front of the wave train at t = 0, from where it moves with the
   !> group velocity; the default fills the whole upstream region
-  double precision :: wave_front = 1.0d30
+  double precision :: wave_front(nwave_max) = 1.0d30
   !> width of the front (code units); 0 means one wavelength
-  double precision :: wave_width = 0.0d0
+  double precision :: wave_width(nwave_max) = 0.0d0
   !> check_wave: largest departure of the upstream perturbation at time_max
-  !> from the shape of the eigenvector, in units of wave_amp
+  !> from the shape of the eigenvectors, in units of the largest wave_amp
   double precision :: wave_tol = 2.0d-2
   !> amplitude of the initial displacement of the shock along x (code units)
   double precision :: ripple_amp = 0.0d0
@@ -139,20 +144,30 @@ module mod_usr
   !> upstream fast speed along the shock normal
   double precision :: cf1
 
-  ! .. the incident wave: dq = wave_dq cos(wave_kvec.x - wave_omega t +
+  ! .. the incident waves, each dq = wave_dq cos(wave_kvec.x - wave_omega t +
   ! wave_phi0) times 0.5 (1 - tanh((x - wave_x0 - wave_vgx t)/wave_w)) ..
-  !> primitive amplitude (rho, v1, v2, v3, p, b1, b2, b3); zero without a wave
-  double precision :: wave_dq(8) = 0.0d0
+  !> how many there are
+  integer :: nwaves = 0
+  !> primitive amplitude (rho, v1, v2, v3, p, b1, b2, b3)
+  double precision :: wave_dq(8,nwave_max) = 0.0d0
   !> wave vector, frequency in the wall frame, phase at the origin
-  double precision :: wave_kvec(3) = 0.0d0, wave_omega = 0.0d0, wave_phi0 = 0.0d0
+  double precision :: wave_kvec(3,nwave_max) = 0.0d0
+  double precision :: wave_omega(nwave_max) = 0.0d0, wave_phi0(nwave_max) = 0.0d0
   !> front at t = 0, its speed (group velocity along x) and width
-  double precision :: wave_x0 = 1.0d30, wave_vgx = 0.0d0, wave_w = 1.0d0
-  ${GPU_DECLARE_CREATE('wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
+  double precision :: wave_x0(nwave_max) = 1.0d30, wave_vgx(nwave_max) = 0.0d0
+  double precision :: wave_w(nwave_max) = 1.0d0
+  ${GPU_DECLARE_CREATE('nwaves, wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
+
+  !> the Fourier components of the front's record: how many, and their
+  !> (k_y, k_z) (set_front_modes)
+  integer :: nfront = 0
+  double precision :: front_k(2,nwave_max*(nwave_max+1)) = 0.0d0
 
 contains
 
   subroutine usr_init()
     use mod_comm_lib, only: mpistop
+    integer :: n
 
     call params_read_user(par_files)
 
@@ -161,12 +176,18 @@ contains
     case default
        call mpistop("&usr_list init_mode must be 'inflow' or 'shock'")
     end select
-    select case (trim(wave_mode))
-    case ('none', 'fast', 'alfven', 'slow', 'entropy')
-    case default
-       call mpistop("&usr_list wave_mode must be 'none', 'fast', 'alfven', &
-          &'slow' or 'entropy'")
-    end select
+    do n = 1, nwave_max
+       select case (trim(wave_mode(n)))
+       case ('none')
+       case ('fast', 'alfven', 'slow', 'entropy')
+          if (n > nwaves + 1) call mpistop("&usr_list wave_mode: 'none' &
+             &before another wave")
+          nwaves = n
+       case default
+          call mpistop("&usr_list wave_mode must be 'none', 'fast', 'alfven', &
+             &'slow' or 'entropy'")
+       end select
+    end do
 
     ! The upstream plasma sets the units, so rho1 = p1 = 1. phys_activate
     ! derives the rest (unit_velocity, unit_magneticfield, ...) from these.
@@ -176,6 +197,7 @@ contains
 
     usr_set_parameters => set_shock_parameters
     usr_init_one_grid  => initonegrid_usr
+    if (nwaves > 1) usr_init_one_grid => initonegrid_waves
     usr_special_bc     => specialbound_usr
     if (check_rh .or. write_profile .or. front_dt > 0.0d0) &
        usr_process_global => check_and_record
@@ -220,6 +242,8 @@ contains
        wave_mode, wave_amp, wave_k, wave_dir, wave_phase, wave_front, &
        wave_width, wave_tol, ripple_amp, ripple_k, front_dt, front_length
 
+    wave_k      = 0.0d0
+    wave_k(1,:) = 4.0d0
     do n = 1, size(files)
        open(unitpar, file=trim(files(n)), status='old')
        read(unitpar, usr_list, end=111)
@@ -277,7 +301,7 @@ contains
 
     if (abs(ripple_amp) > 0.0d0) then
        if (trim(init_mode) /= 'shock' .or. shock_width <= 0.0d0 .or. &
-          ripple_k <= 0.0d0 .or. trim(wave_mode) /= 'none') &
+          ripple_k <= 0.0d0 .or. nwaves > 0) &
           call mpistop("shock_wall: ripple_amp needs init_mode = 'shock', &
           &shock_width > 0, ripple_k > 0 and wave_mode = 'none'")
        if (abs(ripple_k*(xprobmax2 - xprobmin2) &
@@ -287,15 +311,16 @@ contains
     if (front_dt > 0.0d0) then
        if (refine_max_level > 1) &
           call mpistop('shock_wall: front_dt needs refine_max_level = 1')
-       if (ripple_k <= 0.0d0 .and. abs(wave_k(2)) < 1.0d-12) &
-          call mpistop('shock_wall: front_dt needs ripple_k or wave_k(2)')
+       call set_front_modes()
+       if (nfront == 0) call mpistop('shock_wall: front_dt needs ripple_k or &
+          &a wave with wave_k(2:3)')
     end if
 
     if (mype == 0) call print_shock(bmag, cs1, va1, r)
-    call set_wave()
+    call set_waves()
 
     ${GPU_UPDATE_DEVICE('rho1, p1, vin, vy2, bx, by1')}$
-    ${GPU_UPDATE_DEVICE('wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
+    ${GPU_UPDATE_DEVICE('nwaves, wave_dq, wave_kvec, wave_omega, wave_phi0, wave_x0, wave_vgx, wave_w')}$
 
   end subroutine set_shock_parameters
 
@@ -414,66 +439,68 @@ contains
 
   end subroutine print_shock
 
-  !> The wave the inflow carries (wave_mode /= 'none'): one linear eigenmode
-  !> of the upstream plasma, dq = wave_dq cos(k.x - wave_omega t + wave_phi0)
-  !> in the wall frame, times the envelope of its front. The eigenvector is
-  !> checked against the linearised equations, so the inflow is an exact
-  !> linear wave for any k.
-  subroutine set_wave()
+  !> The waves the inflow carries: each a linear eigenmode of the upstream
+  !> plasma, dq = wave_dq cos(k.x - wave_omega t + wave_phi0) in the wall
+  !> frame, times the envelope of its front. The eigenvectors are checked
+  !> against the linearised equations, so the inflow is an exact linear wave
+  !> for any k.
+  subroutine set_waves()
     use mod_comm_lib, only: mpistop
-    double precision :: kmag, c, cp, cm, dq(8), dqx(8), ub(3), dk(3), lt, res
-    integer          :: idir
+    double precision :: kv(3), kmag, c, cp, cm, dq(8), dqx(8), ub(3), dk(3), lt, res
+    integer          :: idir, n
 
-    if (trim(wave_mode) == 'none') return
+    do n = 1, nwaves
+       if (abs(wave_dir(n)) /= 1) call mpistop('shock_wall: wave_dir must be 1 or -1')
+       ! the y and z extents must hold whole wavelengths: they are periodic
+       do idir = 2, 3
+          if (idir == 2) lt = xprobmax2 - xprobmin2
+          if (idir == 3) lt = xprobmax3 - xprobmin3
+          if (abs(wave_k(idir,n)*lt - anint(wave_k(idir,n)*lt)) > 1.0d-6) then
+             if (mype == 0) write(unitterm,'(2(a,i0),a,es12.4)') ' shock_wall: &
+                &wave ', n, ': wave_k(', idir, ') times the domain size is ', &
+                wave_k(idir,n)*lt
+             call mpistop('shock_wall: wave_k(2:3) must fit whole wavelengths &
+                &in the periodic y and z extent')
+          end if
+       end do
+       kv   = 2.0d0*dpi*wave_k(:,n)
+       kmag = norm2(kv)
+       if (kmag == 0.0d0) call mpistop('shock_wall: wave_k is zero')
 
-    if (abs(wave_dir) /= 1) call mpistop('shock_wall: wave_dir must be 1 or -1')
-    ! the y and z extents must hold whole wavelengths: they are periodic
-    do idir = 2, 3
-       if (idir == 2) lt = xprobmax2 - xprobmin2
-       if (idir == 3) lt = xprobmax3 - xprobmin3
-       if (abs(wave_k(idir)*lt - anint(wave_k(idir)*lt)) > 1.0d-6) then
-          if (mype == 0) write(unitterm,'(a,i0,a,es12.4)') ' shock_wall: wave_k(', &
-             idir, ') times the domain size is ', wave_k(idir)*lt
-          call mpistop('shock_wall: wave_k(2:3) must fit whole wavelengths &
-             &in the periodic y and z extent')
+       call upstream_eigenmode(wave_mode(n), kv, wave_dir(n), c, dq)
+       if (all(dq == 0.0d0)) call mpistop('shock_wall: this wave_mode does not &
+          &propagate along wave_k (Alfven and slow waves need k.B /= 0)')
+       res = eigen_residual(kv, wave_dir(n)*c, dq)
+       if (.not. res <= 1.0d-10) then
+          if (mype == 0) write(unitterm,'(a,es10.2)') ' shock_wall: eigenvector &
+             &residual', res
+          call mpistop('shock_wall: the wave is not an eigenmode of the upstream &
+             &plasma')
        end if
+       wave_kvec(:,n) = kv
+       wave_dq(:,n)   = wave_amp(n)*dq
+       ub = [vin, -vy2, 0.0d0]
+       wave_omega(n) = dot_product(kv, ub) + wave_dir(n)*c*kmag
+
+       ! group velocity along x, d omega/d k_x: the speed of the front
+       dk = [1.0d-5*kmag, 0.0d0, 0.0d0]
+       call upstream_eigenmode(wave_mode(n), kv + dk, wave_dir(n), cp, dqx)
+       call upstream_eigenmode(wave_mode(n), kv - dk, wave_dir(n), cm, dqx)
+       wave_vgx(n) = vin + wave_dir(n)*(cp*norm2(kv + dk) &
+          - cm*norm2(kv - dk))/(2.0d0*dk(1))
+
+       wave_phi0(n) = wave_phase(n)*dpi/180.0d0
+       wave_x0(n)   = wave_front(n)
+       wave_w(n)    = wave_width(n)
+       if (wave_w(n) <= 0.0d0) wave_w(n) = 2.0d0*dpi/kmag
+
+       if (mype == 0) call print_wave(n, c)
     end do
-    wave_kvec = 2.0d0*dpi*wave_k
-    kmag = norm2(wave_kvec)
-    if (kmag == 0.0d0) call mpistop('shock_wall: wave_k is zero')
 
-    call upstream_eigenmode(wave_kvec, wave_dir, c, dq)
-    if (all(dq == 0.0d0)) call mpistop('shock_wall: this wave_mode does not &
-       &propagate along wave_k (Alfven and slow waves need k.B /= 0)')
-    res = eigen_residual(wave_kvec, wave_dir*c*kmag, dq)
-    if (.not. res <= 1.0d-10) then
-       if (mype == 0) write(unitterm,'(a,es10.2)') ' shock_wall: eigenvector &
-          &residual', res
-       call mpistop('shock_wall: the wave is not an eigenmode of the upstream &
-          &plasma')
-    end if
-    wave_dq = wave_amp*dq
-    ub = [vin, -vy2, 0.0d0]
-    wave_omega = dot_product(wave_kvec, ub) + wave_dir*c*kmag
-
-    ! group velocity along x, d omega/d k_x: the speed of the front
-    dk = [1.0d-5*kmag, 0.0d0, 0.0d0]
-    call upstream_eigenmode(wave_kvec + dk, wave_dir, cp, dqx)
-    call upstream_eigenmode(wave_kvec - dk, wave_dir, cm, dqx)
-    wave_vgx = vin + wave_dir*(cp*norm2(wave_kvec + dk) &
-       - cm*norm2(wave_kvec - dk))/(2.0d0*dk(1))
-
-    wave_phi0 = wave_phase*dpi/180.0d0
-    wave_x0   = wave_front
-    wave_w    = wave_width
-    if (wave_w <= 0.0d0) wave_w = 2.0d0*dpi/kmag
-
-    if (mype == 0) call print_wave(c)
-
-  end subroutine set_wave
+  end subroutine set_waves
 
   !> Phase speed c >= 0 (plasma frame) and eigenvector dq = (drho, dv, dp,
-  !> dB) of the upstream mode wave_mode with wave vector kv, its phase
+  !> dB) of the upstream mode `mode` with wave vector kv, its phase
   !> moving along s*kv (s = +-1). The closed-form eigenvectors of Roe &
   !> Balsara (1996) in the frame of n = k/|k|, the field's part normal to it
   !> (e_t) and their cross product (e_g): fast and slow waves mix the
@@ -481,7 +508,8 @@ contains
   !> wave is along e_g. Normalised to |dv| = c, or drho = rho1 for the
   !> entropy mode. c = 0 (with dq = 0) if the mode does not propagate along
   !> k, e.g. Alfven and slow waves with k normal to B.
-  subroutine upstream_eigenmode(kv, s, c, dq)
+  subroutine upstream_eigenmode(mode, kv, s, c, dq)
+    character(len=*), intent(in)  :: mode
     double precision, intent(in)  :: kv(3)
     integer, intent(in)           :: s
     double precision, intent(out) :: c, dq(8)
@@ -522,7 +550,7 @@ contains
     sr = sqrt(rho1)
 
     dq = 0.0d0
-    select case (trim(wave_mode))
+    select case (trim(mode))
     case ('fast')
        c = sqrt(cf2)
        dq(1)   = rho1*af
@@ -556,16 +584,17 @@ contains
   end subroutine upstream_eigenmode
 
   !> Largest residual of the linearised ideal MHD equations for dq exp(i(k.x
-  !> - om t)) about the upstream plasma at rest (om: the frequency in its
-  !> frame), with everything in units of rho1, cf1 and |k|, relative to the
-  !> size of dq in the same units. Includes k.dB = 0.
-  double precision function eigen_residual(kv, om, dq) result(res)
-    double precision, intent(in) :: kv(3), om, dq(8)
+  !> - om t)), om = c |k|, about the upstream plasma at rest (c: the phase
+  !> speed along k in its frame), with everything in units of rho1, cf1 and
+  !> |k|, relative to the size of dq in the same units. Includes k.dB = 0.
+  double precision function eigen_residual(kv, c, dq) result(res)
+    double precision, intent(in) :: kv(3), c, dq(8)
     ! .. local ..
-    double precision :: b0(3), r(8), kdv, kb, bdb, kmag, size
+    double precision :: b0(3), r(8), om, kdv, kb, bdb, kmag, size
 
     b0   = [bx, by1, 0.0d0]
     kmag = norm2(kv)
+    om   = c*kmag
     kdv  = dot_product(kv, dq(2:4))
     kb   = dot_product(kv, b0)
     bdb  = dot_product(b0, dq(6:8))
@@ -582,38 +611,40 @@ contains
 
   end function eigen_residual
 
-  !> Summary of the incident wave
-  subroutine print_wave(c)
+  !> Summary of the incident wave n, phase speed c
+  subroutine print_wave(n, c)
+    integer, intent(in)          :: n
     double precision, intent(in) :: c
     ! .. local ..
     double precision :: kmag, bmag, vkms
     character(len=*), parameter :: f1 = '(2x,a36,es14.6)'
     character(len=*), parameter :: f2 = '(2x,a36,es14.6,a,es12.4,a)'
 
-    kmag = norm2(wave_kvec)
+    kmag = norm2(wave_kvec(:,n))
     bmag = sqrt(bx**2 + by1**2)
     vkms = unit_velocity*1.0d-5
     write(unitterm,'(a)') ' ---------------- shock_wall: wave carried by the inflow ---------------'
-    write(unitterm,'(2x,a36,2x,a,a,i0)') 'mode, direction (+-k)', trim(wave_mode), &
-       ', ', wave_dir
-    write(unitterm,'(2x,a36,3es14.6)') 'wave vector / 2 pi', wave_k
+    if (nwaves > 1) write(unitterm,'(2x,a36,2x,i0,a,i0)') 'wave', n, ' of ', nwaves
+    write(unitterm,'(2x,a36,2x,a,a,i0)') 'mode, direction (+-k)', trim(wave_mode(n)), &
+       ', ', wave_dir(n)
+    write(unitterm,'(2x,a36,3es14.6)') 'wave vector / 2 pi', wave_k(:,n)
     write(unitterm,f2) 'wavelength', 2.0d0*dpi/kmag, ' (', &
        2.0d0*dpi/kmag*l_unit, ' km)'
     write(unitterm,f1) 'angle of k to the shock normal (deg)', &
-       acos(abs(wave_kvec(1))/kmag)*180.0d0/dpi
+       acos(abs(wave_kvec(1,n))/kmag)*180.0d0/dpi
     write(unitterm,f1) 'angle of k to B1 (deg)', acos(max(-1.0d0, min(1.0d0, &
-       (wave_kvec(1)*bx + wave_kvec(2)*by1)/(kmag*bmag))))*180.0d0/dpi
+       (wave_kvec(1,n)*bx + wave_kvec(2,n)*by1)/(kmag*bmag))))*180.0d0/dpi
     write(unitterm,f2) 'phase speed, plasma frame', c, ' (', c*vkms, ' km/s)'
-    write(unitterm,f2) 'frequency, wall frame', wave_omega, ' (', &
-       wave_omega/unit_time, ' rad/s)'
-    write(unitterm,f1) 'group velocity along x, wall frame', wave_vgx
-    write(unitterm,f1) 'drho/rho1', abs(wave_dq(1))/rho1
-    write(unitterm,f1) '|dv|/u1', norm2(wave_dq(2:4))/u1
-    write(unitterm,f1) 'dp/p1', abs(wave_dq(5))/p1
-    write(unitterm,f1) '|dB|/|B1|', norm2(wave_dq(6:8))/bmag
-    if (wave_x0 < 1.0d29) then
-       write(unitterm,f1) 'front at t = 0', wave_x0
-       write(unitterm,f1) 'front width', wave_w
+    write(unitterm,f2) 'frequency, wall frame', wave_omega(n), ' (', &
+       wave_omega(n)/unit_time, ' rad/s)'
+    write(unitterm,f1) 'group velocity along x, wall frame', wave_vgx(n)
+    write(unitterm,f1) 'drho/rho1', abs(wave_dq(1,n))/rho1
+    write(unitterm,f1) '|dv|/u1', norm2(wave_dq(2:4,n))/u1
+    write(unitterm,f1) 'dp/p1', abs(wave_dq(5,n))/p1
+    write(unitterm,f1) '|dB|/|B1|', norm2(wave_dq(6:8,n))/bmag
+    if (wave_x0(n) < 1.0d29) then
+       write(unitterm,f1) 'front at t = 0', wave_x0(n)
+       write(unitterm,f1) 'front width', wave_w(n)
     else
        write(unitterm,'(2x,a36,2x,a)') 'front', 'none: fills the upstream at t = 0'
     end if
@@ -622,27 +653,58 @@ contains
   end subroutine print_wave
 
   !> Primitive upstream state (rho, v1, v2, v3, p, b1, b2, b3) at x and time
-  !> qt: the inflow, velocity (vin,-vy2,0), plus the wave it carries
+  !> qt: the inflow, velocity (vin,-vy2,0), plus the waves it carries
   pure subroutine upstream_prim(x, qt, q)
+    ${GPU_ROUTINE_SEQ()}$
+    double precision, intent(in)  :: x(1:ndim), qt
+    double precision, intent(out) :: q(8)
+
+    call first_wave(x, qt, q)
+    if (nwaves > 1) call add_waves(x, qt, q)
+
+  end subroutine upstream_prim
+
+  !> The inflow with its first wave, if any (else wave_dq = 0)
+  pure subroutine first_wave(x, qt, q)
     ${GPU_ROUTINE_SEQ()}$
     double precision, intent(in)  :: x(1:ndim), qt
     double precision, intent(out) :: q(8)
     ! .. local ..
     double precision :: amp
 
-    amp = 0.5d0*(1.0d0 - tanh((x(1) - wave_x0 - wave_vgx*qt)/wave_w)) &
-          *cos(wave_kvec(1)*x(1) + wave_kvec(2)*x(2) + wave_kvec(3)*x(3) &
-          - wave_omega*qt + wave_phi0)
-    q(1) = rho1 + amp*wave_dq(1)
-    q(2) = vin + amp*wave_dq(2)
-    q(3) = -vy2 + amp*wave_dq(3)
-    q(4) = amp*wave_dq(4)
-    q(5) = p1 + amp*wave_dq(5)
-    q(6) = bx + amp*wave_dq(6)
-    q(7) = by1 + amp*wave_dq(7)
-    q(8) = amp*wave_dq(8)
+    amp = 0.5d0*(1.0d0 - tanh((x(1) - wave_x0(1) - wave_vgx(1)*qt)/wave_w(1))) &
+          *cos(wave_kvec(1,1)*x(1) + wave_kvec(2,1)*x(2) + wave_kvec(3,1)*x(3) &
+          - wave_omega(1)*qt + wave_phi0(1))
+    q(1) = rho1 + amp*wave_dq(1,1)
+    q(2) = vin + amp*wave_dq(2,1)
+    q(3) = -vy2 + amp*wave_dq(3,1)
+    q(4) = amp*wave_dq(4,1)
+    q(5) = p1 + amp*wave_dq(5,1)
+    q(6) = bx + amp*wave_dq(6,1)
+    q(7) = by1 + amp*wave_dq(7,1)
+    q(8) = amp*wave_dq(8,1)
 
-  end subroutine upstream_prim
+  end subroutine first_wave
+
+  !> Add the other waves to q
+  pure subroutine add_waves(x, qt, q)
+    ${GPU_ROUTINE_SEQ()}$
+    double precision, intent(in)    :: x(1:ndim), qt
+    double precision, intent(inout) :: q(8)
+    ! .. local ..
+    double precision :: amp
+    integer          :: n, iv
+
+    do n = 2, nwaves
+       amp = 0.5d0*(1.0d0 - tanh((x(1) - wave_x0(n) - wave_vgx(n)*qt)/wave_w(n))) &
+             *cos(wave_kvec(1,n)*x(1) + wave_kvec(2,n)*x(2) + wave_kvec(3,n)*x(3) &
+             - wave_omega(n)*qt + wave_phi0(n))
+       do iv = 1, 8
+          q(iv) = q(iv) + amp*wave_dq(iv,n)
+       end do
+    end do
+
+  end subroutine add_waves
 
   !> Conserved variables from primitive q = (rho, v1, v2, v3, p, b1, b2, b3)
   pure subroutine prim_to_cons(q, w)
@@ -684,7 +746,7 @@ contains
 
   !> The initial state. For init_mode = 'shock' the exact jump at x_start,
   !> with the primitive variables blended over a tanh of shock_width cells;
-  !> the upstream side carries the wave, if any.
+  !> the upstream side carries the waves, if any.
   !>
   !> Whatever the jump looks like at t = 0, the scheme reshapes it into its
   !> own shock profile in the first steps and leaves the mismatch behind: a
@@ -698,6 +760,7 @@ contains
   !> another width.
   !>
   !> With ripple_amp the jump sits at x_start + ripple_amp cos(2 pi ripple_k y).
+  !> Several waves have initonegrid_waves.
   subroutine initonegrid_usr(ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,ixGmax3,&
      ixmin1,ixmin2,ixmin3,ixmax1,ixmax2,ixmax3,w,x)
     integer, intent(in)             :: ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,&
@@ -724,7 +787,7 @@ contains
              else
                 f = 0.5d0*(1.0d0 + tanh((x_loc(1) - xs)/(shock_width*dx_finest)))
              end if
-             call upstream_prim(x_loc, 0.0d0, qu)
+             call first_wave(x_loc, 0.0d0, qu)
              q = (1.0d0 - f)*qu + f*qd
              if (abs(ripple_amp) > 0.0d0) q(6:7) = ripple_field(f, x_loc)
              call prim_to_cons(q, wloc)
@@ -734,6 +797,42 @@ contains
     end do
 
   end subroutine initonegrid_usr
+
+  !> The initial state of initonegrid_usr with the sum of several waves
+  !> upstream. In a loop of its own: with the sum inside that of
+  !> initonegrid_usr the compiler fuses other operations there, and a run
+  !> with one wave would change in the last digits.
+  subroutine initonegrid_waves(ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,ixGmax3,&
+     ixmin1,ixmin2,ixmin3,ixmax1,ixmax2,ixmax3,w,x)
+    integer, intent(in)             :: ixGmin1,ixGmin2,ixGmin3,ixGmax1,ixGmax2,&
+       ixGmax3, ixmin1,ixmin2,ixmin3,ixmax1,ixmax2,ixmax3
+    double precision, intent(in)    :: x(ixGmin1:ixGmax1,ixGmin2:ixGmax2,&
+       ixGmin3:ixGmax3,1:ndim)
+    double precision, intent(inout) :: w(ixGmin1:ixGmax1,ixGmin2:ixGmax2,&
+       ixGmin3:ixGmax3,1:nw)
+    ! .. local ..
+    double precision :: wloc(1:nw_phys), x_loc(1:ndim), f, q(8), qu(8), qd(8)
+    integer          :: ix1, ix2, ix3
+
+    qd = [rho2, 0.0d0, 0.0d0, 0.0d0, p2, bx, by2, 0.0d0]
+    do ix3 = ixmin3, ixmax3
+       do ix2 = ixmin2, ixmax2
+          do ix1 = ixmin1, ixmax1
+             x_loc(1:ndim) = x(ix1,ix2,ix3,1:ndim)
+             if (trim(init_mode) == 'inflow' .or. shock_width <= 0.0d0) then
+                f = merge(1.0d0, 0.0d0, x_loc(1) > x_start)
+             else
+                f = 0.5d0*(1.0d0 + tanh((x_loc(1) - x_start)/(shock_width*dx_finest)))
+             end if
+             call upstream_prim(x_loc, global_time, qu)
+             q = (1.0d0 - f)*qu + f*qd
+             call prim_to_cons(q, wloc)
+             w(ix1,ix2,ix3,1:nw_phys) = wloc(1:nw_phys)
+          end do
+       end do
+    end do
+
+  end subroutine initonegrid_waves
 
   !> (B_x, B_y) of the rippled shock at t = 0, f being the downstream
   !> fraction there. The displaced tanh of B_y alone would leave a magnetic
@@ -831,8 +930,8 @@ contains
   !> totals at t = 0 are taken on the first call (it = 0), so a resumed run
   !> skips this part.
   !>
-  !> With a wave in the inflow the downstream plateau and the inflow fluxes
-  !> carry it too, so check_wave replaces all of this.
+  !> With waves in the inflow the downstream plateau and the inflow fluxes
+  !> carry them too, so check_wave replaces all of this.
   subroutine check_shock(iit, qt)
     use mod_comm_lib, only: mpistop
     integer, intent(in)          :: iit
@@ -866,8 +965,8 @@ contains
 
     if (write_profile) call write_profile_x(qt)
     if (.not. check_rh) return
-    if (trim(wave_mode) /= 'none') then
-       ! the downstream state and the totals now carry the wave
+    if (nwaves > 0) then
+       ! the downstream state and the totals now carry the waves
        call check_wave(qt)
        return
     end if
@@ -972,14 +1071,15 @@ contains
 
   end subroutine check_shock
 
-  !> With a wave in the inflow: compare the upstream region at qt with the
-  !> exact incident wave, cell by cell, from the inflow boundary to 8 cells
+  !> With waves in the inflow: compare the upstream region at qt with the
+  !> exact incident waves, cell by cell, from the inflow boundary to 8 cells
   !> before the unperturbed shock (the ripple is far smaller) and 3 front
-  !> widths behind the front of the train. Two measures, in units of
-  !> wave_amp times rho1, cf1, gamma p1 or sqrt(rho1) cf1 per variable:
+  !> widths behind the front of each train. Two measures, in units of the
+  !> largest wave_amp times rho1, cf1, gamma p1 or sqrt(rho1) cf1 per
+  !> variable:
   !>
   !> - shape: each cell's perturbation minus its projection on the
-  !>   eigenvector. The scheme damps and shifts the wave on its way in,
+  !>   eigenvectors. The scheme damps and shifts a wave on its way in,
   !>   which a cell-local factor absorbs, but a wrong eigenvector sheds
   !>   other modes of order wave_amp, which it does not. Must stay below
   !>   wave_tol: about 1% at 35 cells per wavelength.
@@ -987,34 +1087,58 @@ contains
   !>   with the time the wave spent in the domain (7% after t = 0.45 at 35
   !>   cells per wavelength). Must stay below 0.5, which catches a wave
   !>   injected with the wrong phase, frequency or amplitude.
+  !>
+  !> The strongest wave sets both. So each wave is also fitted with its own
+  !> amplitude and phase, all of them together (least squares over the
+  !> region), and must come out within 0.5 of the exact one, relative to it.
   subroutine check_wave(qt)
     use mod_comm_lib, only: mpistop
     double precision, intent(in) :: qt
     ! .. local ..
     integer, parameter :: nq = 8
     double precision, parameter :: err_max = 0.5d0
-    double precision   :: xa, xb, dxf, q(nq), qe(nq), q0(nq), scale(nq), r(nq)
-    double precision   :: dn(nq), c, err(nq), res(nq), loc(2*nq+1), glob(2*nq+1)
+    double precision   :: xa, xb, dxf, amp, q(nq), qe(nq), q0(nq), scale(nq)
+    double precision   :: r(nq,nwaves), e(nq,nwaves), dn(nq), err(nq), res(nq)
+    double precision   :: loc(2*nq+1), glob(2*nq+1), env, ph
+    ! the fit: the waves' cos and sin parts in a cell, the normal equations
+    double precision   :: f(nq,2*nwaves), a(2*nwaves,2*nwaves+1)
+    double precision   :: aloc(2*nwaves,2*nwaves+1), c(2*nwaves), err_w(nwaves)
     character(len=4)   :: qname(nq) = ['rho ', 'v_x ', 'v_y ', 'v_z ', &
                                        'p   ', 'B_x ', 'B_y ', 'B_z ']
-    integer            :: iigrid, igrid, ix1, ix2, ix3, k
+    integer            :: iigrid, igrid, ix1, ix2, ix3, k, n, nb
 
     dxf = (xprobmax1 - xprobmin1)/dble(domain_nx1*2**(refine_max_level-1))
     xa  = xprobmin1
-    xb  = min(x_start - u2*qt - 8.0d0*dxf, wave_x0 + wave_vgx*qt - 3.0d0*wave_w)
+    xb  = min(x_start - u2*qt - 8.0d0*dxf, minval(wave_x0(1:nwaves) &
+       + wave_vgx(1:nwaves)*qt - 3.0d0*wave_w(1:nwaves)))
     if (xb - xa < 16.0d0*dxf) call mpistop('shock_wall: at time_max no &
        &upstream region is left to check the wave; shorten time_max, or &
        &check_rh = F')
 
-    q0 = [rho1, vin, -vy2, 0.0d0, p1, bx, by1, 0.0d0]
-    scale(1)   = wave_amp*rho1
-    scale(2:4) = wave_amp*cf1
-    scale(5)   = wave_amp*mhd_gamma*p1
-    scale(6:8) = wave_amp*sqrt(rho1)*cf1
-    r = wave_dq/scale
+    q0  = [rho1, vin, -vy2, 0.0d0, p1, bx, by1, 0.0d0]
+    amp = maxval(abs(wave_amp(1:nwaves)))
+    scale(1)   = amp*rho1
+    scale(2:4) = amp*cf1
+    scale(5)   = amp*mhd_gamma*p1
+    scale(6:8) = amp*sqrt(rho1)*cf1
+    ! the eigenvectors, and an orthonormal basis of them (parallel waves of
+    ! one mode share theirs)
+    nb = 0
+    do n = 1, nwaves
+       r(:,n) = wave_dq(:,n)/scale
+       dn = r(:,n)
+       do k = 1, nb
+          dn = dn - dot_product(dn, e(:,k))*e(:,k)
+       end do
+       if (norm2(dn) > 1.0d-6*norm2(r(:,n))) then
+          nb = nb + 1
+          e(:,nb) = dn/norm2(dn)
+       end if
+    end do
 
     ! loc = [max error, max shape residual, number of cells]
-    loc = 0.0d0
+    loc  = 0.0d0
+    aloc = 0.0d0
     do iigrid = 1, igridstail
        igrid = igrids(iigrid)
        associate(w => ps(igrid)%w, x => ps(igrid)%x)
@@ -1026,8 +1150,20 @@ contains
                 call upstream_prim(x(ix1,ix2,ix3,1:ndim), qt, qe)
                 loc(1:nq) = max(loc(1:nq), abs(q - qe)/scale)
                 dn = (q - q0)/scale
-                c  = dot_product(dn, r)/dot_product(r, r)
-                loc(nq+1:2*nq) = max(loc(nq+1:2*nq), abs(dn - c*r))
+                do n = 1, nwaves
+                   env = 0.5d0*(1.0d0 - tanh((x(ix1,ix2,ix3,1) - wave_x0(n) &
+                      - wave_vgx(n)*qt)/wave_w(n)))
+                   ph  = dot_product(wave_kvec(:,n), x(ix1,ix2,ix3,1:ndim)) &
+                      - wave_omega(n)*qt + wave_phi0(n)
+                   f(:,2*n-1) = env*cos(ph)*r(:,n)
+                   f(:,2*n)   = -env*sin(ph)*r(:,n)
+                end do
+                aloc(:,1:2*nwaves) = aloc(:,1:2*nwaves) + matmul(transpose(f), f)
+                aloc(:,2*nwaves+1) = aloc(:,2*nwaves+1) + matmul(dn, f)
+                do k = 1, nb
+                   dn = dn - dot_product(dn, e(:,k))*e(:,k)
+                end do
+                loc(nq+1:2*nq) = max(loc(nq+1:2*nq), abs(dn))
                 loc(2*nq+1) = loc(2*nq+1) + 1.0d0
              end do
           end do
@@ -1038,8 +1174,16 @@ contains
        MPI_MAX, icomm, ierrmpi)
     call MPI_ALLREDUCE(loc(2*nq+1), glob(2*nq+1), 1, MPI_DOUBLE_PRECISION, &
        MPI_SUM, icomm, ierrmpi)
+    call MPI_ALLREDUCE(aloc, a, size(a), MPI_DOUBLE_PRECISION, MPI_SUM, icomm, &
+       ierrmpi)
     err = glob(1:nq)
     res = glob(nq+1:2*nq)
+
+    ! each wave's amplitude over the exact one: c(2n-1) + i c(2n)
+    call solve_normal(a, c)
+    do n = 1, nwaves
+       err_w(n) = hypot(c(2*n-1) - 1.0d0, c(2*n))
+    end do
 
     if (mype == 0) then
        write(unitterm,'(a,es12.4,a,f8.4,a,f8.4,a,i0,a)') ' shock_wall: wave check &
@@ -1047,18 +1191,52 @@ contains
           ' cells)'
        write(unitterm,'(2x,a4,3(3x,a9))') 'q', 'amplitude', 'error', 'shape'
        do k = 1, nq
-          write(unitterm,'(2x,a4,3(3x,es9.2))') qname(k), abs(r(k)), err(k), res(k)
+          write(unitterm,'(2x,a4,3(3x,es9.2))') qname(k), maxval(abs(r(k,:))), &
+             err(k), res(k)
+       end do
+       do n = 1, nwaves
+          write(unitterm,'(2x,a,i0,3a,f8.4,a,f8.2,a)') 'wave ', n, ', ', &
+             trim(wave_mode(n)), ':', hypot(c(2*n-1), c(2*n)), ' of the exact &
+             &amplitude, phase', atan2(c(2*n), c(2*n-1))*180.0d0/dpi, ' deg'
        end do
     end if
-    if (maxval(res) > wave_tol .or. maxval(err) > err_max) then
+    if (maxval(res) > wave_tol .or. maxval(err) > err_max .or. &
+       .not. maxval(err_w) <= err_max) then
        if (mype == 0) write(unitterm,'(a,es10.3,a,f4.2)') ' shock_wall: the &
-          &upstream perturbation is not the incident eigenmode to wave_tol =', &
-          wave_tol, ', or differs from the incident wave by more than ', err_max
+          &upstream perturbation is not the incident eigenmodes to wave_tol =', &
+          wave_tol, ', or it or one of the waves is off by more than ', err_max
        call mpistop('shock_wall: wave check failed')
     end if
     if (mype == 0) write(unitterm,'(a)') ' shock_wall: wave check passed'
 
   end subroutine check_wave
+
+  !> Solve the normal equations a(:,1:n) c = a(:,n+1): Gauss elimination,
+  !> which needs no pivoting here
+  subroutine solve_normal(a, c)
+    use mod_comm_lib, only: mpistop
+    double precision, intent(inout) :: a(:,:)
+    double precision, intent(out)   :: c(:)
+    ! .. local ..
+    double precision :: diag(size(c))
+    integer          :: i, k, n
+
+    n = size(c)
+    do k = 1, n
+       diag(k) = a(k,k)
+    end do
+    do k = 1, n
+       if (.not. a(k,k) > 1.0d-8*diag(k)) call mpistop('check_wave cannot tell &
+          &two of the waves apart; check_rh = F skips it')
+       do i = k + 1, n
+          a(i,k+1:) = a(i,k+1:) - a(i,k)/a(k,k)*a(k,k+1:)
+       end do
+    end do
+    do k = n, 1, -1
+       c(k) = (a(k,n+1) - dot_product(a(k,k+1:n), c(k+1:n)))/a(k,k)
+    end do
+
+  end subroutine solve_normal
 
   !> Total mass and total energy over the leaf blocks (host data)
   subroutine total_mass_energy(tot)
@@ -1134,17 +1312,74 @@ contains
 
   end subroutine write_profile_x
 
+  !> The Fourier components in the front's record: the (k_y, k_z) of every
+  !> wave, or (ripple_k, 0) if that is set, their doubles, sums and
+  !> differences, each once. q is real, so K and -K are one component.
+  subroutine set_front_modes()
+    double precision :: kb(2,nwave_max)
+    integer          :: nb, i, j
+
+    nb = nwaves
+    kb = wave_k(2:3,:)
+    if (ripple_k > 0.0d0) then
+       nb = 1
+       kb(:,1) = [ripple_k, 0.0d0]
+    end if
+    do i = 1, nb
+       call add(kb(:,i))
+    end do
+    do i = 1, nb
+       call add(2.0d0*kb(:,i))
+    end do
+    do i = 1, nb
+       do j = i + 1, nb
+          call add(kb(:,i) + kb(:,j))
+          call add(kb(:,i) - kb(:,j))
+       end do
+    end do
+
+  contains
+
+    subroutine add(k)
+      double precision, intent(in) :: k(2)
+      integer                      :: m(2), ml(2), l
+
+      m = wavelengths(k)
+      if (all(m == 0)) return          ! the mean, always recorded
+      do l = 1, nfront
+         ml = wavelengths(front_k(:,l)/(2.0d0*dpi))
+         if (all(m == ml) .or. all(m == -ml)) return
+      end do
+      nfront = nfront + 1
+      front_k(:,nfront) = 2.0d0*dpi*k
+
+    end subroutine add
+
+    !> how many wavelengths of k/2pi fit in the domain along y and z
+    function wavelengths(k) result(m)
+      double precision, intent(in) :: k(2)
+      integer                      :: m(2)
+
+      m = nint(k*[xprobmax2 - xprobmin2, xprobmax3 - xprobmin3])
+
+    end function wavelengths
+
+  end subroutine set_front_modes
+
   !> Every front_dt: the primitive variables around the front, to
   !> <base_filename>_front.dat. The window of nwin cells moves with the
   !> front: it starts nup cells before the one that x_start - u2 t is in and
   !> reaches front_length behind it. Per variable and cell it holds the mean
-  !> over y and z and the Fourier components 2 <q exp(-i m k_y y)>, m = 1, 2,
-  !> with k_y/2 pi = ripple_k, or wave_k(2) without a ripple.
+  !> over y and z and the Fourier components 2 <q exp(-i (k_y y + k_z z))> of
+  !> set_front_modes.
   !>
-  !> The file is a stream of doubles: a header (nup, nwin, nv, dx, k_y,
-  !> x_start, u2, xprobmin1, front_dt), then per record t, the window's first
-  !> cell (from 0) and (nv, nwin, 5): the mean, Re and Im of m = 1, Re and Im
-  !> of m = 2. Cells outside the domain are zero. A resumed run appends to it.
+  !> The file is a stream of doubles: a header, then per record t, the
+  !> window's first cell (from 0) and (nv, nwin, 1 + 2 nfront): the mean, then
+  !> Re and Im of each component. The header is (-nfront, nup, nwin, nv, dx,
+  !> x_start, u2, xprobmin1, front_dt) and (k_y, k_z) of each component; for
+  !> one wave along y or a ripple, whose components are k_y and 2 k_y, it is
+  !> (nup, nwin, nv, dx, k_y, x_start, u2, xprobmin1, front_dt) instead. Cells
+  !> outside the domain are zero. A resumed run appends to the file.
   subroutine front_sample(iit, qt)
     integer, intent(in)          :: iit
     double precision, intent(in) :: qt
@@ -1152,16 +1387,16 @@ contains
     integer, parameter            :: nup = 16, nv = 8
     double precision, save        :: t_next = 0.0d0
     double precision, allocatable :: loc(:,:,:), glob(:,:,:)
-    double precision              :: q(nv), w(1:nw_phys), ky, ph
-    integer                       :: nwin, i0, i, iigrid, igrid, ix1, ix2, &
+    double precision              :: q(nv), w(1:nw_phys), y, z, ph
+    double precision              :: co(nfront), si(nfront)
+    integer                       :: nwin, i0, i, m, iigrid, igrid, ix1, ix2, &
        ix3, unit
 
     if (qt < t_next - 1.0d-9*front_dt) return
     t_next = (aint(qt/front_dt + 1.0d-6) + 1.0d0)*front_dt
 
     nwin = nup + nint(front_length/dx_finest)
-    allocate(loc(nv,nwin,5), glob(nv,nwin,5))
-    ky = 2.0d0*dpi*merge(ripple_k, wave_k(2), ripple_k > 0.0d0)
+    allocate(loc(nv,nwin,1+2*nfront), glob(nv,nwin,1+2*nfront))
     i0 = floor((x_start - u2*qt - xprobmin1)/dx_finest) - nup
 
     loc = 0.0d0
@@ -1173,18 +1408,23 @@ contains
        ! the steps between two records
        ${GPU_UPDATE_HOST('ps(igrid)%w')}$
        do ix3 = ixMlo3, ixMhi3
+          z = rnode(rpxmin3_,igrid) + (dble(ix3 - ixMlo3) + 0.5d0)*rnode(rpdx3_,igrid)
           do ix2 = ixMlo2, ixMhi2
-             ph = ky*(rnode(rpxmin2_,igrid) + (dble(ix2 - ixMlo2) + 0.5d0) &
-                *rnode(rpdx2_,igrid))
+             y = rnode(rpxmin2_,igrid) + (dble(ix2 - ixMlo2) + 0.5d0)*rnode(rpdx2_,igrid)
+             do m = 1, nfront
+                ph = front_k(1,m)*y + front_k(2,m)*z
+                co(m) = cos(ph)
+                si(m) = sin(ph)
+             end do
              do ix1 = max(ixMlo1, ixMlo1 + 1 - i), min(ixMhi1, ixMlo1 + nwin - i)
                 w = ps(igrid)%w(ix1,ix2,ix3,1:nw_phys)
                 call cell_primitive(w, q)
                 associate(j => i + ix1 - ixMlo1)
                 loc(:,j,1) = loc(:,j,1) + q
-                loc(:,j,2) = loc(:,j,2) + q*cos(ph)
-                loc(:,j,3) = loc(:,j,3) - q*sin(ph)
-                loc(:,j,4) = loc(:,j,4) + q*cos(2.0d0*ph)
-                loc(:,j,5) = loc(:,j,5) - q*sin(2.0d0*ph)
+                do m = 1, nfront
+                   loc(:,j,2*m)   = loc(:,j,2*m)   + q*co(m)
+                   loc(:,j,2*m+1) = loc(:,j,2*m+1) - q*si(m)
+                end do
                 end associate
              end do
           end do
@@ -1194,13 +1434,18 @@ contains
        icomm, ierrmpi)
     if (mype /= 0) return
 
-    glob(:,:,1)   = glob(:,:,1)/dble(domain_nx2*domain_nx3)
-    glob(:,:,2:5) = 2.0d0*glob(:,:,2:5)/dble(domain_nx2*domain_nx3)
+    glob(:,:,1)  = glob(:,:,1)/dble(domain_nx2*domain_nx3)
+    glob(:,:,2:) = 2.0d0*glob(:,:,2:)/dble(domain_nx2*domain_nx3)
     if (iit == 0) then
        open(newunit=unit, file=trim(base_filename)//'_front.dat', &
           access='stream', form='unformatted', status='replace')
-       write(unit) dble(nup), dble(nwin), dble(nv), dx_finest, ky, x_start, &
-          u2, xprobmin1, front_dt
+       if (nfront == 2 .and. all(front_k(2,:) == 0.0d0)) then
+          write(unit) dble(nup), dble(nwin), dble(nv), dx_finest, front_k(1,1), &
+             x_start, u2, xprobmin1, front_dt
+       else
+          write(unit) -dble(nfront), dble(nup), dble(nwin), dble(nv), dx_finest, &
+             x_start, u2, xprobmin1, front_dt, front_k(:,1:nfront)
+       end if
     else
        open(newunit=unit, file=trim(base_filename)//'_front.dat', &
           access='stream', form='unformatted', status='old', position='append')

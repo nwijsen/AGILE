@@ -112,6 +112,21 @@ checks the shape of the upstream perturbation against the eigenvector (to
 `wave_tol`, 2%) instead of the Rankine-Hugoniot solution: the scheme damps
 the amplitude on the way in, but not the shape.
 
+The inflow can carry up to eight waves at once, each an exact eigenmode,
+which add up. The `wave_*` parameters then hold one value per wave, `wave_k`
+three:
+
+```fortran
+   wave_mode = 'fast', 'slow'
+   wave_amp  = 1.0d-2, 1.0d-3
+   wave_k    = 6.0d0, 8.0d0, 0.0d0,  4.0d0, -8.0d0, 0.0d0
+```
+
+At `time_max` the run then checks the sum: the upstream perturbation must have
+the shape of the eigenmodes, and each its amplitude. `wave_pair.par` is such a
+run, and [`../shock_wave_pilot`](../shock_wave_pilot/README.md) follows two
+critical waves at once.
+
 In the linear limit the shock answers with a displacement xi and six
 downstream modes: entropy, the two Alfven and the two slow waves, and the
 one fast wave that leaves the shock (some may be evanescent).
@@ -121,6 +136,9 @@ one fast wave that leaves the shock (some may be evanescent).
 python shock_waves.py -i agile.par -i wave.par
 python shock_waves.py -i agile.par --mode slow --k 6 4 0     # override
 ```
+
+For a run with several waves it prints the response to each (`--wave N`: to
+one of them).
 
 That is the steady response. A wave that fills the upstream at t = 0 (no
 `wave_front`) hits the flat shock everywhere at once, and the shock and
@@ -193,10 +211,12 @@ dies away, unless the shock emits spontaneously along y or -y;
 back, so put it far enough behind the shock for them to return late
 (`clear_gap` in `../shock_wave_pilot/make_pars.py`).
 
-`front_dt` writes the Fourier components along y of the plasma around the
-front to `<base_filename>_front.dat`, with a wave in the inflow too. It
-needs a uniform grid. [`../shock_wave_pilot`](../shock_wave_pilot/README.md)
-follows ripples with it (`emission.py`).
+`front_dt` writes the Fourier components along y and z of the plasma around the
+front to `<base_filename>_front.dat`: at the ripple's wave number and its
+double, or with waves in the inflow at the (k_y, k_z) of each wave and at
+their doubles, sums and differences. It needs a uniform grid.
+[`../shock_wave_pilot`](../shock_wave_pilot/README.md) follows ripples with it
+(`emission.py`, `pairs.py`).
 
 ## Parallel shocks
 

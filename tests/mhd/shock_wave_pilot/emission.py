@@ -59,27 +59,47 @@ NU = {32: 0.54, 64: 0.063, 128: 0.0072, 256: 0.0072 * 2**-harmonics.POWER}
 # ---------------------------------------------------------------------------
 
 class Record:
-    """<run>_front.dat: at the times t, the components q[m] at m k_y, m = 1,
+    """<run>_front.dat: at the times t, the components q[m] at m k_t, m = 1,
     2, of the primitive variables, (nt, nx, 8), on the cells at x_N = xn (nt,
     nx) from the unperturbed front, in the NIF phase convention Re(q[m]
-    exp(i m k_y y_N)), and the mean over y, q[0]"""
+    exp(i m k_t.x_tN)), and the mean over y and z, q[0]. k_t = (k_y, k_z) is
+    that of the free ripple or of the inflow's wave n (from 0), which par then
+    holds alone; component(k) gives the others that the run recorded"""
 
-    def __init__(self, rundir):
+    def __init__(self, rundir, n=0):
         self.name = os.path.basename(os.path.normpath(rundir))
-        self.par = sw.read_par([os.path.join(rundir, 'run.par')])
+        self.par = par = sw.read_par([os.path.join(rundir, 'run.par')])
+        if sw.n_waves(par) > 1:
+            self.par = sw.one_wave(par, n)
         self.sol = ShockSolution(self.par)
         raw = np.fromfile(os.path.join(rundir, f'{self.name}_front.dat'))
-        self.nup, nwin, nv = (int(v) for v in raw[:3])
-        self.dx, self.ky, xs, u2, xmin, _ = raw[3:9]
-        self.cells = int(round(2 * math.pi / abs(self.ky) / self.dx))
+        if raw[0] > 0:                          # one k_t along y, and its double
+            (self.nup, nwin, nv), (self.dx, ky, xs, u2, xmin) = (int(v) for v in raw[:3]), raw[3:8]
+            self.k, rec = np.array([[ky, 0.0], [2 * ky, 0.0]]), raw[9:]
+            self.kt = self.k[0]
+        else:
+            nk = int(-raw[0])
+            (self.nup, nwin, nv), (self.dx, xs, u2, xmin) = (int(v) for v in raw[1:4]), raw[4:8]
+            self.k, rec = raw[9:9 + 2 * nk].reshape(nk, 2), raw[9 + 2 * nk:]
+            self.kt = 2 * math.pi * np.array(self.par['usr_list']['wave_k'][1:], dtype=float)
+        self.ky = self.kt[0]
+        self.cells = int(round(2 * math.pi / np.linalg.norm(self.kt) / self.dx))
         self.amp = float(self.par['usr_list'].get('wave_amp', 0.0))         # of the wave; 0 for a free ripple
-        rec = raw[9:]
-        rec = rec[:rec.size // (2 + 5 * nv * nwin) * (2 + 5 * nv * nwin)].reshape(-1, 2 + 5 * nv * nwin)
+        size = 2 + (1 + 2 * len(self.k)) * nv * nwin
+        rec = rec[:rec.size // size * size].reshape(-1, size)
         self.t = rec[:, 0]
-        f = rec[:, 2:].reshape(-1, 5, nwin, nv)
+        self.f = rec[:, 2:].reshape(-1, 1 + 2 * len(self.k), nwin, nv)
         self.xn = (xmin + (rec[:, 1:2] + np.arange(nwin) + 0.5) * self.dx - (xs - u2 * self.t[:, None]))
-        turn = np.exp(-1j * self.ky * self.sol.V[1] * self.t)[:, None, None]
-        self.q = [f[:, 0], (f[:, 1] + 1j * f[:, 2]) * turn, (f[:, 3] + 1j * f[:, 4]) * turn**2]
+        self.q = [self.f[:, 0], self.component(self.kt), self.component(2 * self.kt)]
+
+    def component(self, k):
+        """The component at k = (k_y, k_z), of which the run may have recorded that at -k"""
+        for sign in (1, -1):
+            j = np.nonzero(np.all(np.abs(sign * self.k - k) < 1e-6 * np.linalg.norm(k), axis=1))[0]
+            if j.size:
+                re, im = self.f[:, 2 * j[0] + 1], self.f[:, 2 * j[0] + 2]
+                return (re + sign * 1j * im) * np.exp(-1j * k[0] * self.sol.V[1] * self.t)[:, None, None]
+        raise ValueError(f'{self.name} has no component at (k_y, k_z) = {k}')
 
     def deficit(self, to, m=1):
         """The m k_y component of the mass deficit from the start of the

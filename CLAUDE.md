@@ -456,17 +456,21 @@ and the initial state.
   refluxing). `check_wave`: the shape of the incident wave, its projection
   on the eigenvector, to `wave_tol` (the scheme damps the amplitude, not
   the shape).
-- **Waves:** the inflow can carry one linear eigenmode (`wave_mode`,
-  `wave_amp`, `wave_k` = k/2pi, `wave_dir`, `wave_front`), from the
-  closed-form eigenvectors in `upstream_eigenmode`, checked against the
-  linearised equations at start-up.
+- **Waves:** the inflow can carry up to eight linear eigenmodes at once
+  (`wave_mode`, `wave_amp`, `wave_k` = k/2pi, `wave_dir`, `wave_front`, one
+  value per wave), from the closed-form eigenvectors in
+  `upstream_eigenmode`, checked against the linearised equations at start-up.
+  `upstream_prim` adds them up; one wave has its own path there, so that its
+  results stay the same to the last digit.
 - **A free ripple:** `ripple_amp`, `ripple_k` displace the shock by
   ζ_0 cos(k_y y) at t = 0, and `front_dt` records the Fourier components
-  along y around the front. The field behind the front is bent with it
-  (`ripple_field`, the current-free one): [n·B] = 0 on a tilted front needs
-  that, and the response depends on it. `shock_waves.FreeRipple` is the
-  linear theory. The wall's echo of the waves rings the front again, so keep
-  it `make_pars.clear_gap` (shock_wave_pilot) away.
+  around the front, at k_y and 2 k_y, or at the (k_y, k_z) of all waves in
+  the inflow and at their doubles, sums and differences. The field behind
+  the front is bent with it (`ripple_field`, the current-free one):
+  [n·B] = 0 on a tilted front needs that, and the response depends on it.
+  `shock_waves.FreeRipple` is the linear theory. The wall's echo of the
+  waves rings the front again, so keep it `make_pars.clear_gap`
+  (shock_wave_pilot) away.
 - **The tests are planar.** With transverse structure, plain HLLD decouples
   the rows of cells behind a (nearly) parallel shock into density streaks
   one cell wide (2-7% of rho2 from 0.1% inflow noise at theta_Bn = 0), so
