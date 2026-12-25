@@ -29,6 +29,7 @@ writes OUTDIR/shocklets.txt (also printed), shocklets_maps.png and
 shocklets.png.
 """
 import datetime
+import glob
 import hashlib
 import math
 import os
@@ -121,6 +122,13 @@ def front(w, dn, dx):
     return np.ptp(p) / -dn[m] / dx, min(max(jump, 0.0), np.ptp(p)), m
 
 
+def written(rundir):
+    """How many snapshots the run writes, by its run.par: t = 0, then one
+    every dtsave_dat up to time_max"""
+    par = sw.read_par([os.path.join(rundir, 'run.par')])
+    return math.ceil(float(par['stoplist']['time_max']) / float(par['savelist']['dtsave_dat']) - 1e-6) + 1
+
+
 class Run:
     """The snapshots of a run (one z plane: it is uniform in z), the trapped
     wave per snapshot and x_N, and the mean entropy with its flux"""
@@ -129,12 +137,17 @@ class Run:
 
     def __init__(self, name, keep=True):
         """keep: hold on to the snapshots (q), which the figures need; without
-        it the measurements are cached in <run>/shocklets_<bins>.npz"""
+        it the measurements are cached in <run>/shocklets_<bins>.npz, and a
+        run whose snapshots are all gone is read from there. One that has
+        only some of them is refused"""
         rundir = os.path.join(OUTDIR, name)
+        files, want = h.snapshots(rundir), written(rundir)
+        if files and len(files) < want:
+            raise SystemExit(f'{name} has only {len(files)} of its {want} snapshots: put the others back, or remove '
+                             'these to use its cached measurements')
         self.name = name
         self.sol, self.wave, self.inter, _ = h.theory(rundir)
         sol, inter = self.sol, self.inter
-        files = h.snapshots(rundir)
         self.eps, self.q2, self.u2 = self.wave.amp, sol.downstream(), inter.q2[1]
         self.L, k, self.tb, self.r = fast_vector(inter, pw.scales(sol))
         self.kn = np.linalg.norm(k)
@@ -143,13 +156,17 @@ class Run:
         pick = [0, 1, 2, 4, 5, 6]
         a = 0.04
         self.ds3 = weak_shock(self.q2[pick], sol.gamma, self.n, self.r[pick], a, self.om / self.kn) / a**3
-        bins = np.r_[CACHE, XN, np.nan, EDGES, np.nan, len(files), max(os.path.getmtime(f) for f in files)]
+        bins = np.r_[CACHE, XN, np.nan, EDGES, np.nan, len(files), max(map(os.path.getmtime, files), default=0)]
         path = os.path.join(rundir, f'shocklets_{hashlib.sha1(bins[:-1].tobytes()).hexdigest()[:8]}.npz')
+        if not files:
+            if keep:
+                raise SystemExit(f'{name} has no snapshots, and keep=True needs them')
+            self.load(self.left(rundir, bins, want))
+            return
         if not keep and os.path.exists(path):
             d = np.load(path)
             if np.array_equal(d['bins'], bins, equal_nan=True):
-                for v in self.MEASURED:
-                    setattr(self, v, d[v].item() if d[v].ndim == 0 else d[v])
+                self.load(d)
                 return
         self.t = np.zeros(len(files))
         for j, f in enumerate(files):           # one at a time: whole snapshots of a long run do not fit in memory
@@ -168,6 +185,23 @@ class Run:
         if not keep:
             del self.q
             np.savez(path, bins=bins, **{v: getattr(self, v) for v in self.MEASURED})
+
+    def load(self, d):
+        for v in self.MEASURED:
+            setattr(self, v, d[v].item() if d[v].ndim == 0 else d[v])
+
+    def left(self, rundir, bins, want):
+        """The cache of a run whose snapshots are gone: the one with these
+        bins, whatever the number and date of its files (the last two), of
+        most files. It must hold all the run wrote"""
+        same = [d for d in map(np.load, sorted(glob.glob(os.path.join(rundir, 'shocklets_*.npz'))))
+                if np.array_equal(d['bins'][:-2], bins[:-2], equal_nan=True)]
+        if not same:
+            raise SystemExit(f'{self.name} has no snapshots, and no shocklets_*.npz with these bins')
+        d = max(same, key=lambda d: d['bins'][-2])
+        if d['bins'][-2] < want:
+            raise SystemExit(f'{self.name} has no snapshots, and its shocklets_*.npz holds only {d["bins"][-2]:.0f} of {want}')
+        return d
 
     def waveform(self, j):
         w = (self.q[j] - self.q2) @ self.L

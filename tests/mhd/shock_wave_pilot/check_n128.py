@@ -77,7 +77,7 @@ def f(v, w='5.2f'):
 
 def check():
     pred, pair = frozen()
-    sh.XN = o.XN
+    sh.XN, sh.EDGES = o.XN, EDGES
     out = [f'The 128-cell runs against the frozen predictions (check_n128.py), {datetime.datetime.now():%Y-%m-%d %H:%M}',
            f'predictions: n128_predictions.txt (SHA-1 {SHA}), reading rule there', '']
     verdicts, amp = [], {}
@@ -149,7 +149,6 @@ def check():
                        + (f'{lv:.3f}' if np.isfinite(lv) else 'not by the end') + f', predicted {lo:.2f}-{hi:.2f}: '
                        + ('met' if ok else 'MISS'))
         if 'entropy' in p:
-            sh.EDGES = EDGES
             tb, m, q = sh.Run(name, keep=False).budget()
             late = tb > 0.699
             j = [4, 9, 14, 19]
