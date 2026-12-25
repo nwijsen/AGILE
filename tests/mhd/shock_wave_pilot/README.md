@@ -588,3 +588,64 @@ python ceiling.py wice_ac_m41_n128 ...      # the runs against the predictions, 
   amplitudes change with the distance from it (`ceiling.displacement`):
   constant ones, as in `emission.decompose`, give up to 10% less at 64 cells.
   The last two periods of a record are left out.
+
+## Two waves at once
+
+In turbulence many waves reach the shock together. Ideal MHD has no length
+scale, so critical waves that run the same way along the front move at the
+same speed, whatever their wavelength: they should steepen as one wave, and a
+strong one should stop the ripple of a weak one too. A wave that runs another
+way along the front should not notice. The runs (`PAIRS` in `make_pars.py`)
+have a strong wave of ε = 0.01 and a weak one of 0.001 at θ_Bn = 45°,
+M_A = 3, each at the critical angle of its direction:
+
+| wave | k/2π | θ_c | azimuth |
+|---|---|---|---|
+| long | (1.846, 9.828, 0) | 79.36° | 0 |
+| short | 1.5 times that | 79.36° | 0 |
+| reversed | (−1.425, −14.742, 0) | 95.52° | 180° |
+| sideways | (0.825, 0, 9.828) | 85.20° | 90° |
+
+| run | strong | weak | |
+|---|---|---|---|
+| A | long | short | |
+| B | short | long | |
+| C | – | long and short, both 0.001 | the control |
+| D | long | reversed | |
+| E | long | sideways | 3D, one wavelength in y and in z; on wICE (`wice5/`) |
+
+A to D have the x-box and the cells of `wall_ac_hlld_blend_t12` and two long
+wavelengths in y (128 cells).
+
+```bash
+python make_wice5.py                      # par files and jobs: E at 64 cells, A and D at 128
+python predict_pairs.py --workers 4       # before the runs: pairs_predictions.txt and .json, read-only
+STREAMS=2 NP=3 ./run_pilot.sh --pair      # A to D: about 4.5 h on 6 cores, 12 GB
+python make_wice5.py --refs               # the front records of A and of E at 32 cells, thinned, for the GPU test
+wice5/submit_all.sh                       # on wICE: the GPU test, and the rest if it passes
+python pairs.py                           # the runs against the predictions: pairs.txt, pairs.png
+python pairs.py --flat wice_pair_e_n64    # does the strong wave's front stay two-dimensional?
+```
+
+- **The model.** A, B and C: `ceiling.py`'s, with the waves as harmonics 2
+  and 3 of a base wave of half the long one's k, so that they steepen
+  together on the way in and behind the front. D and E: the linear theory for
+  what arrives of the weak wave, with the scheme's damping behind the front;
+  the strong one has the ceiling that it has alone.
+- **The reading** (`pairs.Fronts`): the front's displacement at the
+  (k_y, k_z) of each wave, from its record, and what of the wave arrives. A
+  strong wave takes part of a weak one that runs with it on their way in, and
+  at 64 cells the scheme damps the reversed wave to 0.82 of the linear theory
+  on its own. So the rule uses the share: the slope k|ζ|/ε, as a mean over
+  t = 0.6 to 1.1, over that of the linear theory for what arrives, damping
+  included.
+- **The rule**, fixed before the runs: the weak wave is limited in A if its
+  share is below 0.55 of its share in C, in B below 0.85, and it is not
+  limited in D and E if its share is above 0.85. The strong wave keeps its
+  ceiling if its mean slope is within 10% of the model's. The predictions,
+  as shares: A 0.42 against C's 1.00 (0.33 with the front's own terms), B
+  0.72 against 0.99, D and E 1; the strong wave's slope 2.2 (long) and 2.1
+  (short).
+- The frozen predictions are `pairs_predictions.txt`, SHA-1
+  `53123cf5a12f21cca4740d1d4874163630de7e09`, and `.json`,
+  `bccd2e178cb9acfbac3926de654f281e57c553cf`.

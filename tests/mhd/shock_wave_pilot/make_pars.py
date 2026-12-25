@@ -24,7 +24,11 @@ FLAT are the shocks of the fourth wICE batch (make_wice4.py) without a wave:
 they must stay flat and pass shock_wall's check against the exact jump. With
 them, KNOWN: the batch's set-up on the M_A = 3 shock, where the answer is known.
 
-    python make_pars.py [--out DIR] [--scan | --off | --emit | --flat] [RUN ...]
+PAIR are the runs with two waves at once (PAIRS), each at the critical angle of
+its direction along the shock, in KNOWN's box but twice as long in y, where it
+holds two long waves or three short ones.
+
+    python make_pars.py [--out DIR] [--scan | --off | --emit | --flat | --pair] [RUN ...]
 
 writes DIR/<run>/run.par for the runs named (default: the pilot's, with
 --scan the scan's) and prints their names; --list only prints them.
@@ -68,9 +72,10 @@ ANGLES = {                       # name: (angle of incidence in degrees, time_ma
 # 'long' long_box(time_max), 'clear' and 'far' a far_box with the wall clear_gap
 # and WALL_GAP behind the shock; cells per incident wavelength; dtsave_dat; M_A;
 # azimuth of k along the shock, 0 or 180 degrees; front_dt; courantpar;
-# theta_Bn. amp is wave_amp, or for a free ripple its slope k_y zeta_0
-Run = collections.namedtuple('Run', 'setup angle scheme amp tmax box cells dtsave mach azimuth front_dt courant theta',
-                             defaults=(None, 'pilot', 64, 0.025, 3.0, 0, 0.0, 0.5, 45.0))
+# theta_Bn; pair, a name in PAIRS. amp is wave_amp, or for a free ripple its
+# slope k_y zeta_0
+Run = collections.namedtuple('Run', 'setup angle scheme amp tmax box cells dtsave mach azimuth front_dt courant theta pair',
+                             defaults=(None, 'pilot', 64, 0.025, 3.0, 0, 0.0, 0.5, 45.0, None))
 RUNS = [
     Run('wall', 'a53', 'hlld_blend', 1.0e-2), Run('frame', 'a53', 'hlld_blend', 1.0e-2),
     Run('wall', 'a75', 'hlld_blend', 1.0e-2), Run('frame', 'a75', 'hlld_blend', 1.0e-2),
@@ -106,6 +111,13 @@ EMIT_REF = [EMIT[2]._replace(amp=5.0e-5, tmax=0.5, box='clear', cells=128, dtsav
 FLAT = [Run('wall', 'flat', 'hlld_blend', 0.0, None, 'far', 64, 0.02, mach, 0, 0.0025, theta=theta)
         for theta, mach in ((45.0, 4.1), (45.0, 4.75), (45.0, 8.0), (80.0, 3.0))]
 KNOWN = Run('wall', 'ac', 'hlld_blend', 1.0e-2, 1.2, 'far', front_dt=0.0025)
+# two waves at once: (azimuth in degrees, k along the shock over that of the wave of KNOWN), and per run the waves
+# with their amplitudes. In e, which is 3D, the box holds one wavelength in y and in z
+WAVES = {'long': (0, 1.0), 'short': (0, 1.5), 'reversed': (180, 1.5), 'sideways': (90, 1.0)}
+PAIRS = {'a': (('long', 1.0e-2), ('short', 1.0e-3)), 'b': (('short', 1.0e-2), ('long', 1.0e-3)),
+         'c': (('long', 1.0e-3), ('short', 1.0e-3)), 'd': (('long', 1.0e-2), ('reversed', 1.0e-3)),
+         'e': (('long', 1.0e-2), ('sideways', 1.0e-3))}
+PAIR = [KNOWN._replace(pair=p) for p in 'abcd']
 
 
 def shock_par(mach=SHOCK['mach_a'], theta=SHOCK['theta_bn']):
@@ -115,14 +127,14 @@ def shock_par(mach=SHOCK['mach_a'], theta=SHOCK['theta_bn']):
 def name_of(run):
     """e.g. wall_ac_hlld_blend, wall_ac_hlld_blend_e00025_t2 (eps = 0.0025 to
     t = 2), wall_ac_hlld_blend_n128 (128 cells per wavelength)"""
-    name = f'{run.setup}_{run.angle}_{run.scheme}'
+    name = f'{run.setup}_{run.angle}_{run.scheme}' if not run.pair else f'{run.setup}_pair_{run.pair}'
     if run.theta != SHOCK['theta_bn']:
         name += f'_th{run.theta:g}'.replace('.', '')
     if run.mach != SHOCK['mach_a']:
         name += f'_m{run.mach:g}'.replace('.', '')
     if run.amp != 1.0e-2 and run.angle != 'flat':
         name += '_e' + np.format_float_positional(run.amp).replace('.', '')
-    if run.tmax is not None and run.tmax != ANGLES[run.angle][1]:
+    if run.tmax is not None and run.tmax != (KNOWN.tmax if run.pair else ANGLES[run.angle][1]):
         name += f'_t{run.tmax:g}'.replace('.', '')
     if run.cells != 64:
         name += f'_n{run.cells}'
@@ -171,6 +183,21 @@ def clear_gap(sol, tmax):
     return 0.5 * (math.sqrt(cf2) - sol.u2) * tmax
 
 
+def pair_waves(run, k):
+    """The waves of a run with a pair, [(wave_k, wave_amp, title)]: each at the critical angle of its direction, those that run
+    as the long one does along its k"""
+    out = []
+    for name, amp in PAIRS[run.pair]:
+        azimuth, size = WAVES[name]
+        kv = [size * v for v in k]
+        if azimuth:
+            t = size * k[1]
+            kv = [t / math.tan(math.radians(sw.critical_angle(shock_par(run.mach, run.theta), azimuth))),
+                  *(t * v for v in sw.along(azimuth))]
+        out.append((kv, amp, f'{name} {amp:g}'))
+    return out
+
+
 def par_text(run, theta_c, sol):
     setup, angle, scheme, amp, u2 = run.setup, run.angle, run.scheme, run.amp, sol.u2
     ang, tmax = ANGLES[angle][:2]
@@ -208,8 +235,13 @@ def par_text(run, theta_c, sol):
         bmax = "8*'cont'"
         mhd_extra = '   mhd_source_usr = T\n'
     nx = round(lx / DX) * run.cells // 64
-    dx = 0.1 / run.cells
-    nblocks = nx // 32 * (ny // 16)        # one block across z
+    nz, lz, block = NZ, f'{NZ * 0.1 / run.cells:.10f}', (16, NZ)
+    waves = pair_waves(run, (kx, ky, 0.0)) if run.pair else [((kx, ky, 0.0), amp, None)]
+    if any(k[2] for k, *_ in waves):        # one wavelength along z too
+        nz, lz, block = ny, f'{ly:.16f}', (min(32, ny // 2),) * 2
+    elif run.pair:
+        ny, ly = 2 * ny, 2 * ly
+    nblocks = nx // 32 * (ny // block[0]) * (nz // block[1])
     shock = ''.join(f'   {k:<8s} = {v!r}d0\n' for k, v in dict(SHOCK, mach_a=run.mach, theta_bn=run.theta).items())
     if ang is None:
         title = f'free ripple, slope {amp:g}' if amp else 'no wave'
@@ -217,8 +249,12 @@ def par_text(run, theta_c, sol):
     else:
         title = f'angle of incidence {math.degrees(math.atan2(abs(ky), kx)):.6f} deg'
         title += ', azimuth 180' if run.azimuth == 180 else ''
-        usr_extra += (f"   wave_mode = 'fast'\n   wave_amp  = {amp:.4e}\n"
-                      f'   wave_k    = {kx:.16f}d0, {ky:.16f}d0, 0.0d0\n')
+        if run.pair:
+            title = 'two waves, ' + ' and '.join(name for *_, name in waves)
+        vector = [f'{k[0]:.16f}d0, {k[1]:.16f}d0, ' + (f'{k[2]:.16f}d0' if k[2] else '0.0d0') for k, *_ in waves]
+        usr_extra += ('   wave_mode = ' + ', '.join(["'fast'"] * len(waves)) + '\n'
+                      '   wave_amp  = ' + ', '.join(f'{a:.4e}' for _, a, _ in waves) + '\n'
+                      '   wave_k    = ' + (',\n' + 15 * ' ').join(vector) + '\n')
     if run.front_dt > 0:
         usr_extra += f'   front_dt  = {run.front_dt}d0\n'
     return f"""\
@@ -264,17 +300,17 @@ def par_text(run, theta_c, sol):
    max_blocks         = {max(96, math.ceil(nblocks / 2))}
    refine_max_level   = 1
    block_nx1          = 32
-   block_nx2          = 16
-   block_nx3          = {NZ}
+   block_nx2          = {block[0]}
+   block_nx3          = {block[1]}
    domain_nx1         = {nx}
    domain_nx2         = {ny}
-   domain_nx3         = {NZ}
+   domain_nx3         = {nz}
    xprobmin1          = 0.0d0
    xprobmax1          = {lx:.10f}d0
    xprobmin2          = 0.0d0
    xprobmax2          = {ly:.16f}d0
    xprobmin3          = 0.0d0
-   xprobmax3          = {NZ * dx:.10f}d0
+   xprobmax3          = {lz}d0
  /
 
  &paramlist
@@ -294,12 +330,13 @@ def main():
     ap.add_argument('--off', action='store_true', help='the runs off the critical angle instead')
     ap.add_argument('--emit', action='store_true', help='the runs on the emitting shock and its control instead')
     ap.add_argument('--flat', action='store_true', help="the local checks of the fourth wICE batch instead")
+    ap.add_argument('--pair', action='store_true', help='the runs with two waves instead')
     ap.add_argument('--out', default=OUTDIR, help='where (default: %(default)s)')
     ap.add_argument('--list', action='store_true', help='only print the run names')
     args = ap.parse_args()
-    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND + EMIT_REF + FLAT + [KNOWN]}
+    runs = {name_of(r): r for r in RUNS + SCAN + OFF + CHECKS + EMIT + EMIT_TREND + EMIT_REF + FLAT + [KNOWN] + PAIR}
     names = args.runs or [name_of(r) for r in (SCAN if args.scan else OFF if args.off else EMIT + EMIT_TREND
-                                               if args.emit else FLAT + [KNOWN] if args.flat else RUNS)]
+                                               if args.emit else FLAT + [KNOWN] if args.flat else PAIR if args.pair else RUNS)]
     unknown = [n for n in names if n not in runs]
     if unknown:
         raise SystemExit(f'unknown runs {unknown}; the runs are {list(runs)}')

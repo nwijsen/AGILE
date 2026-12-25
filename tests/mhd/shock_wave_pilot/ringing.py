@@ -85,11 +85,13 @@ def projected(th, ts, xn, L, chunk=4096):
     return out * np.exp(th.sigma * ts)[:, None]
 
 
-def plane_wave(ages, t_b, damp, nmax, nh=64, dt=1e-3, power=FRONT):
-    """harmonics 1 to nmax at the ages of a plane wave that breaks at t_b and
-    is damped at damp n^power"""
+def plane_wave(ages, t_b, damp, nmax, nh=64, dt=1e-3, power=FRONT, start=((1, 1.0),)):
+    """harmonics 1 to nmax at the ages of a plane wave that starts with the
+    harmonics start, (n, amplitude) each, and is damped at damp n^power; t_b:
+    when the first one alone, at amplitude 1, would break"""
     n, a = np.arange(nh + 1), np.zeros(nh + 1, dtype=complex)
-    a[1] = 1
+    for m, v in start:
+        a[m] = v
     e = np.exp(-0.5 * dt * damp * n**power)
 
     def f(a):

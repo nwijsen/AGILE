@@ -17,7 +17,9 @@ slope k_y |zeta| of the ripple levels off (README.md, "The fourth batch")?
            frequency): both against breaking is what the front's own
            steepening takes off.
 
-Slopes are per eps, running means over two periods of the wave.
+Slopes are per eps, running means over two periods of the wave. Several waves
+that run the same way along the front are harmonics of one base wave
+(harmonics_of) and steepen together, as in the runs with two waves (pairs.py).
 
 The front's quadratic terms are those of the six waves behind it, its
 displacement and the incident wave (Front.forms), the waves other than the
@@ -55,7 +57,8 @@ STRIP = 0.14, 0.42              # behind the front, in wavelengths of the trappe
 DAMP = {64: 0.063, 128: 0.0072}
 DAMP_IN = {64: 0.042, 128: 0.0048}
 DAMP_OF = 170.0, 70.2           # k times the phase speed, and k, of the wave that DAMP is for
-NIN = 6                         # harmonics of the incident wave
+DAMP_IN_OF = 0.1                # and the wavelength that DAMP_IN is for
+NIN = 6                         # harmonics of the incident wave (of the strong one, if there are several)
 NEAR = 25.0
 SINK = 30.0
 LENGTH = 1.0                    # behind the front, in the units of the runs
@@ -64,16 +67,55 @@ WINDOW = 1.0                    # behind the front, in wavelengths of the ripple
 LAST = 2                        # periods at the end of a record in which its running means can be off by more than 1%
 
 
+def harmonics_of(usr, first=1):
+    """The waves of a &usr_list, which must all run the same way, as harmonics of one base wave: {harmonic: complex
+    amplitude over the largest}, and wave_k, wave_amp (the largest) and wave_phase of the base wave. The first wave is its
+    harmonic first, or the lowest above that for which all the others are harmonics too"""
+    each = [sw.one_wave(dict(usr_list=usr), n)['usr_list'] for n in range(max(1, sw.n_waves(dict(usr_list=usr))))]
+    k, amp = np.array([u['wave_k'] for u in each], dtype=float), max(abs(u['wave_amp']) for u in each)
+    size = k @ k[0] / (k[0] @ k[0])
+    if np.abs(k - size[:, None] * k[0]).max() > 1e-9 * np.abs(k).max() or size.min() <= 0:
+        raise ValueError('the waves do not run the same way')
+    if len({(u['wave_mode'], u['wave_dir']) for u in each}) > 1:
+        raise ValueError('the waves are not of one mode')
+    first = next((m for m in range(first, 13) if np.abs(m * size - np.round(m * size)).max() < 1e-6), None)
+    if first is None:
+        raise ValueError('the waves are not harmonics of one wave')
+    phase = each[0]['wave_phase'] / first
+    start = {int(round(first * s)): u['wave_amp'] / amp * np.exp(1j * math.radians(u['wave_phase'] - round(first * s) * phase))
+             for s, u in zip(size, each)}
+    return start, dict(wave_k=[v / first for v in k[0]], wave_amp=amp, wave_phase=phase)
+
+
+def damping(inter, cells, n=1):
+    """The scheme's damping of the transmitted fast wave of the harmonic n of inter, where a length of 0.1 has cells"""
+    k = h.trapped_mode(inter)[0]
+    speed, k = n * (inter.omega_n - k @ inter.q2[1:4]), n * np.linalg.norm(k)
+    return DAMP[cells] * abs(speed) / DAMP_OF[0] * (k / DAMP_OF[1])**POWER
+
+
+def damping_in(lam, cells):
+    """and of an incident wave of the wavelength lam"""
+    return DAMP_IN[cells] * (DAMP_IN_OF / lam)**(1 + POWER)
+
+
 class Linear(ringing.Setup):
     """The linear theory of the run of a par file: per harmonic n of the
     incident wave what of it arrives at the front, A (from n = 1), the ripple
     z (n, t) and the fast wave behind the front w (n, t, x), as amplitudes per
-    wave_amp over exp(-i n omega_N t)"""
+    wave_amp over exp(-i n omega_N t). Several waves that run the same way are
+    harmonics of one base wave (harmonics_of), which then stands for the
+    incident wave, with the largest wave_amp; strong is that wave's harmonic
+    and start what they start with. only: one of the waves (from 0) alone.
+    first: the harmonic to take the first wave for"""
 
-    def __init__(self, par, tmax, cells=128, steepens=True, per_period=PER_PERIOD, grid=64):
-        self.sol, self.wave, self.inter = sol, wave, inter = sw.from_files([par])
+    def __init__(self, par, tmax, cells=128, steepens=True, per_period=PER_PERIOD, grid=64, only=None, first=1):
+        usr = sw.read_par([par])
+        self.start, base = harmonics_of((usr if only is None else sw.one_wave(usr, only))['usr_list'], first)
+        self.strong = strong = max(self.start, key=lambda m: abs(self.start[m]))
+        self.sol, self.wave, self.inter = sol, wave, inter = sw.from_files([par], n=only or 0, **base)
         self.gamma, self.amp, self.cells = sol.gamma, wave.amp, cells
-        self.ky, self.period = abs(inter.kt[0]), 2 * math.pi / abs(inter.omega_n)
+        self.ky, self.period = abs(inter.kt[0]), 2 * math.pi / abs(inter.omega_n) / strong      # of the strong wave
         self.k, _, tb = h.trapped_mode(inter)
         self.unit = h.EPS_TRANS * tb / wave.amp                 # t_b of the trapped wave at the amplitude eps
         self.s = 1 if inter.omega_n - self.k @ inter.q2[1:4] > 0 else -1
@@ -81,33 +123,34 @@ class Linear(ringing.Setup):
         self.L = shocklets.fast_vector(inter, pw.scales(sol))[0]
         n = int(math.ceil(tmax / self.period * per_period))
         self.t = t = np.arange(n + 1) * tmax / n
-        lam = 2 * math.pi / np.linalg.norm(wave.kvec)
+        lam = 2 * math.pi / np.linalg.norm(wave.kvec) / strong
         self.x = np.arange(int(round(LENGTH / lam * grid))) * lam / grid
-        speed, k = (inter.omega_n - self.k @ inter.q2[1:4]), np.linalg.norm(self.k)
-        self.damp = DAMP[cells] * abs(speed) / DAMP_OF[0] * (k / DAMP_OF[1])**POWER
+        # harmonic n is damped at damp n^FRONT: at DAMP's rate for the strong wave, and from there on as a front
+        self.damp = damping(inter, cells, strong) / strong**ringing.FRONT
         if steepens:
             tb_in = h.breaking_time(sol.upstream(), sol.gamma, wave.kvec, wave.dq, wave.omega)
             age = h.age(inter, np.array([sol.shock_position(v) for v in t]) - 0.25 * lam, t)
-            self.A = ringing.plane_wave(age, tb_in, DAMP_IN[cells], NIN)
+            damp_in = damping_in(lam, cells) / strong**ringing.FRONT
+            self.A = ringing.plane_wave(age, tb_in, damp_in, NIN * strong, nh=64 * strong, start=tuple(self.start.items()))
         else:
-            self.A = [np.ones(len(t))]
-        usr = sw.read_par([par])['usr_list']
-        self.th = []
+            self.A = [np.full(len(t), self.start.get(m, 0.0)) for m in range(1, max(self.start) + 1)]
+        self.th = []                                            # None where nothing arrives
         for m, a in enumerate(self.A, start=1):
-            i = inter if m == 1 else sw.from_files([par], wave_k=[m * v for v in usr['wave_k']],
-                                                   wave_phase=m * float(usr.get('wave_phase', 0.0)))[2]
-            self.th.append(h.driven(sw.SwitchOn(i, tmax, span=30.0 / m), t, a))
+            i = inter if m == 1 else sw.from_files([par], n=only or 0, wave_k=[m * v for v in base['wave_k']],
+                                                   wave_amp=base['wave_amp'], wave_phase=m * base['wave_phase'])[2]
+            self.th.append(h.driven(sw.SwitchOn(i, tmax, span=30.0 * strong / m), t, a) if np.any(a) else None)
         ts = np.maximum(t, 1e-9)
-        self.z = np.array([0j * t] + [th.ripple(ts) / wave.amp for th in self.th])
+        self.z = np.array([0j * t] + [th.ripple(ts) / wave.amp if th else 0j * t for th in self.th])
 
     def strip(self):
-        """|a_tr|: the mean of |L.q| at four points of STRIP"""
-        x = np.linspace(*STRIP, 4) * 2 * math.pi / np.linalg.norm(self.k)
-        q = self.th[0].field(np.maximum(self.t, 1e-9), x) @ self.L / self.amp
+        """|a_tr| of the strong wave: the mean of |L.q| at four points of STRIP"""
+        x = np.linspace(*STRIP, 4) * 2 * math.pi / np.linalg.norm(self.k) / self.strong
+        q = self.th[self.strong - 1].field(np.maximum(self.t, 1e-9), x) @ self.L / self.amp
         return np.abs(q).mean(axis=1)
 
-    def slope(self, z):
-        return smooth(self.t, np.abs(z) * self.ky, 2 * self.period)
+    def slope(self, z, n=1):
+        """The slope n k_y |z| of the harmonic n, running mean over two periods of it"""
+        return smooth(self.t, np.abs(z) * n * self.ky, 2 * self.period * self.strong / n)
 
 
 def smooth(t, v, span):
@@ -129,16 +172,19 @@ class Front:
     """The front of a Linear: its linear response around the critical
     frequency, and its quadratic terms in the amplitudes X_n = (the six waves
     behind it, the displacement, the incident wave) of the harmonics n = -nq to
-    nq, all as Re(2 X_n exp(i n theta))"""
+    nq, all as Re(2 X_n exp(i n theta)); nq and near are for the strong wave of
+    lin, whose harmonic lin.strong it is"""
 
     def __init__(self, lin, nq=4, near=NEAR):
-        self.lin, self.nq, self.near = lin, nq, near
+        self.lin, self.nq, self.near = lin, nq * lin.strong, near / lin.strong
         self.ky, self.omega, self.resp = lin.inter.kt[0], lin.inter.omega_n, sw.Response(lin.inter)
         self.so = so = second_order.SecondOrder(lin.inter, lin.wc * (1 + 1e-5))
         self.trapped = f = int(np.argmin(np.abs(so.kx - lin.kc)))
         self.r = so.r.copy()
         self.r[f] /= so.r[f] @ lin.L                            # of unit amplitude
         self.inc = lin.inter.inc / lin.amp
+        # the phase of the incident wave at the front: that of its harmonic n is n times as large, and inc has it once
+        self.turn = np.exp(1j * (lin.wave.phi0 + lin.wave.kvec[0] * lin.sol.x_start))
         # the other waves per displacement (over n), incident and trapped wave, by the jump conditions
         rows, rest = second_order.ROWS, [i for i in range(6) if i != f]
         behind = (so.down.fx @ self.r.T)[rows]
@@ -211,7 +257,7 @@ class Front:
     def state(self, z, a, w):
         """X from the harmonics (from 0 on) of the displacement, of the incident wave and of the trapped wave at the front"""
         x = np.zeros((self.nq + 1, 8), dtype=complex)
-        x[1:, 6], x[1:, 7] = 0.5 * z[1:self.nq + 1], 0.5 * a[1:self.nq + 1]
+        x[1:, 6], x[1:, 7] = 0.5 * z[1:self.nq + 1], 0.5 * a[1:self.nq + 1] * self.turn**np.arange(self.nq)
         x[:, :6] = np.stack([np.arange(self.nq + 1) * x[:, 6], x[:, 7], 0.5 * w[:self.nq + 1]], axis=1) @ self.others.T
         x[0] = 0
         return np.concatenate([x[:0:-1].conj(), x])
@@ -279,17 +325,18 @@ class Front:
 
 def evolve(front, own=True, breaking=True, nh=20):
     """The harmonics (nh + 1, t) of the ripple with the steepening of the
-    trapped wave and the front's own; and the trapped wave's fundamental in
-    STRIP, (t,). The trapped wave is lin + u + v: the linear one, u what its
+    trapped wave and the front's own; and the trapped wave's harmonic of the
+    strong wave (lin.strong) in STRIP, (t,). The trapped wave is lin + u + v: the linear one, u what its
     steepening (and drive) makes, in free propagation, and v what the front
     sends out in answer to the u that reaches it and to its own quadratic
     terms. Harmonic n is damped at damp n^FRONT"""
     lin, nq, amp, t, x = front.lin, front.nq, front.lin.amp, front.lin.t, front.lin.x
     nt, nx, dt, dx, n = len(t), len(x), t[1] - t[0], x[1] - x[0], np.arange(nh + 1)
     w_lin = np.zeros((nh + 1, nt, nx), dtype=complex)
-    z_lin, a_in = np.zeros((nh + 1, nt), dtype=complex), np.zeros((max(nq, NIN) + 1, nt), dtype=complex)
+    z_lin, a_in = np.zeros((nh + 1, nt), dtype=complex), np.zeros((max(nq, len(lin.A)) + 1, nt), dtype=complex)
     for m, (th, a) in enumerate(zip(lin.th, lin.A), start=1):
-        w_lin[m], z_lin[m], a_in[m] = front.field(th, x) / amp, lin.z[m], a
+        if th:
+            w_lin[m], z_lin[m], a_in[m] = front.field(th, x) / amp, lin.z[m], a
     # the front's answers to unit hats of width dt, by lag: the wave it sends out, at the front and behind it, and the
     # ripple. At high frequency the first two are a constant and a delay, which are taken out of the integrals
     dw, sigma = 2 * math.pi / (2.5 * t[-1]), 14.0 / (2.5 * t[-1])
@@ -347,8 +394,9 @@ def evolve(front, own=True, breaking=True, nh=20):
     f0, seen = bulk(w, w, 0), []
     if own:
         at_front[:nq + 1, 0, 1:] = terms(z[:, 0], w[:, 0], 0)
-    points = np.nonzero((x * np.linalg.norm(lin.k) >= 2 * math.pi * STRIP[0]) & (x * np.linalg.norm(lin.k) <= 2 * math.pi * STRIP[1]))[0]
-    seen.append(np.abs(w[1, points]).mean())
+    phase, s1 = x * lin.strong * np.linalg.norm(lin.k), lin.strong
+    points = np.nonzero((phase >= 2 * math.pi * STRIP[0]) & (phase <= 2 * math.pi * STRIP[1]))[0]
+    seen.append(np.abs(w[s1, points]).mean())
     for j in range(1, nt):
         dz, da = (np.einsum('nkc,nkc->n', q[:, j:0:-1], at_front[:, :j]) for q in (moves, sends))
         trail = np.stack([sent[m, :j] @ out[m, nt - 1 - j:nt - 1] for m in n])
@@ -365,7 +413,7 @@ def evolve(front, own=True, breaking=True, nh=20):
             w = w_lin[:, j] + u[:, nx:] * carrier + v
             w0, f1 = w[:, 0], bulk(w, w_lin[:, j] + v, j)
         f0, z[:, j] = f1, zj
-        seen.append(np.abs(w[1, points]).mean())
+        seen.append(np.abs(w[s1, points]).mean())
     return z, np.array(seen)
 
 
@@ -377,7 +425,7 @@ def go_on(rec, om, span=1.0):
     """The record with its last state turning on at the frequency om, fading over span: a record that breaks off spoils the
     ripple that displacement finds before its end"""
     late = np.arange(1, int(span / (rec.t[-1] - rec.t[-2])) + 1) * (rec.t[-1] - rec.t[-2])
-    for m in (1, 2):
+    for m in range(1, len(rec.q)):
         turn = np.exp(-1j * m * om * late) * np.cos(0.5 * np.pi * late / span)**2
         rec.q[m] = np.concatenate([rec.q[m], turn[:, None, None] * rec.q[m][-1]])
     rec.xn = np.concatenate([rec.xn, np.repeat(rec.xn[-1:], len(late), axis=0)])
@@ -385,21 +433,24 @@ def go_on(rec, om, span=1.0):
 
 
 def displacement(rec, t, m, share, band):
-    """The displacement of the front at m k_y at the times t, and the density at the front of the waves behind it, as
+    """The displacement of the front at m k_t at the times t, and the density at the front of the waves behind it, as
     emission.decompose has them, but with amplitudes that change linearly with the distance from the front: a wave that
     breaks is not a sum of the modes. share: the incident wave's part of the mass deficit"""
-    sol, ky, b = rec.sol, m * rec.ky, CLEAR * rec.dx
-    spec = Spectrum(t, band)
-    x = b + np.arange(int(round(WINDOW * 2 * math.pi / abs(ky) / rec.dx)) + 1) * rec.dx
-    kx, r, _ = modes(sw.Front(sol, [ky, 0.0]), spec.om)
-    scale = np.array([sol.rho2, sol.u1, sol.u1, sol.p2, sol.bmag, sol.bmag])
-    y = (spec(resample(rec.t, rec.at(rec.q[m][..., IN_PLANE], x), t)) / scale).reshape(len(kx), -1)
-    a = np.exp(1j * kx[:, None, :] * x[:, None])[:, :, None, :] * np.swapaxes(r[..., IN_PLANE] / scale, 1, 2)[:, None]
-    a = np.concatenate([a, a * (x * abs(ky))[:, None, None]], axis=-1).reshape(len(kx), -1, 8)
+    sol, kt, b = rec.sol, m * rec.kt, CLEAR * rec.dx
+    k, spec, scale = np.linalg.norm(kt), Spectrum(t, band), pw.scales(sol)
+    x = b + np.arange(int(round(WINDOW * 2 * math.pi / k / rec.dx)) + 1) * rec.dx
+    if kt[1]:                                                   # all six waves behind the front, in all variables
+        (kx, r), of = sw.Response(sw.Front(sol, kt)).modes(spec.om), list(range(8))
+    else:                                                       # the four in the plane of the field
+        (kx, r, _), of = modes(sw.Front(sol, kt), spec.om), IN_PLANE
+    n, scale = kx.shape[1], scale[of]
+    y = (spec(resample(rec.t, rec.at(rec.q[m][..., of], x), t)) / scale).reshape(len(kx), -1)
+    a = np.exp(1j * kx[:, None, :] * x[:, None])[:, :, None, :] * np.swapaxes(r[..., of] / scale, 1, 2)[:, None]
+    a = np.concatenate([a, a * (x * k)[:, None, None]], axis=-1).reshape(len(kx), -1, 2 * n)
     h = np.swapaxes(a, 1, 2).conj()
-    amp = np.linalg.solve(h @ a, h @ y[..., None])[..., 0].reshape(-1, 2, 4) * r[:, None, :, 0]
+    amp = np.linalg.solve(h @ a, h @ y[..., None])[..., 0].reshape(-1, 2, n) * r[:, None, :, 0]
     e = np.exp(1j * kx * b)                                     # the waves from the front to b
-    waves = np.sum(amp[:, 0] * (e - 1) / (1j * kx) + amp[:, 1] * abs(ky) * (b * e / (1j * kx) + (e - 1) / kx**2), axis=1)
+    waves = np.sum(amp[:, 0] * (e - 1) / (1j * kx) + amp[:, 1] * k * (b * e / (1j * kx) + (e - 1) / kx**2), axis=1)
     z = spec(resample(rec.t, rec.deficit(b, m) - share, t)) + waves / (sol.rho2 - sol.rho1)
     return spec.back(z), spec.back(np.sum(amp[:, 0], axis=1))
 
