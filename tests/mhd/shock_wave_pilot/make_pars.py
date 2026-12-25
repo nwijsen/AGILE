@@ -26,7 +26,7 @@ them, KNOWN: the batch's set-up on the M_A = 3 shock, where the answer is known.
 
 PAIR are the runs with two waves at once (PAIRS), each at the critical angle of
 its direction along the shock, in KNOWN's box but twice as long in y, where it
-holds two long waves or three short ones.
+holds two long waves or three short ones. LONE is the weak wave of run d alone.
 
     python make_pars.py [--out DIR] [--scan | --off | --emit | --flat | --pair] [RUN ...]
 

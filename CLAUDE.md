@@ -588,6 +588,16 @@ Lessons for runs like these:
 - Read a front behind which a wave breaks with `ceiling.displacement`, whose
   wave amplitudes change with the distance from the front. The constant ones
   of `emission.decompose` give up to 10% less there (64 cells).
+- Critical waves that run the same way along the front share one ceiling.
+  Beside a strong one (ε = 0.01) the ripple of a weak one (0.001), over the
+  linear theory for what arrives, is 0.38 of that beside another weak one, and
+  0.73 where the strong one is the shorter. One that runs the other way is not
+  held (`pairs.py`, `run_pilot.sh --pair`; `wice5/` has 128 cells and the 3D
+  case).
+- A weak wave that runs against a strong one reaches the front less damped than
+  alone (0.98 against 0.87 at t = 0.5, 43 cells per wavelength): the crests
+  that van Leer's limiter clips are the strong one's. So judge its ripple by
+  the linear theory for what arrives (`pairs.Fronts.linear`).
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

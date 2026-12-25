@@ -720,7 +720,8 @@ wavelengths in y (128 cells).
 ```bash
 python make_wice5.py                      # par files and jobs: E at 64 cells, A and D at 128
 python predict_pairs.py --workers 4       # before the runs: pairs_predictions.txt and .json, read-only
-STREAMS=2 NP=3 ./run_pilot.sh --pair      # A to D: about 5 h on 6 cores, 12 GB
+STREAMS=2 NP=3 ./run_pilot.sh --pair      # A to D: 5 to 6 h on 6 cores, 12 GB
+NP=6 ./run_pilot.sh wall_reversed_alone   # the reversed wave of D alone, to hold D against: up to 1 h
 python make_wice5.py --refs               # the front records of A and of E at 32 cells, thinned, for the GPU test
 wice5/submit_all.sh                       # on wICE: the GPU test, and the rest if it passes
 python pairs.py                           # the runs against the predictions: pairs.txt, pairs.png
@@ -748,7 +749,8 @@ python pairs.py --flat wice_pair_e_n64    # does the strong wave's front stay tw
   (short).
 - The frozen predictions are `pairs_predictions.txt`, SHA-1
   `53123cf5a12f21cca4740d1d4874163630de7e09`, and `.json`,
-  `bccd2e178cb9acfbac3926de654f281e57c553cf`.
+  `bccd2e178cb9acfbac3926de654f281e57c553cf`, made with the code of commit
+  `bcabab30`.
 
 ### What A to D showed
 
@@ -765,7 +767,8 @@ front's own steepening in brackets:
 | C | long, weak | 0.98 | 2.98 | 3.03 | 3.00 (3.00) | 0.98 |
 | | short, weak | 0.94 | 3.08 | 3.13 | 3.17 (3.15) | 0.98 |
 | D | long, strong | 0.96 | 2.22 | 2.96 | 2.22 (2.12) | 0.75 |
-| | reversed, weak | 0.99 | 3.80 | 3.56 | – | 1.07 |
+| | reversed, weak | 0.99 | 3.80 | 3.56 | 3.35 | 1.07 |
+| – | reversed, alone | 0.92 | 3.47 | 3.28 | – | 1.06 |
 
 - **The weak wave** has 0.38 of its share in C in A (rule: below 0.55) and
   0.73 in B (below 0.85). These hold whatever damping behind the front the
@@ -776,3 +779,10 @@ front's own steepening in brackets:
   steepening to t = 0.6; from 0.8 on it is two thirds of the way to the one
   with it, and the front's sum wave, at k_y of both together, all the way. The
   model has no cubic terms, which act on the weak wave at the same order.
+- **In D** the weak ripple is 13% above the prediction. Half of that is what
+  arrives, 0.98 at t = 0.5 against 0.87 when the wave runs alone
+  (`wall_reversed_alone`): van Leer's limiter clips the crests of a wave alone,
+  but on a strong wave the crests are the strong one's. The other half is not
+  the strong wave's, since the wave alone has the same share. Probably the
+  captured front, with 43 cells per wavelength, answers too strongly, as at
+  M_A = 4, where 128 cells cut that from 10% to 2%.

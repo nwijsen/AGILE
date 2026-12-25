@@ -16,6 +16,7 @@ Of each wave, from the record of the front (Fronts):
 
 The predictions and the rule by which the runs are read (READING) are frozen
 before the runs (predict_pairs.py: OUTDIR/pairs_predictions.txt and .json).
+With run d comes its weak wave alone (LONE), which has no prediction there.
 
     python pairs.py [RUN ...]    # the runs against them, all that there are by default: OUTDIR/pairs.txt, pairs.png
     python pairs.py --flat RUN   # run e against the long wave alone (ALONE): do the shocklets stay two-dimensional?
