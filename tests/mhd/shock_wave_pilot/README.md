@@ -544,10 +544,62 @@ wice3/submit_all.sh                       # on wICE: the GPU test, and the rest 
   front's own and of first order in the cell size, so a line through 128 and
   256 cells and a parabola through all three resolutions give its limit. The
   linear theory says zero.
-- **A strongly driven front stops growing** at |ζ|k_y/ε = 3.2 for
+- **Predicted: a strongly driven front stops growing** at |ζ|k_y/ε = 3.2 for
   ε = 0.003 (from t = 1.1) and 1.6 for 0.01 (t = 0.5), where the linear theory
   goes on to 6.9 at t = 2 and 3.8 at t = 1. The wave behind it takes over its
   steepness, so shocklets start at the front.
+
+### What the driven fronts of the third batch showed
+
+The four strongly driven runs; the six long ones are not read yet.
+
+```bash
+python check_wice3.py --workers 5         # wice3_driven.txt in OUTDIR
+```
+
+**An emitting front, driven at its emission speed, follows nearly the same curve
+as the five other shocks** of `ceiling_age.py` (figure and table under "The
+fourth batch"). Its slope over the ceiling rule is 0.96 when the wave behind it
+breaks, 1.17 at σ_tr = 2.5 for both amplitudes, and 1.18 (ε = 0.01) and 1.21
+(0.003) at the end. The others are at 0.92–0.95 and 0.96–1.10. The linear theory
+goes on to 1.78 and 1.84. This comparison was made after the runs; the rule was
+not among their predictions.
+
+By the reading rule frozen with the predictions, at 128 cells:
+
+| | ε = 0.003 | ε = 0.01 |
+|---|---|---|
+| slope at the end over the linear theory; below 0.6 predicted | 0.66 | 0.68 |
+| largest slope over the prediction; within 12% | 1.30 | 1.38 |
+| time of the kink over the prediction; within 25% | 1.00 | 1.04 |
+| shocklet bins met; at least 11 of all 14 needed | 5 of 7 | 3 of 7 |
+
+- **Predictions 5 and 6 failed**: 5 on both slopes, 6 with 8 of 14 bins. The kink
+  and the 2:1 ratio of the harmonics came as predicted.
+- **It is not the resolution**: 64 and 128 cells agree within 2% from t = 0.5
+  (ε = 0.003) and 0.4 (0.01) on.
+
+**Why the frozen model levels off too low** (after the runs). The slope over the
+ceiling rule, at the times at which the run reaches σ_tr:
+
+| σ_tr | ε = 0.01: 1 | 1.5 | 2 | 2.5 | ε = 0.003: 1 | 1.5 | 2 | 2.5 |
+|---|---|---|---|---|---|---|---|---|
+| run | 0.96 | 1.05 | 1.11 | 1.17 | 0.96 | 1.08 | 1.14 | 1.17 |
+| `ceiling.py`, both effects | 0.90 | 0.99 | 1.04 | 1.08 | 0.89 | 0.99 | 1.04 | 1.08 |
+| `ceiling.py`, the front's own terms alone | 0.96 | 1.14 | 1.29 | 1.41 | 0.96 | 1.17 | 1.34 | 1.47 |
+| the frozen model, theory | 0.81 | 0.83 | 0.82 | 0.83 | 0.85 | 0.90 | 0.91 | 0.92 |
+| without the wave's steepening in the terms that act back | 0.95 | 1.05 | 1.08 | 1.10 | 0.93 | 1.01 | 1.04 | 1.05 |
+
+- `second_order.steepen` has the front's quadratic terms as steady
+  coefficients, which contain the steepening of the emitted wave: the field that
+  this wave makes with itself. In the terms that act back on a lower harmonic,
+  most of all c₋ (the incident wave on the second harmonic), that takes too much
+  off the ripple. Without it there, c₋ falls from 4.7 to −0.1 and the model is within
+  0.06 of `ceiling.py`, which follows the same steepening in time.
+- The sums of harmonics need it: without it there as well, the 2:1 ratio at
+  σ_tr = 1 is 0.30 for ε = 0.003, against 0.44 in the run.
+- So the frozen model is to be compared with `ceiling.py`'s both effects, not
+  with the front's own terms alone, which leave the wave's steepening out.
 
 ## The fourth batch
 
@@ -614,7 +666,8 @@ nowhere. Largest slopes over ε at 128 cells, in brackets over the rule:
 (`ceiling_age.py`), which leaves the verdicts as they are. The age σ_tr is the
 time integral of the trapped wave's measured amplitude, 1 when it breaks. Shocks
 are to be compared at the same age, as the runs end at different ones. The
-slope over the rule, ε = 0.01:
+slope over the rule, ε = 0.01 unless said, with the two driven runs of the third
+batch, whose front emits:
 
 | σ_tr | 1 | 1.5 | 2 | 2.5 | end of the run | linear theory there |
 |---|---|---|---|---|---|---|
@@ -623,11 +676,13 @@ slope over the rule, ε = 0.01:
 | 45°, M_A 4.75 | 0.94 | 1.02 | 1.06 | 1.10 | 1.18 at 4.4 | 1.99 |
 | 45°, M_A 8 | 0.93 | 0.98 | 1.01 | 1.02 | 1.11 at 4.4 | 2.09 |
 | 80°, M_A 3 | 0.95 | 1.01 | 1.05 | 1.10 | 1.11 at 2.8 | 1.52 |
+| emitting: 45°, M_A 4 | 0.96 | 1.05 | 1.11 | 1.17 | 1.18 at 2.7 | 1.78 |
+| the same, ε = 0.003 | 0.96 | 1.08 | 1.14 | 1.17 | 1.21 at 3.0 | 1.84 |
 
 - **The rule marks the end of the fast growth, not a maximum.** When the wave
-  breaks all five are at 0.92 to 0.95 of it. After that they creep on, by 0.10
-  to 0.24 of the rule to the end of the run, and part of the 11 to 18% above
-  the rule is this creep.
+  breaks all seven are at 0.92 to 0.96 of it. After that they creep on, by 0.10
+  to 0.25 of the rule to the end of the run, and part of the 11 to 18% above
+  the rule in the fourth batch is this creep.
 - **The amplitude**, on the M_A = 3 shock: at σ_tr = 1 the slope is 0.95, 0.93,
   0.92 and 0.89 of the rule at ε = 0.0025, 0.005, 0.01 and 0.02. At 0.02 it
   then falls, to 0.81 at σ_tr = 2.3. All but 0.01 are read from snapshots,

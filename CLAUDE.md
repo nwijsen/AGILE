@@ -568,6 +568,9 @@ Lessons for runs like these:
 - An emitting front steepens its own ripple (`second_order.py`) before the
   wave behind it breaks. For a linear run to t ≈ 6 drive it at ε ≤ 5·10⁻⁵,
   and give a free ripple k_yζ_0 ≤ 0.004.
+- For a strongly driven emitting front use `ceiling.py`, not
+  `second_order.steepen`, whose steady coefficients leave the ripple up to 30%
+  too low (`check_wice3.py`).
 - Code that has only run on a CPU gets a GPU test in front of a wICE batch:
   `wice3/check_gpu.py` holds the front's records to those of a CPU run, to
   10⁻⁶ of the ripple, and the other jobs depend on it (`submit_all.sh`).
