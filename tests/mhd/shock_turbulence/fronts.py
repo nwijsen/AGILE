@@ -23,7 +23,12 @@ apart enters: on the lines with many waves there is none.
 prints per run what arrives D cells ahead of the front, line by line, and how
 steep it is there (Fronts.ahead); and the ripple, as the rms over SPAN of
 k_y |zeta| over the rms amplitude of the waves, against the linear theory. The
-share is the ratio of the two.
+share is the ratio of the two. A run whose record ends before SPAN does is left
+out.
+
+On fields with a known displacement, made with the model of expect.py for the
+seven waves, Fronts reads lines 2 to 5 at most 0.4% and lines 6 to 8, which
+others hold down, 2 to 3% too high. That sets CLEAR and WINDOW.
 """
 
 import glob
@@ -44,8 +49,9 @@ SPAN = 0.6, 1.1                 # the times that the tables are over
 WINDOWS = (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.05)
 
 D = 8                           # cells ahead of the front where the arriving field is taken
-CLEAR = em.CLEAR                # cells behind it left out of the fit of the waves there
-WINDOW = 0.7                    # and how far that reaches, in wavelengths along the front
+CLEAR = 5                       # cells behind it left out of the fit of the waves there
+WINDOW = 1.0                    # and how far that reaches, in wavelengths along the front
+UNIT = dict(alone=0.01)         # the control is held against the seven waves: in units of their rms amplitude
 BAND = 1000.0                   # frequencies kept: the front is recorded every 0.0025
 # the scheme's damping of the fast wave behind the front at 64 cells per wavelength of 0.1
 # (tests/mhd/wave_damping), whose k_y is 2 pi DAMP_OF, and its power of k
@@ -153,7 +159,7 @@ def behind(rec, x, y, spec):
     (frequencies, x, variables) of the field at the distances x, by the modes of
     the dispersion relation with amplitudes that may change linearly with the
     distance: the transforms of their density at the front and of its integral
-    from there to CLEAR cells behind it (as ceiling.displacement)"""
+    from there to CLEAR cells behind it (as ceiling.displacement, which has other CLEAR and WINDOW)"""
     sol, b, k = rec.sol, CLEAR * rec.dx, abs(rec.ky)
     kx, r, _ = em.modes(sw.Front(sol, rec.kt), spec.om)
     scale = np.array([sol.rho2, sol.u1, sol.u1, sol.p2, sol.bmag, sol.bmag])
@@ -177,6 +183,7 @@ class Fronts:
         rec = self.rec = record or Record(rundir, self.par, self.sol)
         self.name, sol = self.par['filelist']['base_filename'], self.sol
         self.amp = math.sqrt(np.sum(self.waves.amp**2) / 2)
+        self.unit = UNIT.get(self.name, self.amp)
         self.ly = float(self.par['meshlist']['xprobmax2'])
         self.lines = np.unique(np.round(np.abs(self.waves.k[:, 1]) * self.ly).astype(int))
         self.lines = self.lines[self.lines > 0]
@@ -190,9 +197,9 @@ class Fronts:
         node, weight = np.polynomial.legendre.leggauss(8)
         deficit, ahead, after = np.zeros((3, nm, len(t)), dtype=complex)
         self.lin, self.on = np.zeros((2, nm, len(t)), dtype=complex)
-        have = {int(round(abs(k[0]) * self.ly / 2 / math.pi)) for k in rec.k}
+        self.have = sorted({int(round(abs(k[0]) * self.ly / 2 / math.pi)) for k in rec.k})
         for m in range(1, nm + 1):
-            if m not in have:
+            if m not in self.have:
                 continue
             ky, line = 2 * math.pi * m / self.ly, Line(self.waves, sol, m, self.ly)
             r = rec.line(ky)
@@ -221,8 +228,8 @@ class Fronts:
         self.ky = 2 * math.pi * np.arange(1, nm + 1) / self.ly
 
     def slope(self, c, span=SPAN):
-        """The rms over span of k_y |c| of a displacement c (nm, nt), over the rms amplitude of the waves"""
-        return self.ky * size(self.t, c, span) / self.amp
+        """The rms over span of k_y |c| of a displacement c (nm, nt), over unit"""
+        return self.ky * size(self.t, c, span) / self.unit
 
     def ahead(self):
         """D cells ahead of the front at the times rec.t, for the plasma and for
@@ -234,6 +241,8 @@ class Fronts:
         lines = np.arange(int(round(np.abs(rec.k[:, 0]).max() * self.ly / 2 / math.pi)) + 1)
         field, squeeze = np.zeros((2, len(lines), len(rec.t), 8), dtype=complex), np.zeros((2, len(lines), len(rec.t)), dtype=complex)
         for m in lines:
+            if m and m not in self.have:
+                continue
             ky = 2 * math.pi * m / self.ly
             q = rec.component([ky, 0.0]) if m else rec.f[:, 0] - self.sol.upstream()
             for i, v in enumerate((rec.at(q, x), Line(self.waves, self.sol, m, self.ly).field(x, rec.t))):
@@ -331,19 +340,20 @@ def report(f, rundir):
         if 0 < when <= t[-1] + 1e-6:
             i = int(np.argmin(np.abs(t - when)))
             print(f'  snapshot {when:5.3f}: largest over y on the cells {a:.4g}, waves {b:.4g}, ratio {a / b:.3f}; from the record {dense[i].max():.4g}, {start[i].max():.4g}')
-    print(f'\n  The ripple: rms over t = {SPAN[0]} to {SPAN[1]} of k_y |zeta| over the rms amplitude\n')
-    row('line k_y L/2 pi', np.arange(1, len(f.ky) + 1))
+    print(f'\n  The ripple: rms over t = {SPAN[0]} to {SPAN[1]} of k_y |zeta| over {f.unit:.4g}'
+          + (', the rms amplitude of the seven waves' if f.name in UNIT else ', the rms amplitude') + '\n')
     z, lin, start = (f.slope(v) for v in (f.z, f.lin, f.on))
-    row('run', z)
-    row('linear theory for what arrives', lin)
-    row('linear theory for the waves as they start', start)
+    seen = np.array([m for m in f.have if 0 < m <= len(f.ky)])
+    for name, v in (('line k_y L/2 pi', np.arange(1, len(f.ky) + 1)), ('run', z), ('linear theory for what arrives', lin),
+                    ('linear theory for the waves as they start', start)):
+        row(name, v[seen - 1])
     k = f.lines - 1                                             # where there are waves
     print('  of the lines with waves in the inflow: ' + ' '.join(str(m) for m in f.lines))
-    row('share: run over linear, for what arrives', (z / lin)[k])
+    row('share: run over linear, for what arrives', z[k] / lin[k])
     for lo, hi in WINDOWS:
         if hi <= t[-1]:
-            row(f'   t = {lo} to {hi}', (f.slope(f.z, (lo, hi)) / f.slope(f.lin, (lo, hi)))[k])
-    row('rms of run - linear over the linear', (f.slope(f.z - f.lin) / lin)[k])
+            row(f'   t = {lo} to {hi}', f.slope(f.z, (lo, hi))[k] / f.slope(f.lin, (lo, hi))[k])
+    row('rms of run - linear over the linear', f.slope(f.z - f.lin)[k] / lin[k])
 
 
 def against(strong, weak):
@@ -376,7 +386,7 @@ def figure(runs, path):
                          'axes.edgecolor': '#cccccc', 'axes.spines.top': False, 'axes.spines.right': False,
                          'axes.grid': True, 'axes.axisbelow': True, 'grid.color': '#ebebeb', 'grid.linewidth': 0.8})
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.3), constrained_layout=True)
-    label = dict(strong='strong, rms 0.01', weak='weak, rms $10^{-4}$', seven='all seven, rms 0.01', alone='the shortest alone')
+    label = dict(strong='strong, rms 0.01', weak='weak, rms $10^{-4}$', seven='all seven, rms 0.01', alone='the shortest alone, over the same 0.01')
     for ax, names, title in ((axes[0], ('strong', 'weak'), 'Turbulence: 500 waves'), (axes[1], ('seven', 'alone'), 'Seven critical waves, phases chosen')):
         for i, name in enumerate(n for n in names if n in runs):
             f = runs[name]
@@ -409,7 +419,11 @@ def main():
     runs = {}
     for name in names:
         rundir = name if os.path.isdir(name) else os.path.join(OUTDIR, name)
-        runs[name] = f = Fronts(rundir)
+        f = Fronts(rundir)
+        if f.t[-1] < SPAN[1]:
+            print(f'\n{f.name} is left out: its record ends at t = {f.t[-1]:.3f}')
+            continue
+        runs[name] = f
         report(f, rundir)
     if 'strong' in runs and 'weak' in runs:
         against(runs['strong'], runs['weak'])

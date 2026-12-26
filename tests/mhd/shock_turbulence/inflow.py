@@ -1,5 +1,5 @@
 """The upstream plasma of a run against the exact sum of the waves that its
-inflow carries (README.md, "The inflow").
+inflow carries (README.md, "Checks").
 
 For every snapshot, between the inflow and the front:
 
@@ -141,10 +141,10 @@ def report(rundir, window):
         for w in np.array_split(np.arange(len(x)), n):
             c = fit(q[w] / scale, exact[:, w] / scale)
             print(f'  {x[w[0]] - dx / 2:5.3f}-{x[w[-1]] + dx / 2:5.3f}   {rms(q[w] - total[w]) / rms(total[w]):8.2e}     '
-                  + ' '.join(f'{abs(v):6.4f}{np.degrees(np.angle(v)):+5.1f}' for v in c))
+                  + ' '.join(f'{abs(v):6.4f}{-np.degrees(np.angle(v)):+5.1f}' for v in c))
         c = fit(q / scale, exact / scale)
         e = np.array([np.sum(waves.amp[band == b]**2) for b in range(nb)]) / np.sum(waves.amp**2)
-        print('  whole region               ' + ' '.join(f'{abs(v):6.4f}{np.degrees(np.angle(v)):+5.1f}' for v in c))
+        print('  whole region               ' + ' '.join(f'{abs(v):6.4f}{-np.degrees(np.angle(v)):+5.1f}' for v in c))
         if turb:
             p = waves.params['turb_slope'] + 1
             want = np.diff(edges**p if p else np.log(edges))

@@ -83,12 +83,12 @@ changed the ripple by 5 to 20% there.
   shortest wave; `inflow.py`) at t = 0.5 over 0.57 from the inflow: rms
   difference from the exact sum 0.0027 of its rms, 0.0009 next to the inflow and
   0.0044 at the far end. Amplitude over the exact one in six bands of |k|:
-  1.0000 to 0.9999, 0.9995 and 0.9988 for the shortest, with a phase lag of up
-  to 0.4°.
-- **The spectrum:** share of a² on lines 0 to 8, drawn against the isotropic
-  k^(−5/3): 0.114 0.287 0.283 0.135 0.077 0.049 0.029 0.019 0.008 against 0.118
-  0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. The run keeps the energy of
-  each line to 0.9998 (line 0) to 0.9967 (line 8).
+  1.0000 to 0.9999, 0.9995 and 0.9988 for the shortest, which runs up to 0.4°
+  ahead. This run carried another draw of the same spectrum than the study.
+- **The spectrum:** share of a² on lines 0 to 8, as drawn for the study against
+  the isotropic k^(−5/3): 0.118 0.270 0.291 0.140 0.076 0.048 0.030 0.020 0.008
+  against 0.118 0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. `inflow` keeps
+  the energy of each line to 0.9998 (line 0) to 0.9967 (line 8).
 - **div B** over |k||δB|: rms 0.001, largest 0.015.
 - **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block
   sizes give the same bits.
@@ -110,7 +110,8 @@ changed the ripple by 5 to 20% there.
   sum of the `SwitchOn` responses of all 500 waves: 0.02 on line 1, 0.005 on
   line 2 and 0.001 on the others, rms over t = 0.05 to 1.2. The rest on line 1
   is how both treat [n·B] = 0 at the start, when the waves fill the upstream up
-  to the front; over t = 0.6 to 1.1 it is 0.005.
+  to the front; over t = 0.6 to 1.1 it is 0.011, and the rms ripple differs by
+  0.005.
 
 ## Run
 
