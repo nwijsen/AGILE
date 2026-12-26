@@ -653,8 +653,14 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   waves of the same energy. In 3D the first fast waves should break on their way
   in at an rms of 0.021, and the trapped ones at 0.028 or a little less, so
   isotropic turbulence should not show a ceiling of its own.
-- Before any batch with `turb_nmodes` on a GPU, run `gpu_test/job.slurm`, which
-  holds the turbulence against a CPU run.
+- `strong3d` is `strong` in space (2000 waves, 800 × 272 × 272 cells), with jobs
+  for wICE and for Hortense in `cluster/` and its expectations in
+  `expectations_3d.txt`; `box.py` reads it. It ran here at half that resolution, at
+  rms 0.01 and 10⁻⁴: at both the ripple has 1.01 of the linear one of a captured
+  front, and C is that of the 2D runs in every direction along the front.
+- Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
+  (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
+  runs, in 2D and in 3D, and times the box.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

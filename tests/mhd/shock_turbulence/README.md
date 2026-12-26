@@ -186,9 +186,43 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 - Lines 9 to 16, which get no waves at the inflow, carry 0.08 together in
   `strong`, 0.07 of which is the linear ripple of what steepening puts there.
 
-## In space, and with other waves
+## In space
 
-No such study has run. `outlook.py` has the linear theory for turbulence as that
+`strong3d` is the turbulence of `strong` with waves in all directions: 2000 fast
+waves (`turb_dims = 3`) of rms amplitude 0.01 in a box of 2.5 × 0.85 × 0.85 with
+32 cells per 0.1 (800 × 272 × 272 cells). It has not run yet.
+[`cluster/`](cluster/README.txt) has the jobs, for one A100 of wICE or one node of
+Hortense, with a test before them, and [`expectations_3d.txt`](expectations_3d.txt)
+what it should show.
+
+The same waves have run here at half that resolution, `strong3d_n16`, and at rms
+10⁻⁴, `weak3d_n16` (1.1 h each on 6 cores). `box.py` reads such a run per line
+(k_y, k_z), as `fronts.py` does in 2D:
+
+- **No line levels off.** All lines together have 1.06 to 1.07 times the ripple of
+  the linear theory for what arrives, and 1.01 to 1.02 times that of a front
+  captured on cells this wide, in every window from t = 0.2 to 1.1. By the length
+  |k_t|L/2π, 1 to 8, the latter is 1.01 1.00 1.01 1.01 1.02 1.05 1.10 1.13, and by
+  the angle between k_t and y 1.01 to 1.02. In `weak3d_n16` each of these is the
+  same to 0.01, so the excess on the shortest lines, of 17 to 20 cells, is the
+  scheme and not the amplitude.
+- **The error of the captured front is that of the plane:** C = −0.33 − 0.16i −
+  (0.08 + 0.06i) cos φ + (0.00 + 0.01i) cos 2φ for waves that run along the
+  front at the angle φ from y (lines with 30 or more cells per wavelength); `half`
+  has −0.33 − 0.14i − (0.02 + 0.05i) cos φ for φ = 0 and 180°, at twice the
+  resolution, and `weak3d_n16` the same as `strong3d_n16` to 0.01. So it is of first
+  order in the cell size, and for waves along z it is the mean of those along +y
+  and −y.
+- **No wave breaks.** The trapped waves get to σ = 0.51 (theory: 0.50), and just
+  ahead of the front the largest compression is 1.00 to 1.18 times that of the
+  waves as they start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d_n16`: 0.86 to
+  1.03).
+- **16 cells cost the short waves much:** the energy that arrives is 0.98 0.98 0.96
+  0.92 0.89 0.83 0.76 0.71 of that of the waves as they start, in both runs to 0.01.
+
+## The linear theory for other turbulence
+
+`outlook.py` has the linear theory for turbulence as that
 of `strong` (rms 0.01, the same spectrum, to t = 1.2) of one kind of wave, in the
 plane x–y (500 waves) or in space (2000). Medians of twenty draws:
 
@@ -223,8 +257,9 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   0.93 to 1.03 times those of the theory, and that of the Alfvén wave in the plane
   is 0.001 of its amplitude. In 2D the gradient of the trapped waves, which σ sums
   up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
-  `strong`, whose waves change on their way in (`outlook.py --run weak strong`).
-  No 3D run has gone on until a wave breaks.
+  `strong`, whose waves change on their way in (`outlook.py --run weak strong`),
+  and in 3D, at 16 cells, to 20 to 23% in `weak3d_n16` and 24 to 26% in
+  `strong3d_n16`. No 3D run has gone on until a wave breaks.
 
 ## Checks
 
@@ -246,9 +281,9 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   (lines 0 to 4) to 0.992 (line 8).
 - **div B** of `weak` over |k||δB|: rms 0.0009, largest 0.02. In `strong`, whose
   waves steepen, up to 0.007 and 0.07.
-- **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block sizes
-  give the same bits in the log and the snapshots, and the record of the front to
-  3·10⁻¹⁴.
+- **Ranks:** 1, 3, 4 and 6 ranks and both layouts of the fluxes give the same bits
+  in the log and the snapshots, and the record of the front to 3·10⁻¹⁴. Another
+  block size changes the snapshots by as little.
 - **One wave** of the turbulence against the same wave given explicitly
   (`wave_*`), for all four kinds: the same to 4·10⁻¹⁴ at t = 0.1. Without
   turbulence the tests of shock_wall give the same bits as before.
@@ -296,11 +331,13 @@ python inflow.py ../output/shock_turbulence/weak
 python outlook.py > outlook.txt   # waves in space and of other kinds: 10 minutes on 6 cores
 ./run_study.sh half space         # the checks: weak at half the resolution, a small 3D box
 python space.py > space.txt       # the ripple of each kind of wave in that box
+./run_study.sh strong3d_n16 weak3d_n16    # strong3d at half its resolution: 1.1 h each on 6 cores, 3 GB
+python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each folder; without a name: strong3d
 ```
 
-- `make_runs.py` writes the par files. `fv_face_flux = 'shared'`,
-  `fv_max_batch = 1` and blocks of 64 × 32 × 4 give the same bits as the
-  defaults in half the time on a CPU.
+- `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
+  `fv_max_batch = 1` give the same bits as the defaults, and with blocks of
+  64 × 32 × 4 in half the time on a CPU.
 - `fronts.py` reads the record of the front. Per line it gives the ripple, and
   the linear theory for the field that arrives, recorded 8 cells ahead of the
   front and carried to it by the linearised equations. The theory for all waves
@@ -313,7 +350,11 @@ python space.py > space.txt       # the ripple of each kind of wave in that box
   theory.
 - `outlook.py` has the linear theory for turbulence that has not run;
   `--run RUN` holds the trapped waves of a run against it.
-- `gpu_test/job.slurm` is a job for wICE that holds the turbulence on a GPU
-  against a CPU run (the record of the front to 10⁻⁶ of the ripple's signal, the
-  upstream digit by digit) with 500 waves, and times 0 and 2000. It has not run
-  yet: all numbers here are from CPUs.
+- `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
+  captured front that the run asks for, on its lines with 30 or more cells per
+  wavelength.
+- [`cluster/`](cluster/README.txt) has the jobs of `strong3d`, and the test that
+  goes before them: the turbulence on that machine against the same runs on a CPU
+  here, in 2D and in 3D (the record of the front to 10⁻⁶ of the ripple's signal,
+  the upstream digit by digit), and the time per step. The turbulence has not run on
+  a GPU yet: all numbers here are from CPUs.
