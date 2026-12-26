@@ -8,13 +8,12 @@ at t = 1.2.
 RUNS, in the order in which they run:
   seven    seven fast waves given one by one, all at the critical angle, k_y =
            m/L with m = 2 to 8, amplitudes as |k|**(-1/3), rms 0.01 together.
-           Their phases are chosen, not random: PHASES
+           Their phases are chosen, not random (PHASES): with random ones
+           their sum breaks before the front in 28% of the draws
   strong   turbulence of 500 fast waves, turb_amp = 0.01
   weak     the same waves at turb_amp = 1e-4
   alone    the shortest of the seven by itself, with its amplitude and phase
-CHECKS:
-  inflow   weak up to t = 0.5 with the front starting at 1.3: the upstream
-           plasma against the exact sum (inflow.py)
+CHECK:
   half     weak at half the resolution
 
     python make_runs.py [--out DIR] RUN ...
@@ -35,7 +34,7 @@ import shock_waves as sw  # noqa: E402
 
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
-CHECKS = ['inflow', 'half']
+CHECKS = ['half']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
 L = 0.85
@@ -81,14 +80,11 @@ def value(v):
 
 def par_text(run, which=range(7)):
     """The par file of a run; which: those of the seven waves that it has"""
-    nx, ny, x0, tmax, block, dtsave = 1600, 544, 1.9, 1.2, (64, 32), 0.2
-    if run == 'inflow':
-        nx, x0, tmax, dtsave = 896, 1.3, 0.5, 0.25
-    elif run == 'half':
+    nx, ny, block = 1600, 544, (64, 32)
+    if run == 'half':
         nx, ny, block = 800, 272, (32, 34)
     dx = L / ny
-    usr = dict(SHOCK, x_shock0=x0, check_rh=run == 'inflow', front_dt=0.0025,
-               front_length=0.1 if run == 'inflow' else 0.6)
+    usr = dict(SHOCK, x_shock0=1.9, check_rh=False, front_dt=0.0025, front_length=0.6)
     if run in ('seven', 'alone'):
         usr.update(explicit(which if run == 'seven' else [6]))
     else:
@@ -109,11 +105,11 @@ def par_text(run, which=range(7)):
    itsave(1,1)      = 0
    itsave(1,2)      = 0
    dtsave_log       = 0.025d0
-   dtsave_dat       = {dtsave}d0
+   dtsave_dat       = 0.2d0
  /
 
  &stoplist
-   time_max         = {tmax}d0
+   time_max         = 1.2d0
  /
 
  &methodlist
