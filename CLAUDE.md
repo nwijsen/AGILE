@@ -596,6 +596,10 @@ Lessons for runs like these:
   cells that holds to 4–7% for five times as long. Extrapolate a growth to
   zero cell size with `emission.to_zero`: only the front's part of it, with
   the waves' damping added back, is of first order.
+- The free ripple of the M_A = 4 shock rings to t = 6 and grows over the theory
+  at azimuth 180° by 0.0745 per unit time at 128 cells, steadily (0.079 to 0.083
+  at 64). The same growth takes a driven front from 18.5 ε to 23.3 ε at t = 5.8.
+  Whether it goes to zero with the cell size is open.
 - The ceiling rule (`ceiling.py`): at θ_c the ripple's slope k_y|ζ| grows to
   what the linear theory has at σ_tr = 1. The fourth batch (`wice4/`) tested
   it at θ_Bn = 45°, M_A = 4.1, 4.75 and 8, and at 80°, M_A = 3 (`ceiling.py
@@ -608,9 +612,10 @@ Lessons for runs like these:
 - Critical waves that run the same way along the front share one ceiling.
   Beside a strong one (ε = 0.01) the ripple of a weak one (0.001), over the
   linear theory for what arrives, is 0.38 of that beside another weak one, and
-  0.73 where the strong one is the shorter. One that runs the other way is not
-  held (`pairs.py`, `run_pilot.sh --pair`; `wice5/` has 128 cells and the 3D
-  case).
+  0.73 where the strong one is the shorter. One that runs the other way or along
+  z is not held: at 128 cells the weak one keeps 0.34 of its linear ripple beside
+  the strong one and 1.02 against it, and along z 0.96 (64 cells, in 3D)
+  (`pairs.py`, `run_pilot.sh --pair`, `wice5/`).
 - A weak wave that runs against a strong one reaches the front less damped than
   alone (0.98 against 0.87 at t = 0.5, 43 cells per wavelength): the crests
   that van Leer's limiter clips are the strong one's. So judge its ripple by

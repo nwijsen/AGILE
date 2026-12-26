@@ -555,7 +555,7 @@ wice3/submit_all.sh                       # on wICE: the GPU test, and the rest 
 
 ### What the driven fronts of the third batch showed
 
-The four strongly driven runs; the six long ones are not read yet.
+The four strongly driven runs.
 
 ```bash
 python check_wice3.py --workers 5         # wice3_driven.txt in OUTDIR
@@ -604,6 +604,26 @@ ceiling rule, at the times at which the run reaches σ_tr:
   σ_tr = 1 is 0.30 for ε = 0.003, against 0.44 in the run.
 - So the frozen model is to be compared with `ceiling.py`'s both effects, not
   with the front's own terms alone, which leave the wave's steepening out.
+
+### What the emitting shock showed to t = 6
+
+`wice_free_m4_n128` and `wice_em_n128`, by `emission.py`. The control at
+M_A = 2.6, the waves beside Ω_e and the free ripple at 256 cells have not been
+read.
+
+- **The free ripple rings on, and grows** over the theory at 180° by 0.0745 per
+  unit time, the same over t = 0.5–2 (0.0745), 2–4 (0.0741) and 4–5.85 (0.0752).
+  At t = 5.75 it is 1.57 times the theory's. The prediction with the scheme's
+  error had 0.063. At 64 cells it is 0.083 (k_yζ_0 = 0.004) and 0.079 (0.01),
+  over t = 0.5–2.
+- **That growth is what the driven front has over the theory.** At t = 5.8 it is
+  at |ζ|k_y/ε = 23.3, where the linear theory has 18.5 and the prediction with
+  the scheme's error 22.9. With δ from the free ripple at 128 cells, one factor
+  of 1.01 fitted and the front's own steepening it is followed to 1% from
+  t = 0.6 on.
+- **Open:** whether the growth goes to zero with the cell size. From 64 to 128
+  cells it falls by a tenth. The front's part of δ falls as the cell size to the
+  power 0.7, but the damping of the waves, which works against it, falls faster.
 
 ## The fourth batch
 
@@ -790,3 +810,22 @@ front's own steepening in brackets:
   the strong wave's, since the wave alone has the same share. Probably the
   captured front, with 43 cells per wavelength, answers too strongly, as at
   M_A = 4, where 128 cells cut that from 10% to 2%.
+
+### What A, D and E showed on wICE
+
+| run | wave | arrives | k\|ζ\|/ε | linear theory | model | share |
+|---|---|---|---|---|---|---|
+| A, 128 cells | long, strong | 0.97 | 2.22 | 3.03 | 2.20 (2.10) | 0.73 |
+| | short, weak | 0.87 | 1.05 | 3.06 | 1.09 (0.86) | 0.34 |
+| D, 128 cells | long, strong | 0.97 | 2.22 | 3.04 | 2.20 (2.11) | 0.73 |
+| | reversed, weak | 1.00 | 4.11 | 4.04 | 4.01 | 1.02 |
+| E, 64 cells | long, strong | 0.96 | 2.23 | 2.95 | 2.22 (2.12) | 0.76 |
+| | sideways, weak | 0.99 | 2.99 | 3.12 | 3.10 | 0.96 |
+
+- **The strong wave holds down only what runs its way**: the weak one keeps 0.34
+  of its linear ripple in A, 1.02 in D and 0.96 in E.
+- **128 cells** change the weak share in A from 0.37 to 0.34 (model 0.35), and in
+  D from 1.07 to 1.02, so most of D's excess at 64 cells is the grid's.
+- **In E the front of the strong wave stays two-dimensional**: its slope is that
+  of the 2D run to 0.3% at all times, its second harmonic to 1%, and its
+  sidebands along z are 0.010 of it (`pairs.py --flat`).
