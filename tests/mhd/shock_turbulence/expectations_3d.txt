@@ -1,0 +1,58 @@
+Expectations for strong3d, turbulence in space in front of the shock (README.md, "In space"). Written 2026-12-26 12:03,
+before the run and before its test on any cluster. Seen before: all 2D runs, and the same waves on cells twice as wide
+(strong3d_n16; weak3d_n16 with a hundredth of the amplitude). Analysis: box.py (git blob 53c1b76d0cd8b40efd10ecdddfc67ac57d4ee9e9),
+par files: make_runs.py (9008459a1088852ee105a4f80a3ab2883d153a85). The scripts behind the numbers, and what they print,
+are in ../output/shock_turbulence/expect3d/.
+
+theta_Bn = 45, M_A = 3, 800 x 272 x 272 cells, 32 per 0.1, L = 0.85 along y and z, the front from x = 1.9 to 0.19 at t = 1.2.
+2000 fast waves in all directions, |k|/2 pi from 1.7647 to 10, spectrum |k|^-1.6667, turb_amp = 0.01, turb_seed = 1 as in all
+runs here: neither the seed nor the phases were chosen.
+
+1. NO LINE LEVELS OFF: THE RIPPLE FOLLOWS THE LINEAR THEORY OF A CAPTURED FRONT. A critical wave holds the front at a ceiling
+once the wave that it traps behind it has steepened to sigma = 1 or more. Here few waves are near the critical angle, and the
+trapped ones get to sigma = 0.62 at the front by t = 1.2 (0.07 0.16 0.23 0.39 0.49 0.60 at t = 0.1 0.3 ... 1.1), the largest over
+all directions along the front. On the way in the largest sigma is 0.46, so no wave breaks there either.
+
+The ripple, rms over t = 0.6 to 1.1 of k_t |zeta| over the rms amplitude, and what arrives 8 cells ahead of the front, over the
+waves as they start; per ring of |m| = |k_t| L/2 pi, per angle between k_t and y, and on all lines, as box.py prints them:
+
+  |m| or angle                            1     2     3     4     5     6     7     8    0-30 30-60 60-90    all
+  lines (k_y, k_z)                        4     6     8    16    14    20    20    22      37    35    38   110
+  linear theory, waves as they start  0.525 0.801 0.519 0.498 0.352 0.336 0.282 0.189   0.728 0.745 0.837   1.336
+  linear theory, for what arrives     0.526 0.795 0.515 0.495 0.348 0.325 0.270 0.176   0.720 0.741 0.827   1.323
+  run                                 0.532 0.812 0.531 0.513 0.367 0.341 0.293 0.190   0.745 0.763 0.850   1.364
+  run over the linear                 1.012 1.021 1.030 1.036 1.055 1.051 1.085 1.078   1.036 1.031 1.028   1.031
+  run over that of a captured front   1.002 1.004 1.007 1.006 1.012 0.995 1.014 1.013   1.006 1.005 1.005   1.005
+  rms of run - that over it           0.023 0.025 0.035 0.064 0.073 0.080 0.118 0.147   0.042 0.053 0.053   0.050
+  energy that arrives                 0.995 0.989 0.992 0.981 0.989 0.959 0.961 0.953   0.987 0.987 0.989   0.988
+  rms of the rest                     0.036 0.043 0.072 0.112 0.146 0.170 0.195 0.247   0.080 0.088 0.091   0.087
+
+  From: the linear theory for the waves as they start; what 32 cells per 0.1 take from them on the lines of the 2D run half;
+  what steepening does on the way in, from a solution of the upstream plasma without a front (eighth order, 16 cells per 0.1,
+  next to no damping); the error of a captured front as half has it (box.FRONT); and, for the rms, what the amplitude adds at
+  16 cells. In time, on all lines: run over linear 1.03 in every window from t = 0.2 to 1.05, run over captured front 1.00 to 1.02.
+
+  If a line did level off, the run over the captured front would fall with time on the rings 5 to 8. In seven, whose waves share
+  a ceiling, the shares of the lines 5 to 8 went from 1.02 0.94 0.97 0.91 at t = 0.2 to 0.4 to 0.93 0.52 0.48 0.46 at 0.8 to 1.05.
+  A share that is off by the same factor at all times is the scheme or the reading, not the amplitude.
+
+2. THE AMPLITUDE MAKES NO DIFFERENCE TO THE SHARE. At 16 cells the run over the captured front is on the rings 1 to 8
+     at rms 0.01      1.008 1.001 1.009 1.010 1.018 1.052 1.101 1.129, all lines 1.013
+     at rms 0.0001    1.009 1.003 1.005 1.010 1.018 1.061 1.103 1.127, all lines 1.014
+  so what exceeds 1 on the short lines there is the scheme on 16 cells, and should be gone at 32, as it is in half.
+
+3. THE ERROR OF A CAPTURED FRONT DEPENDS ON THE DIRECTION ONLY AS c0 + c1 cos(angle from y) (box.py --fit): c0 = -0.33 - 0.15i,
+  c1 = -0.02 to -0.08 - 0.06i, c2 = 0, each to about 0.03. half has -0.33 - 0.14i and -0.02 - 0.05i along y, strong3d_n16
+  -0.33 - 0.16i, -0.08 - 0.06i and 0.00 + 0.01i, weak3d_n16 -0.33 - 0.15i, -0.07 - 0.06i and 0.02 + 0.01i.
+
+4. THE WAVES. Their largest compression 8 cells ahead of the front is 1.02 1.07 1.15 1.08 1.05 1.03 times that of the waves as they
+  start at t = 0.2 0.4 ... 1.2, and up to 0.05 less for the losses of the scheme. The gradient of the trapped waves is 0.1 to 0.2
+  (rms) off the linear one, and the largest sigma 0.50 0.47 0.40 0.29 at 0.02 0.03 0.05 0.1 behind the front by t = 1.15 (outlook.py
+  --run strong3d).
+
+COST. One A100 of wICE: 1.6 to 2.2 s per step, about 3170 steps and 481 records of the front, together about 2 hours. One node of
+128 cores of Hortense: 1 to 2 hours. 18 GB.
+
+NOT PLANNED: the same at turb_amp = 0.02. No wave of this draw would break on its way in (largest sigma 0.92; compression up to 1.4
+times that of the waves as they start in the snapshots), and the trapped ones would get to sigma = 1.24 by t = 1.2: the lowest
+amplitude, roughly, at which a line could leave the linear theory. Its expectations would have to be written before it.

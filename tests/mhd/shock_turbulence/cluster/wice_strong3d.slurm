@@ -11,7 +11,7 @@
 #SBATCH --time=04:00:00
 #SBATCH --output=%x-%j.out
 
-# strong3d on one A100 (README.txt): 1.5 to 2 hours; wice_test.slurm says how long.
+# strong3d on one A100 (README.txt): about 2 hours; wice_test.slurm says how long.
 module load cluster/wice/gpu_a100
 module load OpenMPI/5.0.8-nvidia-compilers-25.9-CUDA-12.9.1
 export OMPI_FC=nvfortran

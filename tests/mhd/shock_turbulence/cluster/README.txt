@@ -6,15 +6,15 @@ strong3d on a cluster: turbulence in space in front of the shock
 
                   wICE (KU Leuven), one A100              Hortense (Tier-1), one node of 128 cores
   tests           10 to 15 minutes                        10 to 15 minutes, building included
-  strong3d        1.5 to 2 h                              1 to 2 h
-  price           15,000 to 20,000 credits                130 to 260 core-hours
+  strong3d        about 2 h                               1 to 2 h
+  price           about 20,000 credits                    130 to 260 core-hours
   memory          30 GB on the GPU, 25 GB on the host     50 GB
   disk            18 GB                                   18 GB
 
-These times are estimates, from earlier runs on the A100s and from published ones on the processors of Hortense. The tests
-say how long it will take: they hold the turbulence against the same runs on another CPU, in 2D (on the GPU) and in 3D, and
-then take 40 steps of strong3d (test.sh). strong3d refuses to start if they have not passed. The turbulence has not run on
-a GPU before.
+These times are estimates, for wICE from the speed of a smaller 3D run there (shock_wave_pilot/wice5, 8.2e7 cells per second)
+and for Hortense from published ones of its processors. The tests say how long it will take: they hold the turbulence against
+the same runs on another CPU, in 2D (on the GPU) and in 3D, and then take 40 steps of strong3d (test.sh). strong3d refuses to
+start if they have not passed. The turbulence has not run on a GPU before.
 
 On wICE, once this branch is in $VSC_DATA/AGILE: build shock_wall as before, with the modules and the OMPI_FC of
 wice_test.slurm, AGILE_DIR and the venv, and submit
