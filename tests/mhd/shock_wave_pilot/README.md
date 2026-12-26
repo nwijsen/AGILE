@@ -829,3 +829,41 @@ front's own steepening in brackets:
 - **In E the front of the strong wave stays two-dimensional**: its slope is that
   of the 2D run to 0.3% at all times, its second harmonic to 1%, and its
   sidebands along z are 0.010 of it (`pairs.py --flat`).
+
+## All angles at once
+
+A strong critical wave holds down a weak one that runs its way, not one that runs
+the other way or sideways. How close must they be? The strong wave is uniform
+along z, so to first order weak waves of different k_z do not meet, and one run
+(`wice6/`) holds the long wave at ε = 0.01 and six weak ones at 3·10⁻⁴ with 1.5
+times its k_y, at azimuths 0 to 33.7°. In the control all amplitudes are divided
+by 30: where its shares differ from 1, that is the grid.
+
+```bash
+python angles.py --check --workers 6      # the model against runs A, D and E
+python make_wice6.py                      # par files and jobs
+python predict_angles.py --workers 7      # before the runs: wice6/predictions.txt and .json, read-only
+python make_wice6.py --test               # the par file of the GPU test, for a CPU; then --refs thins its record
+wice6/submit_all.sh                       # on wICE: the GPU test, and the runs if it passes
+```
+
+`angles.py` is `ceiling.py`'s model with k_z. The weak wave is a linear
+perturbation of the strong trapped one, which couples it only to the waves whose
+k_y differs by whole multiples of its own. Each has its own dispersion relation
+and its own answer of the front, so their mismatch sets the width. It gives
+`ceiling.py`'s slopes for A to 2%, and shares of 1.00 to 1.01 for D and E.
+
+The prediction, with the front's own terms in brackets. δ is the mismatch
+ω_c(k_1) + ω_c(k_2) − ω_c(k_1 + k_2), and t_1 is when the strong wave breaks:
+
+| azimuth | 0° | 7.6° | 14.9° | 21.8° | 28.1° | 33.7° |
+|---|---|---|---|---|---|---|
+| δ t_1 | 0 | 0.30 | 1.15 | 2.4 | 4.0 | 5.8 |
+| share | 0.42 (0.33) | 0.49 (0.42) | 0.70 (0.67) | 0.86 (0.84) | 0.91 (0.89) | 0.94 (0.94) |
+
+- The share is halfway to 1 at 15.5° (14.7°); δ t_1 = 1 is at 13.7°.
+- All waves have phase 0 at the origin at t = 0, which was chosen. It counts only
+  at azimuth 0, where other phases give 0.34 to 0.47 (0.32 to 0.41). At any other
+  azimuth a phase is a shift along z.
+- The cells are twice as long in z. By the size of the scheme's damping that takes
+  12% off the ripple at 33.7°, 5% at 28.1° and 2% at 21.8°, in both runs.

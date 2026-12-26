@@ -616,6 +616,11 @@ Lessons for runs like these:
   z is not held: at 128 cells the weak one keeps 0.34 of its linear ripple beside
   the strong one and 1.02 against it, and along z 0.96 (64 cells, in 3D)
   (`pairs.py`, `run_pilot.sh --pair`, `wice5/`).
+- How close in direction they must be: `angles.py`, `ceiling.py`'s model with
+  k_z, has the weak wave's share halfway between that at 0 and 1 at 15°.
+  `wice6/` tests it at six azimuths at once; its prediction is frozen in
+  `wice6/predictions.txt`. A weak wave exactly along the strong one also depends
+  on its phase (a share of 0.34 to 0.47).
 - A weak wave that runs against a strong one reaches the front less damped than
   alone (0.98 against 0.87 at t = 0.5, 43 cells per wavelength): the crests
   that van Leer's limiter clips are the strong one's. So judge its ripple by
