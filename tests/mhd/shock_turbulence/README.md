@@ -90,18 +90,25 @@ addenda that error raises the shares by 0 to 4% in the turbulence, by at most
 
 ## What the runs showed
 
-**`seven`: the waves share one ceiling, as expected.** Over t = 0.6 to 1.1:
+**`seven` and `alone`: the waves share one ceiling, as expected.** The shortest
+of the seven has 0.94 of its linear ripple by itself and 0.52 among the others.
+Over t = 0.6 to 1.1:
 
 | line m | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|
 | k_y\|ζ\|/0.01 | 1.06 | 1.30 | 1.30 | 1.21 | 0.70 | 0.68 | 0.41 |
 | share | 0.93 | 1.05 | 0.93 | 0.94 | 0.56 | 0.54 | 0.52 |
 | expected | 0.94 | 1.03 | 0.94 | 0.96 | 0.61 | 0.59 | 0.49 |
-| expected of each wave by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.94 | 0.93 |
+| share by itself (`alone`) | | | | | | | 0.94 |
+| expected by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.94 | 0.93 |
 
-(The shares of the model are those of `expectations.txt` as `fronts.py` reads
-them, which for each wave by itself is written down before the run only for line
-8.)
+(Both expected rows are the model of `expectations.txt`, without the error of a
+captured front, over the linear theory as `fronts.py` takes it, which moves line
+8 from 0.46 to 0.49. The first was written down in this form while `seven` ran,
+when only its first 0.15 had been looked at. Of the second only line 8 was, before
+`alone` ran.)
+
+`seven`:
 
 - Lines 5 to 8 together have the share 0.96, 0.87, 0.76 and 0.66 in the windows
   from t = 0.2, 0.4, 0.6 and 0.8 on (expected: 0.95, 0.87, 0.77, 0.68), lines 2
@@ -118,6 +125,21 @@ them, which for each wave by itself is written down before the run only for line
 - **The phases were chosen.** With random ones the model has 0.77 (0.70 to 0.84)
   for lines 5 to 8 and 0.91 (0.78 to 1.02) for lines 2 to 4, and 28% of the sets
   break before the front.
+
+`alone` (for a single wave the phase only sets when its crests arrive):
+
+- k_y|ζ|/0.01 is 1.22, against 0.41 in `seven` (expected: 1.21, and 1.24 with the
+  error of a captured front). The share is 1.01, 0.99, 0.96 and 0.93 in the same
+  windows (expected with that error: 1.02, 1.00, 0.97, 0.93), where in `seven` it
+  is 0.91, 0.74, 0.63 and 0.46.
+- What it loses is its own: its trapped wave gets to σ = 1 at t = 0.59 and to 2
+  at t = 0.97. The ripple is 4 to 5° late (expected: 4 to 6°).
+- **How steep:** just ahead of the front the largest compression is 1.13, 1.31,
+  1.52, 1.33, 1.18 and 1.06 times that of the wave as it starts, at the same
+  times. 1/(1 − σ) is 1.11, 1.26, 1.41, 1.27, 1.15 and 1.06. The rest is the
+  grid: the van Leer limiter clips the crests, which makes the flanks steeper
+  (the third harmonic is 0.06 of the wave at t = 0.6, that of steepening alone
+  0.03).
 
 **`strong` and `weak`: no ceiling, as expected.** At both amplitudes every line
 follows the linear theory for what arrives. Over t = 0.6 to 1.1:
