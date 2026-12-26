@@ -17,10 +17,16 @@ CHECKS:
   half     weak at half the resolution
   space    a small 3D box to t = 0.4, in which eight weak waves of all four
            kinds come in, each with a (k_y, k_z) of its own (space.py)
+IN 3D (cluster/README.txt), a box of L along y and z:
+  strong3d      turbulence as strong, but of 2000 fast waves in space, at 32
+                cells per 0.1: a run for a cluster
+  strong3d_n16  the same waves at 16 cells per 0.1, for a small computer
+  weak3d_n16    and those at turb_amp = 1e-4
+  test3d        2000 weak waves in a box of L/2 to t = 0.05, at the resolution
+                of strong3d: the same on a GPU as on a CPU? (cluster/)
 
-    python make_runs.py [--out DIR] RUN ...
-
-writes DIR/<run>/run.par and prints the names.
+    python make_runs.py [--out DIR] RUN ...     # writes DIR/<run>/run.par and prints the names
+    python make_runs.py --cluster               # writes the par files in cluster/: for one GPU, and for CPUs
 """
 
 import argparse
@@ -37,6 +43,8 @@ import shock_waves as sw  # noqa: E402
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space']
+IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'test3d']
+CLUSTER = ['strong3d', 'test3d']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
 L = 0.85
@@ -84,16 +92,28 @@ def value(v):
     return str(v) if isinstance(v, int) else np.format_float_positional(v, trim='0') + 'd0'
 
 
-def par_text(run, which=range(7)):
-    """The par file of a run; which: those of the seven waves that it has"""
-    n, block, box, tmax = (1600, 544, 4), (64, 32, 4), L, 1.2
+def par_text(run, which=range(7), gpu=False):
+    """The par file of a run; which: those of the seven waves that it has; gpu: for one GPU"""
+    n, block, box, tmax, ranks = (1600, 544, 4), (64, 32, 4), L, 1.2, 3
     if run == 'half':
         n, block = (800, 272, 4), (32, 34, 4)
     if run == 'space':
         n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
+    if run in IN_3D:
+        n, block = (400, 136, 136), (32 if gpu else 16, 34, 34)
+    if run == 'strong3d':
+        n, ranks = (800, 272, 272), 64          # so that 128 of them do not take the memory that 3 need
+    if run == 'test3d':
+        n, box, tmax = (320, 136, 136), L / 2, 0.05
     dx = box / n[1]
     usr = dict(SHOCK, x_shock0=1.9, check_rh=False, front_dt=0.0025, front_length=0.6)
-    if run == 'space':
+    if run in IN_3D:
+        usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=0.01 if run.startswith('strong') else 1.0e-4)
+    if run == 'test3d':
+        usr.update(x_shock0=0.6, check_rh=True, front_dt=0.01, front_length=0.05, turb_kmin=1.5 / box)
+    elif run in IN_3D:
+        pass
+    elif run == 'space':
         usr.update(x_shock0=0.76, front_dt=0.005, front_length=0.1, wave_mode=[w[0] for w in SPACE], wave_amp=[1.0e-4] * len(SPACE),
                    wave_phase=[40.0 * i for i in range(len(SPACE))], wave_k=[float(v) for _, kx, my, mz in SPACE for v in (kx, my / LS, mz / LS)])
     elif run in ('seven', 'alone'):
@@ -103,6 +123,16 @@ def par_text(run, which=range(7)):
     blocks = math.prod(n) // math.prod(block)
     title = run + (', phases chosen, not random (README.md)' if run == 'seven' else '')
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())
+    single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
+    if run in IN_3D:                            # snapshots in single precision, and the state only at the end
+        single = '   snap_size_real   = 4\n'
+        save = f'   dtsave_log       = 0.025d0\n   dtsave_snap      = {value(tmax if run == "test3d" else 0.2)}\n'
+    layout = '' if gpu else """\
+   ! the same bits as the defaults, twice as fast on a CPU
+   fv_face_flux     = 'shared'
+   fv_max_batch     = 1
+"""
+    most = 16 * math.ceil(1.05 * blocks / 16) if gpu else max(blocks // ranks + (blocks // ranks // 10 if ranks > 3 else 0), 64)
     return f"""\
  ! many waves in front of the shock: {title}
  &usr_list
@@ -111,13 +141,12 @@ def par_text(run, which=range(7)):
  &filelist
    base_filename    = '{run}'
    autoconvert      = F
+{single}\
  /
 
  &savelist
    itsave(1,1)      = 0
-   itsave(1,2)      = 0
-   dtsave_log       = 0.025d0
-   dtsave_dat       = 0.2d0
+{save}\
  /
 
  &stoplist
@@ -129,9 +158,7 @@ def par_text(run, which=range(7)):
    flux_scheme      = 20*'hlld_blend'
    limiter          = 20*'vanleer'
    phys             = 'mhd'
-   ! the same bits as the defaults, twice as fast on a CPU
-   fv_face_flux     = 'shared'
-   fv_max_batch     = 1
+{layout}\
  /
 
  &boundlist
@@ -145,7 +172,7 @@ def par_text(run, which=range(7)):
  /
 
  &meshlist
-   max_blocks         = {max(blocks // 3, 64)}
+   max_blocks         = {most}
    refine_max_level   = 1
    block_nx1          = {block[0]}
    block_nx2          = {block[1]}
@@ -158,7 +185,7 @@ def par_text(run, which=range(7)):
    xprobmin2          = 0.0d0
    xprobmax2          = {value(box)}
    xprobmin3          = 0.0d0
-   xprobmax3          = {value(box) if run == 'space' else value(round(32 * dx, 10)) + '    ! cells 8 times as long as in x'}
+   xprobmax3          = {value(box) if n[2] > 4 else value(round(32 * dx, 10)) + '    ! cells 8 times as long as in x'}
  /
 
  &paramlist
@@ -174,8 +201,17 @@ def par_text(run, which=range(7)):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--out', default=OUTDIR)
-    ap.add_argument('run', nargs='+', choices=RUNS + CHECKS)
+    ap.add_argument('--cluster', action='store_true')
+    ap.add_argument('run', nargs='*')
     args = ap.parse_args()
+    if args.cluster:
+        for run in CLUSTER:
+            for kind in ('gpu', 'cpu'):
+                with open(os.path.join(HERE, 'cluster', f'{run}_{kind}.par'), 'w') as f:
+                    f.write(par_text(run, gpu=kind == 'gpu'))
+        return
+    if not args.run or not set(args.run) <= {*RUNS, *CHECKS, *IN_3D}:
+        ap.error('name one or more of the runs ' + ' '.join(RUNS + CHECKS + IN_3D))
     for run in args.run:
         os.makedirs(os.path.join(args.out, run), exist_ok=True)
         with open(os.path.join(args.out, run, 'run.par'), 'w') as f:
