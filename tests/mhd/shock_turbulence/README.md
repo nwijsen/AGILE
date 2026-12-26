@@ -112,6 +112,32 @@ them, which for each wave by itself is written down before the run only for line
   for lines 5 to 8 and 0.91 (0.78 to 1.02) for lines 2 to 4, and 28% of the sets
   break before the front.
 
+**`strong`: no ceiling, as expected.** Every line follows the linear theory for
+what arrives. Over t = 0.6 to 1.1:
+
+| line m | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| k_y\|ζ\|/0.01 | 0.32 | 0.37 | 0.56 | 0.36 | 0.28 | 0.29 | 0.19 | 0.16 |
+| share | 1.00 | 1.02 | 1.02 | 1.02 | 1.03 | 1.03 | 1.05 | 1.04 |
+| expected | 1.00 | 1.02 | 1.01 | 1.04 | 1.02 | 1.04 | 1.02 | 1.05 |
+
+(Expected: the share of `expectations.txt` times the part of the grid, 1.005 to
+1.042, of the first addendum.)
+
+- The share does not fall with time: of all lines together it is 1.02 in each of
+  the windows from t = 0.2, 0.4, 0.6 and 0.8 on. The ripple itself is that of the
+  linear theory to 3% (rms of the difference) on line 1 and to 5 to 12% on the
+  others.
+- **What arrives** is as forecast. It departs from the waves as they start by
+  8, 9 and 10% on lines 1 to 3, 18, 18, 21 and 24% on lines 4 to 7 and 35% on
+  line 8, and the energy per line by at most 6%.
+- **How steep:** just ahead of the front the largest compression is 1.25, 1.25,
+  1.24 and 1.11 times that of the waves as they start, in the same windows
+  (expected: 1.25, 1.26, 1.24, 1.11), and at t = 0.2 to 1.2 in steps of 0.2 it is
+  1.06, 1.17, 1.09, 1.00, 1.06 and 1.08 times.
+- Lines 9 to 16, which get no waves at the inflow, carry 0.08 together, 0.07 of
+  which is the linear ripple of what steepening puts there.
+
 ## Checks
 
 - **The upstream** (`inflow`: `turb_amp` = 10⁻⁴, 500 waves, 64 cells per
