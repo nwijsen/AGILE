@@ -1,5 +1,5 @@
 Addendum to expectations.txt, 2026-12-26 02:15, before the run strong started. Run seven was at t = 1.0; only its first
-0.15 had been looked at, to test fronts.py. A review of the scripts asked for both points. expectations.txt is unchanged.
+0.15 had been looked at, to test fronts.py. A review of the scripts asked for 1 and 2. expectations.txt is unchanged.
 
 1. THE SHARES AS fronts.py MEASURES THEM. expect.py takes the arriving wave 0.104 ahead of the front, and its linear theory
 leaves the waves behind the front undamped; fronts.py takes the wave 8 cells (0.0125) ahead and damps them as the scheme
@@ -21,3 +21,18 @@ At half the amplitude the change of the ripple is a quarter (0.006 to 0.088): it
   rms over its rms                             0.998  0.994  1.029  0.944  0.984  0.993  1.061  0.991
 The largest compression along the front over that of the waves as they start (lines 0 to 16), in the four windows of
 fronts.py: 1.25, 1.26, 1.24, 1.11. The gradient grows by 2.5, as expectations.txt says, only at the steepest place.
+
+3. THE SCHEME'S PART OF THE SHARES (02:20, still before strong; seven at t = 1.08, not looked at). In half, the waves of
+weak at 32 cells, the ripple is 3 to 9% above the linear theory for what arrives, and late, by the time in which the
+upstream flow crosses 0.5 to 1.1 cells (lines 2 to 8). The error of a captured front that the pilot found has this form:
+1/zeta_hat, with zeta_hat the transform of the free ripple, is off by a constant (emission.scheme_shift). Of first order in
+the cell size it must be C k_y^2 dx u2, and one C for all lines, -0.33 - 0.07i, takes the rms difference from the theory on
+lines 3 to 8 from 0.091 to 0.056 (t = 0.2 to 1.1; other times and lines give -0.30 to -0.39 for its real part). With this C
+the share that a linear run has, by the waves as they start:
+  line k_y L/2 pi                           1      2      3      4      5      6      7      8
+  half: with this C                     1.009  1.010  1.030  1.045  1.048  1.071  1.048  1.086
+        measured                        1.052  1.056  1.030  1.063  1.056  1.068  1.068  1.092
+  weak, and the scheme's part of strong 1.005  1.005  1.015  1.022  1.023  1.035  1.024  1.042
+  the scheme's part of seven                   1.010  1.017  1.024  1.032  1.041  1.049  1.057
+  the scheme's part of alone                                                             1.057
+and line 8 of alone should be 3 to 5 degrees late. The shares of expectations.txt and of 1. are without this part.

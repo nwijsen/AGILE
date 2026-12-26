@@ -43,9 +43,9 @@ one of the lines 5 to 8 varies by a factor of 2 to 3 from set to set.
 ## What to expect
 
 [`expectations.txt`](expectations.txt) has the numbers that `expect.py` made
-before the runs, [`expectations_addendum.txt`](expectations_addendum.txt) two
-corrections made before `strong` ran. The ripple is k_y|ζ|, rms over t = 0.6 to
-1.1; "share" is its ratio to the linear theory for the field that arrives.
+before the runs, [`expectations_addendum.txt`](expectations_addendum.txt) what
+was added before `strong` ran. The ripple is k_y|ζ|, rms over t = 0.6 to 1.1;
+"share" is its ratio to the linear theory for the field that arrives.
 
 - **`seven`: one ceiling for all.** Each of the waves sends a fast wave behind
   the front that stays there and runs along it. These run the same way at the
