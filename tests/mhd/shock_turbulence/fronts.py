@@ -11,6 +11,7 @@ distance behind the unperturbed front.
   linear    the linear response of the front (shock_waves.Response) to the
             field that arrives (Fronts.arrives), in one integral over the
             frequency per line for all its waves;
+  captured  the same for a front that is captured on the grid (Theory.ripple);
   switch-on the same for the exact sum of the waves as they start, undamped:
             the sum of the switch-on responses of all of them.
 
@@ -56,6 +57,9 @@ BAND = 1000.0                   # frequencies kept: the front is recorded every 
 # the scheme's damping of the fast wave behind the front at 64 cells per wavelength of 0.1
 # (tests/mhd/wave_damping), whose k_y is 2 pi DAMP_OF, and its power of k
 DAMP, DAMP_OF, POWER = 0.063, 9.828, 4.1
+# a captured front answers as if 1/zeta_hat, zeta_hat the transform of its free ripple, were off by
+# FRONT k_y^2 dx u2 (emission.scheme_shift): one number for all lines, from the run half
+FRONT = -0.332 - 0.074j
 GRID = 256                      # points along y
 ORDER, PAST, LONGER = 24, 0.6, 0.25      # go_on: terms, the times it learns from, and how far it goes
 
@@ -112,10 +116,15 @@ class Theory:
         self.spec, self.nu, self.resp = spec, nu, sw.Response(self.front)
         self.ax, self.ay = (sw.matrix(self.front.q1, sol.gamma, e) for e in ([1, 0, 0], [0, ky, 0]))
 
-    def ripple(self, q):
-        """The displacement for the field q (frequencies, 8) at the front"""
-        rhs = self.resp.rows(q @ self.resp.j1.T, q[:, 5])
-        return self.spec.back(self.resp.solve(self.spec.om + 1j * self.nu, rhs)[2])
+    def ripple(self, q, off=0.0):
+        """The displacement for the field q (frequencies, 8) at the front, whose
+        1/zeta_hat is off by off (see FRONT)"""
+        om = self.spec.om + 1j * self.nu
+        z = self.resp.solve(om, self.resp.rows(q @ self.resp.j1.T, q[:, 5]))[2]
+        if off:
+            free = sw.FreeRipple(self.front.sol, self.front.kt[0], 1.0, span=4.0)
+            z = z / (1 + off * free.resp.solve(om, free._rhs(om))[2])
+        return self.spec.back(z)
 
     def carry(self, q, d, line):
         """The function that gives, at any x_N, the transform of the upstream
@@ -176,7 +185,8 @@ def behind(rec, x, y, spec):
 class Fronts:
     """The front of a run: at the evenly spaced times t, per line m (from 1 to
     nm) the measured displacement z[m - 1], the linear one for what arrives
-    lin, and the switch-on one of the waves as they start on"""
+    lin, that of a captured front cap, and the switch-on one of the waves as
+    they start on"""
 
     def __init__(self, rundir, nm=None, record=None):
         self.par, self.sol, self.waves = waves_of(rundir)
@@ -196,7 +206,7 @@ class Fronts:
         jump = sol.rho2 - sol.rho1
         node, weight = np.polynomial.legendre.leggauss(8)
         deficit, ahead, after = np.zeros((3, nm, len(t)), dtype=complex)
-        self.lin, self.on = np.zeros((2, nm, len(t)), dtype=complex)
+        self.lin, self.cap, self.on = np.zeros((3, nm, len(t)), dtype=complex)
         self.have = sorted({int(round(abs(k[0]) * self.ly / 2 / math.pi)) for k in rec.k})
         for m in range(1, nm + 1):
             if m not in self.have:
@@ -217,6 +227,7 @@ class Fronts:
             deficit[m - 1] = spec.back((d * y[:, 8] + strip + part) / jump)[:nt]
             ahead[m - 1], after[m - 1] = spec.back(arrives[:, 0])[:nt] / jump, spec.back(rho)[:nt] / jump
             self.lin[m - 1] = th.ripple(arrives)[:nt]
+            self.cap[m - 1] = th.ripple(arrives, FRONT * ky**2 * rec.dx * sol.u2)[:nt]
             if len(line.kx):
                 th.nu = 0.0
                 self.on[m - 1] = th.ripple((1j / (spec.om[:, None] - line.om)) @ line.dq)[:nt]
@@ -342,7 +353,7 @@ def report(f, rundir):
             print(f'  snapshot {when:5.3f}: largest over y on the cells {a:.4g}, waves {b:.4g}, ratio {a / b:.3f}; from the record {dense[i].max():.4g}, {start[i].max():.4g}')
     print(f'\n  The ripple: rms over t = {SPAN[0]} to {SPAN[1]} of k_y |zeta| over {f.unit:.4g}'
           + (', the rms amplitude of the seven waves' if f.name in UNIT else ', the rms amplitude') + '\n')
-    z, lin, start = (f.slope(v) for v in (f.z, f.lin, f.on))
+    z, lin, cap, start = (f.slope(v) for v in (f.z, f.lin, f.cap, f.on))
     seen = np.array([m for m in f.have if 0 < m <= len(f.ky)])
     for name, v in (('line k_y L/2 pi', np.arange(1, len(f.ky) + 1)), ('run', z), ('linear theory for what arrives', lin),
                     ('linear theory for the waves as they start', start)):
@@ -354,6 +365,8 @@ def report(f, rundir):
         if hi <= t[-1]:
             row(f'   t = {lo} to {hi}', f.slope(f.z, (lo, hi))[k] / f.slope(f.lin, (lo, hi))[k])
     row('rms of run - linear over the linear', f.slope(f.z - f.lin)[k] / lin[k])
+    row('share of the linear ripple of a captured front', z[k] / cap[k])
+    row('rms of run - that over it', f.slope(f.z - f.cap)[k] / cap[k])
 
 
 def against(strong, weak):
