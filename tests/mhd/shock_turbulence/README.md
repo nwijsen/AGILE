@@ -77,6 +77,31 @@ The model is that of the pilot (`ceiling.py`), with all waves as harmonics of a
 base wave of wavelength L. It leaves out the front's own quadratic terms, which
 changed the ripple by 5 to 20% there.
 
+## What the runs showed
+
+**`seven`: the waves share one ceiling, as expected.** Over t = 0.6 to 1.1:
+
+| line m | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|
+| k_y\|ζ\|/0.01 | 1.06 | 1.30 | 1.30 | 1.21 | 0.70 | 0.68 | 0.41 |
+| share | 0.93 | 1.05 | 0.93 | 0.94 | 0.56 | 0.54 | 0.52 |
+| expected | 0.94 | 1.03 | 0.94 | 0.96 | 0.61 | 0.59 | 0.49 |
+| expected of each wave by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.93 | 0.93 |
+
+- Lines 5 to 8 together have the share 0.96, 0.87, 0.76 and 0.66 in the windows
+  from t = 0.2, 0.4, 0.6 and 0.8 on (expected: 0.95, 0.87, 0.77, 0.68), lines 2
+  to 4 have 1.00, 1.00, 0.98 and 0.97.
+- The ripple itself, crests included, is that of the model to 2 to 6% (rms of the
+  difference) on lines 2 to 5, to 13% on lines 6 and 7 and to 40% on line 8,
+  which is 20° late (`check_seven.py`).
+- **How steep:** just ahead of the front the largest compression is 1.31, 1.84,
+  2.87, 1.85, 1.41 and 1.13 times that of the waves as they start, at t = 0.2 to
+  1.2 in steps of 0.2 (1/(1 − σ) = 3.1 is the most that was expected). Line 8
+  arrives with 0.41 of its energy: the others take it on their way in.
+- **The phases were chosen.** With random ones the model has 0.77 (0.70 to 0.84)
+  for lines 5 to 8 and 0.91 (0.78 to 1.02) for lines 2 to 4, and 28% of the sets
+  break before the front.
+
 ## Checks
 
 - **The upstream** (`inflow`: `turb_amp` = 10⁻⁴, 500 waves, 64 cells per
@@ -132,6 +157,8 @@ python inflow.py ../output/shock_turbulence/inflow
   front and carried to it by the linearised equations. The theory for all waves
   of a line together is one integral over the frequency, so nothing has to tell
   60 waves on one line apart.
+- `check_seven.py` holds `seven` and `alone` against the model of the
+  expectations, ripple against ripple.
 - `inflow.py` compares the upstream plasma with the exact sum of the waves.
 - `gpu_test/job.slurm` is a job for wICE that holds the turbulence on a GPU
   against a CPU run (the record of the front to 10⁻⁶ of the ripple's signal, the
