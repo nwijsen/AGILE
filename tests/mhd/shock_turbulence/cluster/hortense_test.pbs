@@ -1,0 +1,15 @@
+#!/bin/bash
+#PBS -N strong3d_test
+#PBS -l nodes=1:ppn=128
+#PBS -l walltime=01:00:00
+#PBS -j oe
+
+# Builds shock_wall for the Milan nodes of Hortense, tests it, and times strong3d (test.sh, README.txt). 10 to 15 minutes.
+cd "$PBS_O_WORKDIR" && . ./hortense_env.sh || exit 1
+lscpu | grep "Model name"
+. $AGILE_DIR/.venv/bin/activate
+rm -f $OUT/tested
+mkdir -p $OUT/build && cp ../../shock_wall/{Makefile,agile.par,mod_usr.fpp} $OUT/build || exit 1
+f90_flags=-march=znver3 make -C $OUT/build arch=gnu -j 16 > $OUT/build/make.log 2>&1 || { tail -30 $OUT/build/make.log; exit 1; }
+cp -L $OUT/build/agile $OUT/agile_3d || exit 1
+./test.sh cpu

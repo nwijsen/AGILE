@@ -1,0 +1,76 @@
+ ! many waves in front of the shock: test3d
+ &usr_list
+   theta_bn     = 45.0d0
+   mach_a       = 3.0d0
+   x_shock0     = 0.6d0
+   check_rh     = T
+   front_dt     = 0.01d0
+   front_length = 0.05d0
+   turb_nmodes  = 2000
+   turb_seed    = 1
+   turb_kmin    = 3.5294117647058822d0
+   turb_kmax    = 10.0d0
+   turb_dims    = 3
+   turb_amp     = 0.0001d0
+ /
+
+ &filelist
+   base_filename    = 'test3d'
+   autoconvert      = F
+   snap_size_real   = 4
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   dtsave_log       = 0.025d0
+   dtsave_snap      = 0.05d0
+ /
+
+ &stoplist
+   time_max         = 0.05d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld_blend'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+   ! the same bits as the defaults, twice as fast on a CPU
+   fv_face_flux     = 'shared'
+   fv_max_batch     = 1
+ /
+
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 'symm','asymm','asymm','asymm','symm','symm','symm','symm'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 106
+   refine_max_level   = 1
+   block_nx1          = 16
+   block_nx2          = 34
+   block_nx3          = 34
+   domain_nx1         = 320
+   domain_nx2         = 136
+   domain_nx3         = 136
+   xprobmin1          = 0.0d0
+   xprobmax1          = 1.0d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.425d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.425d0
+ /
+
+ &paramlist
+   courantpar       = 0.9d0
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /
