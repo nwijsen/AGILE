@@ -21,5 +21,6 @@ CASES=$VSC_DATA/AGILE/tests/mhd
 export OUT=$VSC_SCRATCH/shock_turbulence RUN="mpirun -np 1 $VSC_SCRATCH/shock_turbulence/agile_3d"
 nvidia-smi -L
 rm -f $OUT/tested
-mkdir -p $OUT && cp -L $CASES/shock_wall/agile $OUT/agile_3d || exit 1     # strong3d runs this copy
+# the copy that strong3d runs; mv, so that a run that still uses an older one keeps it
+mkdir -p $OUT && cp -L $CASES/shock_wall/agile $OUT/agile_3d.new && mv $OUT/agile_3d.new $OUT/agile_3d || exit 1
 $CASES/shock_turbulence/cluster/test.sh gpu

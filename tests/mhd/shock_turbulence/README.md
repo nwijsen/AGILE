@@ -355,6 +355,6 @@ python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each f
   wavelength.
 - [`cluster/`](cluster/README.txt) has the jobs of `strong3d`, and the test that
   goes before them: the turbulence on that machine against the same runs on a CPU
-  here, in 2D and in 3D (the record of the front to 10⁻⁶ of the ripple's signal,
-  the upstream digit by digit), and the time per step. The turbulence has not run on
-  a GPU yet: all numbers here are from CPUs.
+  here, in 3D and on a GPU in 2D too (the record of the front to 10⁻⁶ of the
+  ripple's signal, the upstream digit by digit), and the time per step. The
+  turbulence has not run on a GPU yet: all numbers here are from CPUs.

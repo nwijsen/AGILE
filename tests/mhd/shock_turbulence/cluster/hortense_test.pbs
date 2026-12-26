@@ -11,5 +11,6 @@ lscpu | grep "Model name"
 rm -f $OUT/tested
 mkdir -p $OUT/build && cp ../../shock_wall/{Makefile,agile.par,mod_usr.fpp} $OUT/build || exit 1
 f90_flags=-march=znver3 make -C $OUT/build arch=gnu -j 16 > $OUT/build/make.log 2>&1 || { tail -30 $OUT/build/make.log; exit 1; }
-cp -L $OUT/build/agile $OUT/agile_3d || exit 1
+# the copy that strong3d runs; mv, so that a run that still uses an older one keeps it
+cp -L $OUT/build/agile $OUT/agile_3d.new && mv $OUT/agile_3d.new $OUT/agile_3d || exit 1
 ./test.sh cpu

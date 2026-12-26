@@ -7,7 +7,8 @@
 # strong3d on one node of Hortense (README.txt): 1 to 2 hours; hortense_test.pbs says how long. Also runs on nodes=2:ppn=128.
 cd "$PBS_O_WORKDIR" && . ./hortense_env.sh || exit 1
 [ $OUT/tested -nt $OUT/agile_3d ] || { echo "hortense_test.pbs has not passed with this executable"; exit 1; }
-mkdir -p $OUT/strong3d && cd $OUT/strong3d && rm -f strong3d_front.dat && cp $HERE/strong3d_cpu.par run.par || exit 1
+mkdir $OUT/strong3d || { echo "$OUT/strong3d has a run already: move it away first"; exit 1; }
+cd $OUT/strong3d && cp $HERE/strong3d_cpu.par run.par || exit 1
 $RUN -i run.par > run.out 2>&1
 status=$?
 tail -3 run.out

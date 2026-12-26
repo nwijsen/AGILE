@@ -20,8 +20,9 @@ On wICE, once this branch is in $VSC_DATA/AGILE: build shock_wall as before, wit
 wice_test.slurm, AGILE_DIR and the venv, and submit
     cd $VSC_DATA/AGILE/tests/mhd/shock_wall && make arch=nvidia OPENACC=1
     $VSC_DATA/AGILE/tests/mhd/shock_turbulence/cluster/wice_submit.sh
-which sends the GPU test (wice_test.slurm) and strong3d (wice_strong3d.slurm), to start only if the test passes. To look at
-the test first, sbatch the two one after the other. The runs are in $VSC_SCRATCH/shock_turbulence.
+which sends the GPU test (wice_test.slurm) and strong3d (wice_strong3d.slurm), to start only if the test passes. What the test
+says is in strong3d_test-<job>.out in the folder of the jobs, cluster/. To read that first, do there "sbatch wice_test.slurm"
+and then "sbatch wice_strong3d.slurm". The runs are in $VSC_SCRATCH/shock_turbulence.
 
 On Hortense, once, on a login node: a clone and a venv in the scratch folder of the project ($VSC_SCRATCH itself has 3 GB)
     cd $VSC_SCRATCH_PROJECTS_BASE/PROJECT
@@ -30,11 +31,13 @@ On Hortense, once, on a login node: a clone and a venv in the scratch folder of 
     module load Python/3.13.1-GCCcore-14.2.0
     python -m venv .venv && .venv/bin/pip install fypp fortdepend f90nml
 Then the tests, and strong3d when strong3d_test.o<job> says that they have passed (after a new login the "module swap" first):
-    cd tests/mhd/shock_turbulence/cluster
+    cd $VSC_SCRATCH_PROJECTS_BASE/PROJECT/AGILE/tests/mhd/shock_turbulence/cluster
     qsub -A PROJECT hortense_test.pbs
     qsub -A PROJECT hortense_strong3d.pbs
 The runs are in tests/mhd/output/shock_turbulence. The names of the modules are in hortense_env.sh, in case they have
 changed ("module avail Python").
+
+strong3d does not start while its folder is there, so that nothing writes over a run: to run it again, move that away.
 
 To read it: copy the folder strong3d to tests/mhd/output/shock_turbulence/ on a computer with the analysis environment (uv
 sync --extra analysis), without the last state strong3d0000.dat (4 GB). The six snapshots (13 GB) are only needed for how steep

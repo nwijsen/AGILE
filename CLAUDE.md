@@ -660,7 +660,7 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   front, and C is that of the 2D runs in every direction along the front.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
-  runs, in 2D and in 3D, and times the box.
+  runs, in 3D and on a GPU in 2D too, and times the box.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

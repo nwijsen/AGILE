@@ -20,7 +20,8 @@ HERE=$VSC_DATA/AGILE/tests/mhd/shock_turbulence/cluster
 OUT=$VSC_SCRATCH/shock_turbulence
 [ $OUT/tested -nt $OUT/agile_3d ] || { echo "wice_test.slurm has not passed with this executable"; exit 1; }
 nvidia-smi -L
-mkdir -p $OUT/strong3d && cd $OUT/strong3d && rm -f strong3d_front.dat && cp $HERE/strong3d_gpu.par run.par || exit 1
+mkdir $OUT/strong3d || { echo "$OUT/strong3d has a run already: move it away first"; exit 1; }
+cd $OUT/strong3d && cp $HERE/strong3d_gpu.par run.par || exit 1
 mpirun -np 1 $OUT/agile_3d -i run.par > run.out 2>&1
 status=$?
 tail -3 run.out
