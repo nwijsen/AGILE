@@ -1,0 +1,97 @@
+The share of a weak critical wave beside a strong one against the azimuth between them (wice6/,
+shock_wave_pilot/README.md, "All angles at once"), made before the runs: 2026-12-26 13:21
+
+theta_Bn = 45, M_A = 3. Strong wave: eps 0.01, along y. Weak waves: eps 3e-4, 1.5 times its k_y. The control has all
+amplitudes divided by 30. Share: the mean slope |k_t| |zeta| over t = 0.6 to 1.1 over that of the linear theory for what
+arrives, with the scheme's damping. No rule to pass: deviations will be given as numbers.
+
+SHA-1 of what made this:
+   8c9305aeaa22350c68f921fe8c10e0f82ba1aee6  predict_angles.py
+   eb12c406c4a2346d749ea97e90a67db940a4d8c6  angles.py
+   158abb9da32f075ad82b3246b8e5fdb4fdc98c4b  make_wice6.py
+   99945c88f7d73f5a8b5074a0ddbef237ee8fd16a  ceiling.py
+   7e0e0fe50fa18838b57b751a9d3b71f1104b7b75  pairs.py
+   ba325dc28ce1c5bfa0bb465e174a4a53eb77fb81  make_pars.py
+   42a609b06adf63dd252fc867db5278f0d3a394eb  ringing.py
+   a4d042583d97a1f654445a49728bfe30d6fa1065  second_order.py
+   a25306f87d881237dd7dee1b0a846c2d09201c7d  harmonics.py
+   7b4a33730bd7f1bea8f72540bc2635fd27e74444  emission.py
+   f94ca8c749c986a51768c512c0a8394c33dc0396  shocklets.py
+   9961e7678d2ae06609c6c6ceb9db51b3ae7389bd  ../shock_wall/shock_waves.py
+   105d32714c7045e8efdb818ac81e47574fe88d76  ../shock_wall/shock_rh.py
+   4d0bfb5a41af82727cd607300248f2dbb8dae0dc  wice6/wice_angles_n64.par
+   a9ee47009cdb9a288b2013db5add8773e86c619d  wice6/wice_angles_weak_n64.par
+
+THE SHARE AGAINST THE AZIMUTH
+
+trapped: the strong trapped wave couples the weak one to its partners behind the front; own: and the front's quadratic
+terms do. delta t_1: the mismatch of the two waves times t_1 = 0.395 (8.4 periods), when the strong wave breaks. cells z:
+what the longer cells along z should leave of the ripple in both runs, by the size of the damping (not in the shares).
+
+   azimuth   delta t_1  arrives   linear   slope, trapped/own   share, trapped/own   control, trapped/own   cells z
+   0.0       0.00       0.85      2.75     1.16 / 0.91          0.42 / 0.33          1.00 / 1.00            1.00
+   7.6       0.30       0.85      2.76     1.35 / 1.17          0.49 / 0.42          1.00 / 1.00            1.00
+   14.9      1.15       0.87      2.79     1.95 / 1.88          0.70 / 0.67          1.00 / 1.00            1.00
+   21.8      2.43       0.88      2.82     2.42 / 2.37          0.86 / 0.84          1.01 / 1.01            0.98
+   28.1      4.02       0.90      2.82     2.56 / 2.51          0.91 / 0.89          1.01 / 1.01            0.95
+   33.7      5.78       0.90      2.74     2.57 / 2.58          0.94 / 0.94          1.01 / 1.01            0.88
+
+Between them, and beyond:
+
+   2.0                  0.85      2.75     1.11 / 1.00          0.40 / 0.36
+   5.0                  0.85      2.75     1.17 / 1.00          0.43 / 0.36
+   10.0                 0.85      2.77     1.57 / 1.44          0.57 / 0.52
+   12.5                 0.86      2.78     1.77 / 1.67          0.64 / 0.60
+   18.0                 0.87      2.81     2.19 / 2.13          0.78 / 0.76
+   25.0                 0.89      2.83     2.52 / 2.47          0.89 / 0.87
+   45.0                 0.86      2.33     2.39 / 2.41          1.02 / 1.03
+
+THE WIDTH: the azimuth at which the share is halfway between that at 0 and 1
+
+   by the model        15.5 degrees (trapped), 14.7 (own); 15.5 and 14.7 from the six azimuths of the run alone
+   by |delta| t_1 = 1   13.7 degrees
+
+THE PHASES. All waves have phase 0 at x = y = z = 0 and t = 0: a choice. For a weak wave along the strong one its phase
+counts, for any other direction it is only a shift along z, and what the azimuth 0 has for one phase the other azimuths
+have all together. The shares at azimuth 0 are:
+
+   trapped   phase 0 to 150 degrees by 30: 0.42 0.47 0.45 0.39 0.34 0.36; mean 0.41
+   own       phase 0 to 150 degrees by 30: 0.33 0.38 0.41 0.40 0.36 0.32; mean 0.37
+
+IN TIME, the slope over the own eps (trapped / own):
+
+   t                                            0.2           0.4           0.6           0.8           1.0           1.1
+   wice_angles_n64        0.0, run       1.79 / 1.72   1.79 / 1.54   1.24 / 0.94   1.09 / 0.84   1.24 / 0.98   1.34 / 1.07
+                               linear           1.88          2.38          2.48          2.66          2.97          3.13
+   wice_angles_n64        7.6, run       1.82 / 1.75   1.83 / 1.63   1.35 / 1.18   1.27 / 1.12   1.44 / 1.23   1.55 / 1.32
+                               linear           1.90          2.39          2.48          2.67          2.97          3.12
+   wice_angles_n64       14.9, run       1.88 / 1.83   2.02 / 1.89   1.84 / 1.77   1.92 / 1.87   2.03 / 1.93   2.09 / 1.95
+                               linear           1.96          2.42          2.51          2.72          2.99          3.12
+   wice_angles_n64       21.8, run       1.97 / 1.93   2.23 / 2.18   2.32 / 2.29   2.42 / 2.39   2.44 / 2.38   2.44 / 2.36
+                               linear           2.02          2.44          2.56          2.76          2.99          3.10
+   wice_angles_n64       28.1, run       2.05 / 2.03   2.42 / 2.41   2.48 / 2.44   2.51 / 2.47   2.64 / 2.60   2.68 / 2.63
+                               linear           2.08          2.47          2.62          2.78          2.94          3.03
+   wice_angles_n64       33.7, run       2.12 / 2.14   2.46 / 2.47   2.41 / 2.38   2.53 / 2.53   2.67 / 2.72   2.75 / 2.80
+                               linear           2.13          2.48          2.58          2.70          2.84          2.91
+   wice_angles_weak_n64   0.0, run       1.92 / 1.91   2.54 / 2.53   2.87 / 2.86   3.12 / 3.11   3.33 / 3.33   3.43 / 3.43
+                               linear           1.91          2.53          2.86          3.11          3.33          3.42
+   wice_angles_weak_n64   7.6, run       1.94 / 1.93   2.55 / 2.55   2.86 / 2.86   3.10 / 3.10   3.31 / 3.31   3.41 / 3.40
+                               linear           1.93          2.54          2.86          3.09          3.30          3.40
+   wice_angles_weak_n64  14.9, run       1.99 / 1.99   2.57 / 2.56   2.85 / 2.84   3.06 / 3.06   3.25 / 3.25   3.34 / 3.34
+                               linear           1.98          2.56          2.84          3.05          3.24          3.32
+   wice_angles_weak_n64  21.8, run       2.05 / 2.05   2.58 / 2.58   2.81 / 2.81   2.99 / 2.98   3.16 / 3.16   3.24 / 3.24
+                               linear           2.05          2.57          2.79          2.97          3.14          3.21
+   wice_angles_weak_n64  28.1, run       2.12 / 2.11   2.58 / 2.57   2.74 / 2.74   2.89 / 2.88   3.04 / 3.04   3.12 / 3.11
+                               linear           2.11          2.56          2.72          2.86          3.01          3.08
+   wice_angles_weak_n64  33.7, run       2.17 / 2.17   2.55 / 2.55   2.64 / 2.64   2.76 / 2.76   2.91 / 2.91   2.98 / 2.98
+                               linear           2.16          2.53          2.62          2.73          2.86          2.93
+
+HOW FAR THE MODEL CAN BE TRUSTED, from the runs with two waves (python angles.py --check): the share of the weak wave
+is 0.42 / 0.33 for run a at 64 cells, which has 0.37, and 0.35 / 0.28 at 128, which has 0.34; at 90 degrees 1.00 / 1.01
+against 0.96 (64 cells), at 180 degrees 1.00 / 1.00 against 1.02 (128 cells). The reversed wave alone has 1.07 at 64
+cells: a captured front answers too strongly to a short wave, and the control should show that too.
+The front's own terms are those of waves near their cut-off, so partners further from it than half its frequency have
+no part in them. Not in the model: terms of second order in the strong wave but for its harmonics, how the limiter damps
+a weak wave on top of a strong one, and the longer cells along z.
+
+The numbers: predictions.json, SHA-1 4fd031c63c6a112a10e4c9d3e9f1ae3f1139b599
