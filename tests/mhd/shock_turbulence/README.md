@@ -221,6 +221,15 @@ The same waves have run here at half that resolution, `strong3d_n16`, and at rms
   0.92 0.89 0.83 0.76 0.71 of that of the waves as they start, in both runs to 0.01.
   In the plane the same resolution leaves 0.97 0.96 0.94 0.91 0.84 0.76 0.69 0.58.
 
+`steep3d` is the box of `strong3d` at rms 0.02. No wave should break on its way in
+there (σ up to 0.92), while the trapped ones get to σ = 1.24 by t = 1.2, and a
+critical wave holds the front at a ceiling from about 1 on. `steep3d_n16` has the
+same waves at 16 cells per 0.1, to be held line by line against `weak3d_n16`: per
+unit of amplitude the two differ only by what the amplitude does, as the scheme
+does the same to a linear wave in both (`box.Against`).
+[`expectations_steep3d.txt`](expectations_steep3d.txt) has what each should show,
+per ring, per line and in time, written before either ran.
+
 ## The linear theory for other turbulence
 
 `outlook.py` has the linear theory for turbulence as that
@@ -334,6 +343,8 @@ python outlook.py > outlook.txt   # waves in space and of other kinds: 10 minute
 python space.py > space.txt       # the ripple of each kind of wave in that box
 ./run_study.sh strong3d_n16 weak3d_n16    # strong3d at half its resolution: 1.1 to 1.2 h each on 6 cores, 3 GB
 python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each folder; without a name: strong3d
+./run_study.sh steep3d_n16                # the same waves at rms 0.02, and what the amplitude does to each line:
+python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
@@ -353,7 +364,7 @@ python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each f
   `--run RUN` holds the trapped waves of a run against it.
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
-  wavelength.
+  wavelength; `--against` what the amplitude does to each line.
 - [`cluster/`](cluster/README.txt) has the jobs of `strong3d`, and the test that
   goes before them: the turbulence on that machine against the same runs on a CPU
   here, in 3D and on a GPU in 2D too (the record of the front to 10⁻⁶ of the

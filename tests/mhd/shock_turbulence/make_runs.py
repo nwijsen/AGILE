@@ -22,6 +22,8 @@ IN 3D (cluster/README.txt), a box of L along y and z:
                 cells per 0.1: a run for a cluster
   strong3d_n16  the same waves at 16 cells per 0.1, for a small computer
   weak3d_n16    and those at turb_amp = 1e-4
+  steep3d       the waves and the grid of strong3d at turb_amp = 0.02
+  steep3d_n16   and at 16 cells per 0.1
   test3d        2000 weak waves in a box of L/2 to t = 0.05, at the resolution
                 of strong3d: the same on a GPU as on a CPU? (cluster/)
 
@@ -43,7 +45,7 @@ import shock_waves as sw  # noqa: E402
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space']
-IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'test3d']
+IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'steep3d_n16', 'test3d']
 CLUSTER = ['strong3d', 'test3d']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
@@ -51,6 +53,7 @@ L = 0.85
 DX = 0.1 / 64
 # between lines 1.5 and 8.5, so that lines 2 to 8 have their whole strips
 TURB = dict(turb_nmodes=500, turb_seed=1, turb_kmin=1.5 / L, turb_kmax=8.5 / L)
+RMS = dict(strong=0.01, steep=0.02)     # turb_amp of the runs by the start of their names; the others: 1e-4
 LINES = np.arange(2, 9)
 # the phases (degrees) of the seven waves at x = y = 0, t = 0. They are chosen, by the rule of expect.phases
 PHASES = [289.8490, 68.4612, 33.4445, 6.4663, 105.4710, 261.7602, 177.5444]
@@ -101,14 +104,15 @@ def par_text(run, which=range(7), gpu=False):
         n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
     if run in IN_3D:
         n, block = (400, 136, 136), (32 if gpu else 16, 34, 34)
-    if run == 'strong3d':
+    if run in ('strong3d', 'steep3d'):
         n, ranks = (800, 272, 272), 64          # so that 128 of them do not take the memory that 3 need
     if run == 'test3d':
         n, box, tmax = (320, 136, 136), L / 2, 0.05
     dx = box / n[1]
+    rms = next((a for name, a in RMS.items() if run.startswith(name)), 1.0e-4)
     usr = dict(SHOCK, x_shock0=1.9, check_rh=False, front_dt=0.0025, front_length=0.6)
     if run in IN_3D:
-        usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=0.01 if run.startswith('strong') else 1.0e-4)
+        usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=rms)
     if run == 'test3d':
         usr.update(x_shock0=0.6, check_rh=True, front_dt=0.01, front_length=0.05, turb_kmin=1.5 / box)
     elif run in IN_3D:
@@ -119,7 +123,7 @@ def par_text(run, which=range(7), gpu=False):
     elif run in ('seven', 'alone'):
         usr.update(explicit(which if run == 'seven' else [6]))
     else:
-        usr.update(TURB, turb_amp=0.01 if run == 'strong' else 1.0e-4)
+        usr.update(TURB, turb_amp=rms)
     blocks = math.prod(n) // math.prod(block)
     title = run + (', phases chosen, not random (README.md)' if run == 'seven' else '')
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())

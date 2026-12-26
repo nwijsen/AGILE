@@ -9,9 +9,11 @@
 
     python box.py [RUN ...] > box.txt     # default: strong3d. A folder, or a run in OUTDIR; 2 minutes each on 6 cores
     python box.py --fit RUN ...           # c0, c1, c2 as those runs have them, on their lines with FINE cells per wavelength
+    python box.py RUN --against WEAK      # line by line against the same waves on the same cells at a small amplitude
 
 prints per run what arrives D cells ahead of the front, how steep it is in the snapshots, and the ripple against the linear
-theory for it, and draws <run>.png.
+theory for it, and draws <run>.png. With --against, what the amplitude does to each line (against), with <run>_against.png; with
+--expect FILE, next to the numbers for the lines in that file.
 """
 
 import argparse
@@ -20,6 +22,7 @@ import glob
 import math
 import multiprocessing
 import os
+import re
 
 import numpy as np
 
@@ -295,14 +298,74 @@ def report(b):
             print(f'    {when:5.3f}   {a:9.4g}  {e:9.4g}      {a / e:6.3f}    {ra:8.4g} {re:8.4g}  {ra / re:6.3f}')
 
 
-def figure(b, path, when=1.0):
-    """The ripple per ring against the linear theory, its share of the linear one in time, and the front at a time"""
+class Against:
+    """What the amplitude does to the ripple: the box b against w, the same waves on the same cells at a small amplitude, line by
+    line and per unit of rms amplitude, so that what the scheme does to a linear wave drops out. Rms over a span of the times:
+
+      size    the ripple, over that of w
+      share   the same for the ripple over that of a captured front for what arrives: below 1 a line levels off
+      change  the ripple less that of w, as complex displacements in time, over that of w
+      rest    the change less that of the linear ripple of a captured front for what arrives, over the ripple of w"""
+
+    def __init__(self, b, w):
+        if (b.m != w.m).any() or len(b.waves.amp) != len(w.waves.amp) or not np.allclose(b.waves.k, w.waves.k) \
+           or not np.allclose(b.waves.phase, w.waves.phase) or b.rec.dx != w.rec.dx:
+            raise SystemExit(f'{b.name} and {w.name} do not have the same waves on the same cells')
+        n = min(len(b.t), len(w.t))
+        self.b, self.w, self.t = b, w, b.t[:n]
+        self.z, self.cap, self.z0, self.cap0 = b.z[:, :n] / b.amp, b.cap[:, :n] / b.amp, w.z[:, :n] / w.amp, w.cap[:, :n] / w.amp
+
+    def of(self, i, span=SPAN):
+        """size, share, change and rest of the lines i together"""
+        rms = lambda c: np.linalg.norm(self.b.k[i] * F.size(self.t, c[i], span))                            # noqa: E731
+        z, z0 = rms(self.z), rms(self.z0)
+        return z / z0, z / rms(self.cap) * rms(self.cap0) / z0, rms(self.z - self.z0) / z0, rms(self.z - self.cap - self.z0 + self.cap0) / z0
+
+
+def expected(path, name):
+    """What a file expects of the run name, {(m_y, m_z): numbers}, from its rows 'm_y m_z |m| angle  numbers | numbers', with one
+    part per run in the order of its line 'runs: A | B'"""
+    with open(path) as f:
+        text = f.read()
+    part = [v.strip() for v in re.search(r'^ *runs: (.*)$', text, re.M)[1].split('|')].index(name)
+    rows = [(*r[:2], r[2].split('|')[part]) for r in re.findall(r'^ *(\d+) +(-?\d+) +\d+\.\d+ +\d+  (.*)$', text, re.M)]
+    return {(int(y), int(z)): [float(v) for v in r.split()] for y, z, r in rows}
+
+
+def against(b, w, path=None, expect=None):
+    """The tables of Against, and its figure in path"""
+    a, every = Against(b, w), [(name, i) for name, i in groups(b)]
+    print(f'\n{b.name}, rms {b.amp:.4g}, against {w.name}, rms {w.amp:.4g}, line by line, per unit of rms amplitude (box.Against)\n\n'
+          f'                           rms over t = {SPAN[0]} to {SPAN[1]}               share in time\n'
+          '                    lines   size   share  change    rest     '
+          + ' '.join(f'{lo:4.2f}-{hi:4.2f}' for lo, hi in WINDOWS))
+    for name, i in every:
+        print(f'  {name:18s} {i.sum():4d}  ' + ' '.join(f'{v:6.3f} ' for v in a.of(i)) + '   '
+              + ' '.join(f'{a.of(i, span)[1]:8.3f} ' for span in WINDOWS))
+    wants = expected(expect, b.name) if expect else {}
+    print('\n  Line by line: the ripple k_t |zeta| over the rms amplitude, and as above' + (f'; and as {os.path.basename(expect)} has them' if wants else '')
+          + '\n\n  m_y m_z   |m|  angle  ripple    size  share change   rest     share in time' + ('                 expected' if wants else ''))
+    lines = [np.arange(len(b.m)) == j for j in range(len(b.m))]
+    for j, i in enumerate(lines):
+        print(f'  {b.m[j, 0]:3d} {b.m[j, 1]:3d} {b.n[j]:5.2f} {b.angle[j]:6.0f}  {b.slope(b.z)[j]:6.3f}  ' + ' '.join(f'{v:6.3f}' for v in a.of(i)) + '    '
+              + ' '.join(f'{a.of(i, span)[1]:6.3f}' for span in WINDOWS) + '     ' + ' '.join(f'{v:6.3f}' for v in wants.get(tuple(b.m[j]), [])))
+    if path:
+        compare(a, path, [wants.get(tuple(m), [np.nan])[0] for m in b.m] if wants else None)
+
+
+def style():
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
     plt.rcParams.update({'font.size': 10, 'text.color': INK, 'axes.labelcolor': INK, 'xtick.color': SOFT, 'ytick.color': SOFT,
                          'axes.edgecolor': '#cccccc', 'axes.spines.top': False, 'axes.spines.right': False,
                          'axes.axisbelow': True, 'grid.color': '#ebebeb', 'grid.linewidth': 0.8})
+    return plt
+
+
+def figure(b, path, when=1.0):
+    """The ripple per ring against the linear theory, its share of the linear one in time, and the front at a time"""
+    plt = style()
     fig, axes = plt.subplots(1, 4, figsize=(15.5, 3.9), constrained_layout=True, width_ratios=(1.15, 1.15, 1, 1.12))
     ring = [i for name, i in groups(b) if name.startswith('|m|')]
     total = lambda v, span: np.array([np.linalg.norm(b.slope(v, span)[i]) for i in ring])                  # noqa: E731
@@ -334,14 +397,55 @@ def figure(b, path, when=1.0):
     plt.close(fig)
 
 
+def compare(a, path, want=None):
+    """The figure of against: the size of each line against its |m|, and against the expected one want (lines); and in time"""
+    plt, b, rings = style(), a.b, [i for name, i in groups(a.b) if name.startswith('|m|')]
+    fig, axes = plt.subplots(1, 2 if want is None else 3, figsize=(9.6 if want is None else 13.6, 3.9), constrained_layout=True)
+    size, r = np.array([a.of(np.arange(len(b.m)) == j)[0] for j in range(len(b.m))]), np.arange(1, len(rings) + 1)
+    ax, what = axes[0], f'over that at rms {a.w.amp:.0e}'.replace('e-0', 'e-')
+    ax.axhline(1, color=SOFT, lw=1.5, ls=(0, (6, 4)))
+    ax.plot(b.n, size, 'o', ms=6, color=BLUE, mec='white', mew=0.8, label='each line $(k_y, k_z)$')
+    ax.hlines([a.of(i)[0] for i in rings], r - 0.42, r + 0.42, color=INK, lw=2, label='ring, all its lines')
+    ticks = [v for v in (0.5, 0.7, 1, 1.4, 2, 3, 4, 6, 8) if 0.85 * size.min() < v < 1.15 * size.max()]
+    ax.set(xlabel='$|k_t|L/2\\pi$', xticks=r, title=f'Ripple per rms amplitude at rms {b.amp:.2g},\n{what}, t = {SPAN[0]} to {SPAN[1]}', yscale='log')
+    ax.set_yticks(ticks, [f'{v:g}' for v in ticks])
+    ax.minorticks_off()
+    ax.legend(frameon=False, fontsize=9, loc='upper left')
+    if want is not None:
+        ax, want = axes[1], np.array(want)
+        ends = np.array([min(np.nanmin(want), size.min()), max(np.nanmax(want), size.max())]) * [0.95, 1.05]
+        ax.plot(ends, ends, color=SOFT, lw=1.5, ls=(0, (6, 4)))
+        ax.plot(want, size, 'o', ms=6, color=BLUE, mec='white', mew=0.8)
+        ax.set(xlabel='expected', ylabel='run', xscale='log', yscale='log', xlim=ends, ylim=ends, aspect='equal', title='The same, against what was expected,\nline by line')
+        ax.set_xticks(ticks, [f'{v:g}' for v in ticks])
+        ax.set_yticks(ticks, [f'{v:g}' for v in ticks])
+        ax.minorticks_off()
+    ax, on = axes[-1], (a.t >= 0.1) & (a.t <= SPAN[1])
+    ax.axhline(1, color=SOFT, lw=1.5, ls=(0, (6, 4)))
+    whole = lambda c, i: np.sqrt(F.running(a.t, np.sum(b.k[i, None]**2 * np.abs(c[i])**2, axis=0)))          # noqa: E731
+    for name, i, color in (('$|m|$ = 1 to 4', np.round(b.n) <= 4, BLUE), ('$|m|$ = 5 to 8', np.round(b.n) > 4, ORANGE)):
+        ax.plot(a.t[on], (whole(a.z, i) / whole(a.z0, i))[on], color=color, lw=2, label=name)
+    ax.set(xlabel='t', xlim=(0.1, SPAN[1]), title=f'Ripple per rms amplitude at rms {b.amp:.2g},\n{what}, in time')
+    ax.legend(frameon=False, fontsize=9, loc='upper left')
+    for ax in axes:
+        ax.grid(True)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('run', nargs='*', default=['strong3d'])
     ap.add_argument('--fit', action='store_true')
+    ap.add_argument('--against', metavar='WEAK')
+    ap.add_argument('--expect', metavar='FILE')
     ap.add_argument('--workers', type=int, default=6)
     args = ap.parse_args()
     with multiprocessing.Pool(args.workers) as pool:
-        boxes = [Box(run if os.path.isdir(run) else os.path.join(F.OUTDIR, run), pool) for run in args.run]
+        boxes = [Box(run if os.path.isdir(run) else os.path.join(F.OUTDIR, run), pool) for run in args.run + ([args.against] if args.against else [])]
+    weak = boxes.pop() if args.against else None
+    if weak and weak.t[-1] < SPAN[1]:
+        ap.error(f'the record of {weak.name} ends at t = {weak.t[-1]:.3f}')
     for b in boxes:
         if b.t[-1] < SPAN[1]:
             print(f'{b.name} is left out: its record ends at t = {b.t[-1]:.3f}')
@@ -354,6 +458,8 @@ def main():
     for b in boxes:
         report(b)
         figure(b, os.path.join(b.rundir, f'{b.name}.png'))
+        if weak:
+            against(b, weak, os.path.join(b.rundir, f'{b.name}_against.png'), args.expect)
 
 
 if __name__ == '__main__':
