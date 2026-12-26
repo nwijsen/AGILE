@@ -94,6 +94,12 @@ changed the ripple by 5 to 20% there.
   update takes 90 to 95% of it. The sum of the waves takes 0.6 ms per wave: 10 ns
   for each of the 58,000 ghost cells of the inflow that a step fills (three
   stages, three layers). In parallel only the ranks with inflow blocks pay it.
+- **Is the inflow steady?** Yes. In windows of 0.2 the rms just ahead of the
+  front is 0.96, 1.06, 1.02, 0.90, 0.97 and 0.98 of its mean over all phases, and
+  with random phases 90% of such windows lie between 0.89 and 1.11. The energy of
+  a single line changes by up to a factor of 2 from window to window, as with
+  random phases: that is the beating of its waves (`half`: the waves of `weak` at
+  half the resolution).
 - **The linear theory** (`fronts.Theory`, one integral per line) against the
   sum of the `SwitchOn` responses of all 500 waves: 0.02 on line 1, 0.005 on
   line 2 and 0.001 on the others, rms over t = 0.05 to 1.2. The rest on line 1
