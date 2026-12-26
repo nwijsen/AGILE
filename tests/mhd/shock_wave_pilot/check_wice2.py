@@ -23,7 +23,7 @@ from predict_wice2 import CEILING, PATH, PATH_ADD, RUNS
 
 SHA = {PATH: '422bcf68369ffa11fdae2fb26dd1c54b0420af27', PATH_ADD: '547b9d6c064ef839632e3f0caa8a21de1a5cb0d2'}
 NUM = r'(-?[0-9.]+|-|nan)'
-LEAD = (0.5, 1.0)           # the phase lead's window in t, as the rule's
+LAG = (0.5, 1.0)            # the phase lag's window in t, as the rule's
 
 
 def numbers(text):
@@ -76,9 +76,9 @@ def f(v, w='5.2f'):
     return ' '.join(' ' * (int(w[0]) - 1) + '-' if not np.isfinite(a) else format(a, w) for a in v)
 
 
-def lead(d):
-    """mean over LEAD of the ripple's phase over 4a, degrees"""
-    sel = (d['t'] > LEAD[0] - 1e-6) & (d['t'] < LEAD[1] + 1e-6)
+def lag(d):
+    """mean over LAG of the ripple's phase over 4a, degrees (positive: late)"""
+    sel = (d['t'] > LAG[0] - 1e-6) & (d['t'] < LAG[1] + 1e-6)
     return float(np.degrees(np.angle(np.sum(d['c'][sel, 0] / d['c_4a'][0, sel] / np.abs(d['c'][sel, 0] / d['c_4a'][0, sel])))))
 
 
@@ -158,11 +158,11 @@ def check():
             out.append(f'   the ripple leaves the driven theory for good: {f([lv])} (predicted '
                        + ('1.15-1.25' if cells == 128 else 'not before 1.20') + '): ' + ('met' if ok else 'MISS'))
         out.append('')
-    out.append('the ripple\'s lead over 4a, mean over 0.5 <= t <= 1 at eps = 0.0025 (degrees):')
+    out.append('the ripple\'s lag behind 4a, mean over 0.5 <= t <= 1 at eps = 0.0025 (degrees):')
     for name in ('wall_ac_hlld_blend_e00025_t2', 'wice_ac_e00025_t2_n128', 'wice_ac_e00025_t3_n128', 'wice_ac_e00025_t22_n256'):
         if os.path.exists(os.path.join(OUTDIR, name, 'harmonics.npz')):
             d = h.load(name)
-            out.append(f'   {name:<30s}{h.cells(d):4d} cells  {lead(d):5.2f}')
+            out.append(f'   {name:<30s}{h.cells(d):4d} cells  {lag(d):5.2f}')
     out += ['   predicted at 256 cells: 2.0-2.3 if it falls with the cell size, 3.2 if it does not', '',
             'Summary: run, counted x_N, missed, |A_tr| within tolerance, model']
     out += [f'   {n:<26s} {c:3d} {m:3d}  {"yes" if q else "no ":>3s}  {"FAILS" if fl else "holds"}' for n, c, m, q, fl in verdicts]

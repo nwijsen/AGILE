@@ -40,14 +40,15 @@ phase convention of plot_waves.py:
      shock, the same stretch at every resolution) over the amplitude at which it
      breaks after its t_b (that of wave_damping's trans runs), against its
      harmonic 2 k_t / k_t at the front;
-  7. the phase of the fundamental ripple against the driven theory and
+  7. the phase of the fundamental ripple against the driven theory
+     (positive: late, as amplitudes go with exp(-i omega t)) and
      the mean shock position, against a ripple capped by a detuned cusp
      or by a damped response (capped()): what amplitude each leaves with
      what phase.
 
     python harmonics.py [RUN ...]       # analyse (default: RUNS), then report
     python harmonics.py --replot        # report from the caches
-    python harmonics.py --phase         # the ripple's lead over the theory: harmonics_phase.txt
+    python harmonics.py --phase         # the ripple's lag behind the theory: harmonics_phase.txt
     python harmonics.py --emit          # the waves at the emission speed of the M_A = 4 shock (EMIT): harmonics_emission.txt
 
 writes <run>/harmonics.npz per run, and OUTDIR/harmonics.txt (also
@@ -869,15 +870,17 @@ PHASE_ERROR = {64: 4.04e-4, 128: 1.42e-4, 256: 5.0e-5}
 
 
 def phase_report(res, snapshots=False):
-    """The ripple's constant lead over the driven theory (4a) at small eps:
+    """The ripple's constant lag behind the driven theory (4a) at small eps:
     per locator (this, a single downstream factor, the pilot's, and with
     snapshots the steepest rise, which needs no theory), the arriving wave's
     phase, the downstream families' fitted phases (which need no locator),
-    and what the scheme's phase speed error makes of the ripple, a cusp
-    detuned by omega' times that error"""
+    and what the scheme's phase speed error makes of the ripple: the
+    transmitted wave is too fast, which puts its cusp above the incident
+    frequency by omega' times that error"""
     ts = np.array([0.1, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 2.5, 3.0])
     f = lambda v, w='6.1f': ' '.join(format(a, w) if np.isfinite(a) else '     -' for a in v)    # noqa: E731
-    out = ['The ripple\'s lead over the driven theory 4a (harmonics.py --phase), degrees', f'   t = {"":<26s}{f(ts, "6.2f")}']
+    out = ['The ripple\'s lag behind the driven theory 4a (harmonics.py --phase), degrees (positive: late)',
+           f'   t = {"":<26s}{f(ts, "6.2f")}']
     for n in PHASE_RUNS:
         if n not in res:
             continue
@@ -893,14 +896,14 @@ def phase_report(res, snapshots=False):
         if snapshots:
             rundir = os.path.join(OUTDIR, n)
             sol, _, inter, _ = theory(rundir)
-            lead = np.full(ts.size, np.nan)
+            lag = np.full(ts.size, np.nan)
             for fname in snapshots_of(rundir):
                 cube = pw.read_cube(fname, sol.gamma)
                 k = np.nonzero(np.abs(ts - cube['t']) < 1e-6)[0]
                 if k.size and cube['t'] >= 0.45:
                     c = ripple_modes(pw.steepest_rise(cube), cube['y'], cube['z'], cube['t'], inter)[0]
-                    lead[k[0]] = np.degrees(np.angle(c / d['c_4a'][0, int(np.argmin(np.abs(t - cube['t'])))]))
-            out.append(f'   {"steepest rise":<26s}{f(lead)}')
+                    lag[k[0]] = np.degrees(np.angle(c / d['c_4a'][0, int(np.argmin(np.abs(t - cube['t'])))]))
+            out.append(f'   {"steepest rise":<26s}{f(lag)}')
         if d['angle'] > 79:
             _, _, inter, swon = theory(os.path.join(OUTDIR, n))
             k, _, _ = trapped_mode(inter)
@@ -908,8 +911,8 @@ def phase_report(res, snapshots=False):
             dw = om * PHASE_ERROR[cells(d)]
             tt = np.linspace(0, t[-1], 1201)
             c0 = swon.ripple(ts[ts <= t[-1] + 1e-6])
-            c1 = driven(swon, tt, np.exp(-1j * dw * tt)).ripple(ts[ts <= t[-1] + 1e-6]) * np.exp(
-                1j * dw * ts[ts <= t[-1] + 1e-6])
+            c1 = driven(swon, tt, np.exp(1j * dw * tt)).ripple(ts[ts <= t[-1] + 1e-6]) * np.exp(
+                -1j * dw * ts[ts <= t[-1] + 1e-6])
             pe = np.full(ts.size, np.nan)
             pe[ts <= t[-1] + 1e-6] = np.degrees(np.angle(c1 / c0))
             out.append(f'   {"phase speed error":<26s}{f(pe)}   (the cusp detuned by {dw:.4f})')
@@ -1113,7 +1116,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('runs', nargs='*', default=RUNS, help='runs to analyse (default: RUNS)')
     ap.add_argument('--replot', action='store_true', help='only the report, from the caches')
-    ap.add_argument('--phase', action='store_true', help="the ripple's lead over the theory: harmonics_phase.txt")
+    ap.add_argument('--phase', action='store_true', help="the ripple's lag behind the theory: harmonics_phase.txt")
     ap.add_argument('--emit', action='store_true', help='the runs EMIT instead: harmonics_emission.txt')
     ap.add_argument('--workers', type=int, default=1, help='processes to share each run\'s snapshots over')
     args = ap.parse_args()

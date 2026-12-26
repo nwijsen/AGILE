@@ -79,7 +79,7 @@ What the model and the runs say after that, and the second batch (`wice2/`):
 ```bash
 python ringing.py --delay                     # θ_c: breaking with and without the scheme's damping: ringing_delay.txt
 python ringing.py --bound                     # above θ_c, the bound wave's second harmonic: ringing_bound.txt
-python harmonics.py --phase                   # the ripple's lead over the theory: harmonics_phase.txt
+python harmonics.py --phase                   # the ripple's lag behind the theory: harmonics_phase.txt
 python make_wice.py                           # par files and job scripts of the second batch: wice2/
 python predict_wice2.py                       # its predictions, before the runs: wice2_predictions.txt, read-only
 python predict_wice2.py --addendum            # and the times of σ_tr = 1: wice2_predictions_addendum.txt
@@ -159,12 +159,12 @@ an O(ε²) frequency shift detunes the cusp.
   at 0.5–0.8 of it and scales as ε² (×14–17 from 0.0025 to 0.01); then it
   saturates. Up to t ≈ 0.6 it makes the 2k_y ripple 2–3 times what the
   incident harmonic drives.
-- (C): the ripple lags the driven theory by a phase that grows to 11° at
-  t = 1 (ε = 0.01 against 0.0025), and the mean shock position does not
-  move. A response damped at ν ≈ 0.8–1.2 per unit time, as breaking damps
-  it, gives the same amplitude with a lag of 3–8°. A detuned cusp needs
-  |δω| ≥ 1.6, 1% of ω_N where A_tr² is 3·10⁻⁴, and shifts the phase by
-  +30° or −70°.
+- (C): the ripple gets ahead of the driven theory by a phase that grows to
+  11° at t = 1 (ε = 0.01 against 0.0025), and the mean shock position does
+  not move. A response damped at ν ≈ 0.8–1.2 per unit time, as breaking
+  damps it, gives the same amplitude with a lead of 3–8°. A detuned cusp
+  needs |δω| ≥ 1.6, 1% of ω_N where A_tr² is 3·10⁻⁴, and makes the ripple
+  30° late or 70° early.
 - Controls: at 53° the transmitted wave leaves the shock, the 2k_t field
   is the driven one (1.03) and the 2k_y residual sits at the noise floor,
   5·10⁻⁴ cells. At 75° the transmitted wave lingers and steepens (2k_t
@@ -284,7 +284,7 @@ rule: the model holds for all six.
   the resolution, and no run at ε ≤ 0.001 is long enough to show a cap.
 - The long linear runs: the fundamental ripple per ε follows the switch-on
   response driven by the measured arrival to 2% from t = 0.5 to 3 (5% high
-  at t = 0.25), with a constant phase lead of 4°. The two agree to 0.7% up
+  at t = 0.25), with a constant phase lag of 4°. The two agree to 0.7% up
   to t = 2 and to 1.9% at t = 3, where ε = 0.0006 has passed σ_tr = 0.8
   (at 2.33); their trapped waves part by 1.9% too, against the model's
   1.5%. σ_tr stays below 0.8 only at
@@ -375,26 +375,28 @@ wave:
   says; the runs build it faster than the model at first (1.3–2.0 times at
   t = 0.3).
 
-## The ripple's phase lead at θ_c
+## The ripple's phase lag at θ_c
 
-At small ε the fundamental ripple leads the switch-on theory driven by the
+At small ε the fundamental ripple lags the switch-on theory driven by the
 measured arrival (4a), flat in time, by an angle that falls with the cell
 size: over 0.5 ≤ t ≤ 1 at ε = 0.0025, 4.85 ± 0.17° at 64 cells, 2.80 ±
 0.10° at 128 and 1.25 ± 0.12° at 256 (at ε ≤ 0.001, 5.2° at 64 and 3.3° at
-128). `harmonics.py --phase`:
+128). `harmonics.py --phase`, with positive angles late:
 
 - Not the locator: the three mass-deficit locators and the steepest rise,
   which needs no theory, agree to about 1°, and the downstream fields,
-  fitted with no locator at all, lead too (the entropy family by 4–5°, the
+  fitted with no locator at all, lag too (the entropy family by 4–5°, the
   fast one by 1.6–2.5°).
-- Not the arriving wave: it comes 0.3–0.7° late, and 4a includes that.
-- The scheme's phase speed error is a small part of it: the transmitted
-  wave's 1.4·10⁻⁴ at 128 cells detunes the cusp by 0.023, which advances the
-  ripple by 0.2° at t = 0.5, growing to 1.0° at t = 3 (0.7° to 2.9° at 64
-  cells).
-- It is a time offset of the captured shock's response: the time the
-  upstream flow takes to cross 1.4–1.9 cells, at every resolution. So it is
+- Not the arriving wave: it comes 0.3–0.7° early, and 4a includes that.
+- Not the scheme's phase speed error: the transmitted wave runs 1.4·10⁻⁴
+  too fast at 128 cells, which detunes the cusp by 0.023 and brings the
+  ripple forward by 0.2° at t = 0.5, growing to 1.0° at t = 3 (0.7° to 2.9°
+  at 64 cells).
+- It is a delay in the captured shock's response: the time the upstream
+  flow takes to cross 1.4–1.9 cells, at every resolution. So it is
   numerical and vanishes as the cells shrink.
+
+(The frozen `wice2_predictions.txt` calls it a lead.)
 
 ## The second batch
 
