@@ -350,7 +350,8 @@ def report(f, rundir):
     scale, t = scales(f.sol), f.rec.t
     print(f'\n{f.name}: {len(f.waves.amp)} waves, rms amplitude {f.amp:.4g}, to t = {t[-1]:.3f}')
     if f.name == 'seven':
-        print('  Their phases were chosen (README.md): with random ones they break before the front in 28% of the draws')
+        print('  Their phases were chosen (README.md): with random ones they break before the front in 28% of the draws, and the\n'
+              '  model of expect.py has 0.77 (0.70 to 0.84) of the linear ripple on lines 5 to 8, against 0.71 for these')
     print(f'\n  The waves {D} cells ahead of the front, t = {SPAN[0]} to {SPAN[1]}\n')
     row('line k_y L/2 pi', lines[:f.lines[-1] + 1])
     energy = lambda v: np.sum(np.abs(v / scale)**2, axis=-1)                                               # noqa: E731

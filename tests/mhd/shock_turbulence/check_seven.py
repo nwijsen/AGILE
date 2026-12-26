@@ -45,7 +45,8 @@ def model(name):
 
 def main():
     row = lambda name, v, form='7.3f': print(f'  {name:42s}' + ' '.join(format(x, form) for x in v))                  # noqa: E731
-    print('The runs with critical waves against the model of expectations.txt. The phases of the seven were chosen (README.md).')
+    print('The runs with critical waves against the model of expectations.txt. The phases of the seven were chosen (README.md): with\n'
+          'random ones the model has the share 0.77 (0.70 to 0.84) on lines 5 to 8 and 0.91 (0.78 to 1.02) on lines 2 to 4.')
     for name in sys.argv[1:] or [r for r in WHICH if os.path.exists(os.path.join(F.OUTDIR, r, f'{r}_front.dat'))]:
         f = F.Fronts(os.path.join(F.OUTDIR, name))
         if f.t[-1] < F.SPAN[1]:
