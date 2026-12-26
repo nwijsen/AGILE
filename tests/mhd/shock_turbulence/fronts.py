@@ -383,15 +383,22 @@ def report(f, rundir):
     for name, v in (('line k_y L/2 pi', np.arange(1, len(f.ky) + 1)), ('run', z), ('linear theory for what arrives', lin),
                     ('linear theory for the waves as they start', start)):
         row(name, v[seen - 1])
-    k = f.lines - 1                                             # where there are waves
-    print('  of the lines with waves in the inflow: ' + ' '.join(str(m) for m in f.lines))
-    row('share: run over linear, for what arrives', z[k] / lin[k])
+    k, above = f.lines - 1, seen[seen > f.lines[-1]] - 1        # where there are waves, and the lines above them
+
+    def every(v, span=SPAN):
+        """The ripple v on each line with waves, and (root of the sum of the squares) on all of them"""
+        s = f.slope(v, span)[k]
+        return np.append(s, np.linalg.norm(s)) if len(k) > 1 else s
+
+    row(f'lines {above[0] + 1} to {above[-1] + 1} together: run, linear', [np.linalg.norm(v[above]) for v in (z, lin)])
+    print('  of the lines with waves in the inflow: ' + ' '.join(str(m) for m in f.lines) + (', and all of them' if len(k) > 1 else ''))
+    row('share: run over linear, for what arrives', every(f.z) / every(f.lin))
     for lo, hi in WINDOWS:
         if hi <= t[-1]:
-            row(f'   t = {lo} to {hi}', f.slope(f.z, (lo, hi))[k] / f.slope(f.lin, (lo, hi))[k])
-    row('rms of run - linear over the linear', f.slope(f.z - f.lin)[k] / lin[k])
-    row('share of the linear ripple of a captured front', z[k] / cap[k])
-    row('rms of run - that over it', f.slope(f.z - f.cap)[k] / cap[k])
+            row(f'   t = {lo} to {hi}', every(f.z, (lo, hi)) / every(f.lin, (lo, hi)))
+    row('rms of run - linear over the linear', every(f.z - f.lin) / every(f.lin))
+    row('share of the linear ripple of a captured front', every(f.z) / every(f.cap))
+    row('rms of run - that over it', every(f.z - f.cap) / every(f.cap))
 
 
 def against(strong, weak):

@@ -112,45 +112,59 @@ them, which for each wave by itself is written down before the run only for line
   for lines 5 to 8 and 0.91 (0.78 to 1.02) for lines 2 to 4, and 28% of the sets
   break before the front.
 
-**`strong`: no ceiling, as expected.** Every line follows the linear theory for
-what arrives. Over t = 0.6 to 1.1:
+**`strong` and `weak`: no ceiling, as expected.** At both amplitudes every line
+follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 
 | line m | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
-| k_y\|ζ\|/0.01 | 0.32 | 0.37 | 0.56 | 0.36 | 0.28 | 0.29 | 0.19 | 0.16 |
-| share | 1.00 | 1.02 | 1.02 | 1.02 | 1.03 | 1.03 | 1.05 | 1.04 |
-| expected | 1.00 | 1.02 | 1.01 | 1.04 | 1.02 | 1.04 | 1.02 | 1.05 |
+| `strong`: k_y\|ζ\|/0.01 | 0.32 | 0.37 | 0.56 | 0.36 | 0.28 | 0.29 | 0.19 | 0.16 |
+| share | 1.001 | 1.021 | 1.023 | 1.022 | 1.029 | 1.032 | 1.054 | 1.040 |
+| expected | 0.998 | 1.020 | 1.012 | 1.042 | 1.023 | 1.041 | 1.023 | 1.045 |
+| `weak`: k_y\|ζ\|/10⁻⁴ | 0.32 | 0.37 | 0.54 | 0.38 | 0.28 | 0.29 | 0.18 | 0.16 |
+| share | 1.005 | 1.012 | 1.018 | 1.025 | 1.032 | 1.039 | 1.040 | 1.050 |
+| expected | 1.005 | 1.005 | 1.015 | 1.022 | 1.023 | 1.035 | 1.024 | 1.042 |
+| share of `strong` over that of `weak` | 0.996 | 1.008 | 1.005 | 0.997 | 0.997 | 0.993 | 1.014 | 0.991 |
+| expected | 0.993 | 1.015 | 0.997 | 1.020 | 1.000 | 1.006 | 0.999 | 1.003 |
 
-(Expected: the share of `expectations.txt` times the part of the grid, 1.005 to
-1.042, of the first addendum.)
+(Expected of `weak` is the part of the grid by the first addendum, and of
+`strong` that times the share of `expectations.txt`.)
 
-- The share does not fall with time: of all lines together it is 1.02 in each of
-  the windows from t = 0.2, 0.4, 0.6 and 0.8 on. The ripple itself is that of the
-  linear theory to 3% (rms of the difference) on line 1 and to 5 to 12% on the
-  others.
-- **What arrives** is as forecast. It departs from the waves as they start by
-  8, 9 and 10% on lines 1 to 3, 18, 18, 21 and 24% on lines 4 to 7 and 35% on
-  line 8, and the energy per line by at most 6%.
-- **How steep:** just ahead of the front the largest compression is 1.25, 1.25,
-  1.24 and 1.11 times that of the waves as they start, in the same windows
-  (expected: 1.25, 1.26, 1.24, 1.11), and at t = 0.2 to 1.2 in steps of 0.2 it is
-  1.06, 1.17, 1.09, 1.00, 1.06 and 1.08 times.
-- Lines 9 to 16, which get no waves at the inflow, carry 0.08 together, 0.07 of
-  which is the linear ripple of what steepening puts there.
+- **What the shares have above 1 is the grid's part:** at half the resolution
+  (`half`) it is 1.5 to 2.0 times as large.
+- **No line of `strong` levels off:** the share of all lines together is 1.02 in
+  each of the windows from t = 0.2, 0.4, 0.6 and 0.8 on, as in `weak`.
+- The ripple itself is that of the linear theory to 3 to 9% (rms of the
+  difference) in `weak` and to 3 to 12% in `strong`. Of this, 2 to 8% is a
+  flutter of the captured front, once in the time in which it crosses two cells,
+  that averages out.
+- **What arrives in `strong`** is as forecast. It departs from the waves as they
+  start by 8, 9 and 10% on lines 1 to 3, 18, 18, 21 and 24% on lines 4 to 7 and
+  35% on line 8, and the energy per line by at most 6%. That is why its ripple is
+  not 100 times that of `weak`: it departs from it by 2, 6, 8, 14, 20, 14, 32 and
+  34% on lines 1 to 8 (expected: 2, 4, 7, 14, 19, 15, 30 and 35%), and its rms by
+  at most 8%.
+- **How steep:** just ahead of the front the largest compression in `strong` is
+  1.25, 1.25, 1.24 and 1.11 times that of the waves as they start, in the same
+  windows (expected: 1.25, 1.26, 1.24, 1.11), and at t = 0.2 to 1.2 in steps of
+  0.2 it is 1.06, 1.17, 1.09, 1.00, 1.06 and 1.08 times. In `weak` it is 1.00
+  times in all windows, and 0.99 to 1.01 at those times.
+- Lines 9 to 16, which get no waves at the inflow, carry 0.08 together in
+  `strong`, 0.07 of which is the linear ripple of what steepening puts there.
 
 ## Checks
 
-- **The upstream** (`inflow`: `turb_amp` = 10⁻⁴, 500 waves, 64 cells per
-  shortest wave; `inflow.py`) at t = 0.5 over 0.57 from the inflow: rms
-  difference from the exact sum 0.0027 of its rms, 0.0009 next to the inflow and
-  0.0044 at the far end. Amplitude over the exact one in six bands of |k|:
-  1.0000 to 0.9999, 0.9995 and 0.9988 for the shortest, which runs up to 0.4°
-  ahead. This run carried another draw of the same spectrum than the study.
-- **The spectrum:** share of a² on lines 0 to 8, as drawn for the study against
-  the isotropic k^(−5/3): 0.118 0.270 0.291 0.140 0.076 0.048 0.030 0.020 0.008
-  against 0.118 0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. `inflow` keeps
-  the energy of each line to 0.9998 (line 0) to 0.9967 (line 8).
-- **div B** over |k||δB|: rms 0.001, largest 0.015.
+- **The upstream** of `weak` (`inflow.py`) against the exact sum of its waves: the
+  rms difference is 0.0036, 0.0053, 0.0052, 0.0039 and 0.0026 of the rms at
+  t = 0.2 to 1 in steps of 0.2. It grows with the way from the inflow: at t = 0.4
+  from 0.001 in the first 0.15 to 0.008 in the last 0.15 before the front. The
+  amplitude over the exact one, in six bands of |k| over the whole upstream, is
+  then 0.9999, 0.9998, 0.9997, 0.9996, 0.9991 and 0.9976, and the shortest waves
+  run 0.5° ahead.
+- **The spectrum:** share of a² on lines 0 to 8, as drawn against the isotropic
+  k^(−5/3): 0.118 0.270 0.291 0.140 0.076 0.048 0.030 0.020 0.008 against 0.118
+  0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. The plasma keeps the energy of
+  each line to 0.999 (lines 0 to 4) to 0.992 (line 8).
+- **div B** over |k||δB|: rms 0.0009, largest 0.02.
 - **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block
   sizes give the same bits.
 - **One wave** of the turbulence against the same wave given explicitly
@@ -189,8 +203,9 @@ With `AGILE_DIR` set and the venv active:
 ```bash
 ./run_study.sh                    # the four runs, one after another: 2 to 2.5 h each on 6 cores
 python fronts.py > results.txt    # the tables, and the figure ripple.png
-./run_study.sh inflow half        # the runs of the checks
-python inflow.py ../output/shock_turbulence/inflow
+python check_seven.py             # the seven waves against the model
+python inflow.py ../output/shock_turbulence/weak
+./run_study.sh half               # weak at half the resolution
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'`,
