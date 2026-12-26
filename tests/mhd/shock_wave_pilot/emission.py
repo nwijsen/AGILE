@@ -633,25 +633,31 @@ def trend_report(res):
     front's own"""
     out = []
     for mach in sorted({float(rec.par['usr_list']['mach_a']) for rec, r in res if 'run+' in r}, reverse=True):
-        runs = sorted((rec.cells, r) for rec, r in res if 'run+' in r and float(rec.par['usr_list']['mach_a']) == mach)
-        fr = runs[0][1]['fr']
+        runs = sorted(((rec.cells, r['zeta0'] * rec.ky, r) for rec, r in res
+                       if 'run+' in r and float(rec.par['usr_list']['mach_a']) == mach), key=lambda v: v[:2])
+        fr = runs[0][2]['fr']
         a = fr.ringing(1.0036 * fr.critical(-1.0))[1] if pole(fr, 0.0)[2].real > 0 else None
-        ends = sorted({round(r['t'][-1] - 0.15, 3) for _, r in runs})
+        ends = sorted({round(r['t'][-1] - 0.15, 3) for *_, r in runs})
         for stop in ends:
             start = 0.1 if stop < 0.6 else 0.3
-            row = [(n, scheme_shift(r, start, stop)['delta']) for n, r in runs if r['t'][-1] - 0.15 > stop - 0.01]
+            row = [(n, z0, scheme_shift(r, start, stop)['delta']) for n, z0, r in runs if r['t'][-1] - 0.15 > stop - 0.01]
             if len(row) < 2:
                 continue
             out.append(f'   M_A = {mach:g}, t = {start:g} to {stop:.2f}')
-            for n, d in row:
+            for n, z0, d in row:
                 _, grow, z = pole(fr, d)
-                out.append(f'     {n:3d} cells: delta = {d:.2f}, zero at s = {z:.3f}, '
+                out.append(f'     {n:3d} cells, k_y zeta_0 = {z0:.3f}: delta = {d:.2f}, zero at s = {z:.3f}, '
                            + (f'growth {grow:+.3f}' if z.real > 0 else 'no emission')
                            + (f'; delta without the damping of the waves {d - NU[n] / a:.2f}' if a else ''))
             if a:
-                own = [abs(d - NU[n] / a) for n, d in row]
-                out[-1] += '; its order ' + ', '.join(f'{math.log(u / v) / math.log(m[0] / n[0]):.2f}' for n, m, u, v in
-                                                      zip(row, row[1:], own, own[1:]))
+                own, order = [(n, z0, abs(d - NU[n] / a)) for n, z0, d in row], []
+                for n, z0, v in own:            # against the next coarser run, of the nearest zeta_0
+                    coarser = [w for w in own if w[0] == max((m for m, *_ in own if m < n), default=None)]
+                    if coarser:
+                        m, _, u = min(coarser, key=lambda w: abs(w[1] - z0))
+                        order.append(f'{math.log(u / v) / math.log(n / m):.2f}')
+                if order:
+                    out[-1] += '; its order ' + ', '.join(order)
     title = '== the scheme at azimuth 180 by cells per wavelength'
     return '\n'.join([title] + out) if out else ''
 
