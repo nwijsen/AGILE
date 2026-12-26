@@ -824,7 +824,6 @@ contains
   !> amplitudes are scaled to turb_mix and turb_amp. Every wave must be
   !> able to enter: the group velocity along x must be positive.
   subroutine draw_turbulence(lbox)
-    use mod_comm_lib, only: mpistop
     double precision, intent(in) :: lbox(3)
     ! .. local ..
     character(len=7), parameter :: family(4) = ['fast   ', 'alfven ', 'slow   ', &
