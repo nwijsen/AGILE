@@ -278,11 +278,15 @@ def report(b):
         s = {k: np.linalg.norm(v[i]) for k, v in size.items()}
         print(f'  {name:18s} {i.sum():4d}   {s["run"]:6.3f}  {s["lin"]:6.3f}        {s["on"]:6.3f}         {s["run"] / s["lin"]:6.3f}        {s["dlin"] / s["lin"]:6.3f}'
               f'        {s["run"] / s["cap"]:6.3f}    {s["dcap"] / s["cap"]:6.3f}      {came[i].sum() / sent[i].sum():6.3f}  {math.sqrt(rest[i].sum() / sent[i].sum()):6.3f}')
-    print('\n  All lines together, in time:   run     linear    run over it   run over that of a captured front')
+    rings = [(name[-1], i) for name, i in groups(b) if name.startswith('|m|')]
+    print('\n  In time:                all lines                             run over that of a captured front\n'
+          '                           run     linear   run over it          all    |m| =' + ' '.join(f'{name:>5s}' for name, _ in rings))
     for w in (*WINDOWS, SPAN):
         if w[1] <= b.t[-1] + 1e-9:
-            s = [np.linalg.norm(b.slope(v, w)) for v in (b.z, b.lin, b.cap)]
-            print(f'    t = {w[0]:4.2f} to {w[1]:4.2f}             {s[0]:6.3f}   {s[1]:6.3f}      {s[0] / s[1]:6.3f}        {s[0] / s[2]:6.3f}')
+            v = [b.slope(c, w) for c in (b.z, b.lin, b.cap)]
+            s = [np.linalg.norm(c) for c in v]
+            print(f'    t = {w[0]:4.2f} to {w[1]:4.2f}     {s[0]:6.3f}  {s[1]:6.3f}     {s[0] / s[1]:6.3f}           {s[0] / s[2]:6.3f}       '
+                  + ' '.join(f'{np.linalg.norm(v[0][i]) / np.linalg.norm(v[2][i]):5.3f}' for _, i in rings))
     shots = [s for s in snapshots(b) if s[0] > 0]
     if shots:
         print(f'\n  How steep: the compression -div v {D} cells ahead of the front, of the plasma and of the waves as they start\n\n'
