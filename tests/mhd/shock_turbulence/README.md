@@ -22,8 +22,15 @@ front starts at x = 1.9 and is 0.19 from the inflow at the end, t = 1.2. The
 amplitude is |δv| over the phase speed, and the rms amplitude the root of
 Σ a²/2, as `turb_amp` in shock_wall. "Line m" is k_y = 2πm/L.
 
-σ is the share of its time to breaking that a wave has behind it: its gradient
-has grown by 1/(1 − σ), and at σ = 1 it breaks.
+σ is the share of its time to breaking that a wave has behind it. On the way to
+the front its gradient has grown by 1/(1 − σ), and at σ = 1 it breaks. For the
+trapped waves, the fast waves that stay behind the front and run along it, σ is
+the same integral at the front, and only a clock, since the front feeds them all
+the time. At σ = 1, which is at t = 0.34 in `seven`, the largest gradient has
+grown by 1.3 to 1.5. A single critical wave breaks at σ of about 2, when the
+pilot's σ_tr, taken a quarter of a wavelength further back, is 1.3 to 1.6.
+(`expectations.txt` says that a trapped wave breaks at 1. None of its numbers
+rest on that.)
 
 ## The phases of the seven waves were chosen
 
@@ -151,6 +158,40 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 - Lines 9 to 16, which get no waves at the inflow, carry 0.08 together in
   `strong`, 0.07 of which is the linear ripple of what steepening puts there.
 
+## In space, and with other waves
+
+No such study has run. `outlook.py` has the linear theory for turbulence as that
+of `strong` (rms 0.01, the same spectrum, to t = 1.2) of one kind of wave, in the
+plane x–y (500 waves) or in space (2000). Medians of five draws:
+
+| waves | k_t\|ζ\|/0.01 | the same at equal energy, over that of fast waves in space | σ of fast waves at the front | σ behind the front |
+|---|---|---|---|---|
+| fast, in the plane | 0.90 | 0.74 | 0.65 | 0.49 |
+| fast, in space | 1.27 | 1 | 0.48 | 0.73 |
+| Alfvén, in the plane | 0 | 0 | | 0 |
+| Alfvén, in space | 0.24 | 0.47 | | 0.15 |
+| slow, in the plane | 0.52 | 0.92 | | 0.18 |
+| slow, in space | 0.37 | 0.84 | | 0.15 |
+| entropy, in the plane | 1.06 | 1.04 | | 0.35 |
+| entropy, in space | 1.16 | 1.14 | | 0.36 |
+
+- **In space too the first waves should break on their way in:** at rms 0.021 (in
+  the plane at 0.015), while the trapped ones get to σ = 2 at 0.027. So isotropic
+  turbulence should not show a ceiling there either. That needs critical waves,
+  as in `seven`, or an inflow so close to the front that the waves arrive young.
+- **Alfvén waves need 3D.** With k in the plane of B and the normal they do not
+  move the front at all. In space they ripple it a fifth as much as fast waves of
+  the same amplitude, and half as much at the same energy, which is what
+  `turb_mix` divides.
+- **What of this is checked:** the ripple of each kind of wave in 3D. In a box of
+  0.975 × 0.3 × 0.3 (27 to 58 cells per wavelength, to t = 0.4) eight waves of
+  amplitude 10⁻⁴ came in at once, each with its own (k_y, k_z): a fast, four
+  Alfvén, two slow and an entropy wave. Their ripples are 0.92 to 1.03 times those
+  of the theory, and that of the Alfvén wave in the plane is 0.001 of its
+  amplitude. Behind the front of `weak` the trapped waves steepen as fast as the
+  theory says, to 3 to 7% (`outlook.py --run weak`). No 3D run has gone on until
+  a wave breaks.
+
 ## Checks
 
 - **The upstream** of `weak` (`inflow.py`) against the exact sum of its waves: the
@@ -201,10 +242,11 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 With `AGILE_DIR` set and the venv active:
 
 ```bash
-./run_study.sh                    # the four runs, one after another: 2 to 2.5 h each on 6 cores
+./run_study.sh                    # the four runs, one after another: 1.5 to 2 h each on 6 cores
 python fronts.py > results.txt    # the tables, and the figure ripple.png
 python check_seven.py             # the seven waves against the model
 python inflow.py ../output/shock_turbulence/weak
+python outlook.py > outlook.txt   # waves in space and of other kinds: 3 minutes on 6 cores
 ./run_study.sh half               # weak at half the resolution
 ```
 
@@ -219,6 +261,8 @@ python inflow.py ../output/shock_turbulence/weak
 - `check_seven.py` holds `seven` and `alone` against the model of the
   expectations, ripple against ripple.
 - `inflow.py` compares the upstream plasma with the exact sum of the waves.
+- `outlook.py` has the linear theory for turbulence that has not run;
+  `--run RUN` holds the trapped waves of a run against it.
 - `gpu_test/job.slurm` is a job for wICE that holds the turbulence on a GPU
   against a CPU run (the record of the front to 10⁻⁶ of the ripple's signal, the
   upstream digit by digit) with 500 waves, and times 0 and 2000. It has not run
