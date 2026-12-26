@@ -1,0 +1,24 @@
+Second addendum to expectations.txt, 2026-12-26 04:06, before the run alone started. weak was at t = 0.2; seven, half and
+strong had ended and been looked at. expectations.txt and expectations_addendum.txt are unchanged.
+
+THE SCHEME'S PART OF alone AND seven. Point 3 of the first addendum takes one constant C for the waves of both directions
+along the front. The pilot found one per direction, and so does half: -0.354 - 0.187i for the waves towards +y and
+-0.321 + 0.080i for those towards -y. All waves of alone and seven run towards +y. Below is that constant in the model of
+expectations.txt itself, so that the trapped wave behind the front has it too and steepens with it.
+
+  alone, line 8, t = 0.6 to 1.1                      without the scheme's part   with it   by the first addendum
+  k_y |zeta| over 0.01                                         1.209              1.240
+  share, as fronts.py reads                                    0.931              0.955          0.984
+  share, as expect.py reads                                    0.917              0.941
+     t = 0.2 to 0.4                                            0.987              1.019
+     t = 0.4 to 0.6                                            0.969              1.000
+     t = 0.6 to 0.8                                            0.942              0.969
+     t = 0.8 to 1.05                                           0.908              0.930
+  late by (degrees), t = 0.2 to 0.4 and 0.8 to 1.05                               4 and 6         3 and 5
+
+  seven, t = 0.6 to 1.1, lines                          2      3      4      5      6      7      8
+  the shares change by the factor                     1.005  1.012  1.010  1.015  1.005  0.999  1.000
+  by the first addendum                               1.010  1.017  1.024  1.032  1.041  1.049  1.057
+
+A single critical wave of the pilot at almost this wavelength and cell size (wall_pair_c, eps = 0.001) has 1.013 of the
+linear ripple and is 4.8 degrees late over t = 0.2 to 0.5; this constant gives 1.035 and 4.9.
