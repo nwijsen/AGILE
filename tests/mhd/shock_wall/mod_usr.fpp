@@ -57,9 +57,11 @@
 !> entropy wave counts with the sound speed as v_ph). See draw_turbulence for
 !> how the waves are drawn and why they are isotropic in a periodic box. They
 !> are listed in <base_filename>_turb.txt, without those of wave_mode;
-!> shock_waves.Turbulence rebuilds their sum from it. The sum is evaluated in
-!> every ghost cell of the inflow, on CPUs and with OpenACC in parallel; with
-!> OpenMP offload the cells of a block take turns.
+!> shock_waves.Turbulence rebuilds their sum from it. A GPU adds up all waves in
+!> every ghost cell of the inflow (add_turbulence): with OpenACC in parallel,
+!> with OpenMP offload the cells of a block take turns. The host, which also
+!> makes the initial state, first adds up those that share (k_y, k_z)
+!> (upstream_cells).
 !>
 !> ripple_amp and ripple_k displace the shock at t = 0 to x_shock0 +
 !> ripple_amp cos(2 pi ripple_k y): without a wave, a free ripple. The field
@@ -203,12 +205,14 @@ module mod_usr
   double precision :: turb_dq(8,nturb_max) = 0.0d0, turb_kvec(3,nturb_max) = 0.0d0
   double precision :: turb_omega(nturb_max) = 0.0d0, turb_phi(nturb_max) = 0.0d0
   ${GPU_DECLARE_CREATE('nturb, turb_dq, turb_kvec, turb_omega, turb_phi')}$
+  !> how many wavelengths they have along y and z, and the most (host only)
+  integer :: turb_m(2,nturb_max) = 0, turb_most(2) = 0
 
-  !> the Fourier components of the front's record: how many, and their
-  !> (k_y, k_z) (set_front_modes)
+  !> the Fourier components of the front's record: how many, their (k_y, k_z),
+  !> the different |k_y|, and which of them each has (set_front_modes)
   integer, parameter :: nfront_max = 512
-  integer :: nfront = 0
-  double precision :: front_k(2,nfront_max) = 0.0d0
+  integer :: nfront = 0, nfront_y = 0, front_iy(nfront_max) = 0
+  double precision :: front_k(2,nfront_max) = 0.0d0, front_ky(nfront_max) = 0.0d0
 
 contains
 
@@ -785,6 +789,9 @@ contains
     call MPI_BCAST(turb_kvec, size(turb_kvec), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
     call MPI_BCAST(turb_omega, size(turb_omega), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
     call MPI_BCAST(turb_phi, size(turb_phi), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
+    turb_m(1,:) = nint(turb_kvec(2,:)*lbox(2)/(2.0d0*dpi))
+    turb_m(2,:) = nint(turb_kvec(3,:)*lbox(3)/(2.0d0*dpi))
+    turb_most   = maxval(abs(turb_m), dim=2)
 
   end subroutine set_turbulence
 
@@ -1102,6 +1109,70 @@ contains
 
   end subroutine add_turbulence
 
+  !> upstream_prim in the cells (x, y, z) of a block, on the host, to round-off.
+  !> With all waves in every cell the sum would take a CPU longer than all the
+  !> rest of a run. k_y and k_z fit the box, so at one x the turbulence is a
+  !> Fourier series in y and z with few terms. Their coefficients come first (a
+  !> wave with k_y < 0 as the complex conjugate of that with -k), then the sum
+  !> over k_z and then that over k_y
+  subroutine upstream_cells(x, y, z, qt, q)
+    double precision, intent(in)  :: x(:), y(:), z(:), qt
+    double precision, intent(out) :: q(8,size(x),size(y),size(z))
+    ! .. local ..
+    double complex   :: a(8,0:turb_most(1),-turb_most(2):turb_most(2)), b(8,0:turb_most(1))
+    double complex   :: ey(0:turb_most(1),size(y)), ez(-turb_most(2):turb_most(2),size(z))
+    double precision :: ph
+    integer          :: n, i, ix, iy, iz, m(2)
+
+    do iz = 1, size(z)
+       do iy = 1, size(y)
+          do ix = 1, size(x)
+             call first_wave([x(ix), y(iy), z(iz)], qt, q(:,ix,iy,iz))
+             if (nwaves > 1) call add_waves([x(ix), y(iy), z(iz)], qt, q(:,ix,iy,iz))
+          end do
+       end do
+    end do
+
+    do iy = 1, size(y)
+       do i = 0, turb_most(1)
+          ph       = 2.0d0*dpi*dble(i)*y(iy)/(xprobmax2 - xprobmin2)
+          ey(i,iy) = dcmplx(cos(ph), sin(ph))
+       end do
+    end do
+    do iz = 1, size(z)
+       do i = -turb_most(2), turb_most(2)
+          ph       = 2.0d0*dpi*dble(i)*z(iz)/(xprobmax3 - xprobmin3)
+          ez(i,iz) = dcmplx(cos(ph), sin(ph))
+       end do
+    end do
+
+    do ix = 1, size(x)
+       a = 0.0d0
+       do n = 1, nturb
+          ph = turb_kvec(1,n)*x(ix) - turb_omega(n)*qt + turb_phi(n)
+          m  = turb_m(:,n)
+          if (m(1) < 0) then
+             m  = -m
+             ph = -ph
+          end if
+          a(:,m(1),m(2)) = a(:,m(1),m(2)) + turb_dq(:,n)*dcmplx(cos(ph), sin(ph))
+       end do
+       do iz = 1, size(z)
+          b = 0.0d0
+          do i = -turb_most(2), turb_most(2)
+             b = b + a(:,:,i)*ez(i,iz)
+          end do
+          do iy = 1, size(y)
+             do i = 0, turb_most(1)
+                q(:,ix,iy,iz) = q(:,ix,iy,iz) + dble(b(:,i))*dble(ey(i,iy)) &
+                   - dimag(b(:,i))*dimag(ey(i,iy))
+             end do
+          end do
+       end do
+    end do
+
+  end subroutine upstream_cells
+
   !> Conserved variables from primitive q = (rho, v1, v2, v3, p, b1, b2, b3)
   pure subroutine prim_to_cons(q, w)
     ${GPU_ROUTINE_SEQ()}$
@@ -1208,8 +1279,14 @@ contains
        ixGmin3:ixGmax3,1:nw)
     ! .. local ..
     double precision :: wloc(1:nw_phys), x_loc(1:ndim), f, q(8), qu(8), qd(8)
+    double precision, allocatable :: qs(:,:,:,:)
     integer          :: ix1, ix2, ix3
 
+    if (nturb > 0) then
+       allocate(qs(8,ixmin1:ixmax1,ixmin2:ixmax2,ixmin3:ixmax3))
+       call upstream_cells(x(ixmin1:ixmax1,ixmin2,ixmin3,1), x(ixmin1,ixmin2:ixmax2,&
+          ixmin3,2), x(ixmin1,ixmin2,ixmin3:ixmax3,3), global_time, qs)
+    end if
     qd = [rho2, 0.0d0, 0.0d0, 0.0d0, p2, bx, by2, 0.0d0]
     do ix3 = ixmin3, ixmax3
        do ix2 = ixmin2, ixmax2
@@ -1220,7 +1297,11 @@ contains
              else
                 f = 0.5d0*(1.0d0 + tanh((x_loc(1) - x_start)/(shock_width*dx_finest)))
              end if
-             call upstream_prim(x_loc, global_time, qu)
+             if (nturb > 0) then
+                qu = qs(:,ix1,ix2,ix3)
+             else
+                call upstream_prim(x_loc, global_time, qu)
+             end if
              q = (1.0d0 - f)*qu + f*qd
              call prim_to_cons(q, wloc)
              w(ix1,ix2,ix3,1:nw_phys) = wloc(1:nw_phys)
@@ -1280,6 +1361,15 @@ contains
 
     if (iB /= 1) return
 
+#:if not (defined('OPENACC') or defined('OPENMP'))
+    if (nturb > 0) then
+       call inflow_cells(x(ixOmin1:ixOmax1,ixOmin2,ixOmin3,1), x(ixOmin1,&
+          ixOmin2:ixOmax2,ixOmin3,2), x(ixOmin1,ixOmin2,ixOmin3:ixOmax3,3), qt, &
+          w(ixOmin1:ixOmax1,ixOmin2:ixOmax2,ixOmin3:ixOmax3,1:nw_phys))
+       return
+    end if
+
+#:endif
 #ifndef _OPENMP
     ! Vector-level parallelization within a subroutine does not work with OpenMP.
     ${GPU_LOOP_VECTOR("collapse(3) private(wloc, x_loc)")}$
@@ -1295,6 +1385,29 @@ contains
     end do
 
   end subroutine specialbound_usr
+
+#:if not (defined('OPENACC') or defined('OPENMP'))
+  !> inflow_state in the cells (x, y, z) of a block, on a CPU
+  subroutine inflow_cells(x, y, z, qt, w)
+    double precision, intent(in)  :: x(:), y(:), z(:), qt
+    double precision, intent(out) :: w(size(x),size(y),size(z),1:nw_phys)
+    ! .. local ..
+    double precision :: q(8,size(x),size(y),size(z)), wloc(1:nw_phys)
+    integer          :: ix, iy, iz
+
+    call upstream_cells(x, y, z, qt, q)
+    do iz = 1, size(z)
+       do iy = 1, size(y)
+          do ix = 1, size(x)
+             call prim_to_cons(q(:,ix,iy,iz), wloc)
+             w(ix,iy,iz,:) = wloc
+          end do
+       end do
+    end do
+
+  end subroutine inflow_cells
+
+#:endif
 
   !> usr_process_global: the check at time_max and the front's record
   subroutine check_and_record(iit, qt)
@@ -1652,6 +1765,7 @@ contains
     integer, parameter :: nq = 8
     double precision, parameter :: err_max = 0.5d0
     double precision   :: xb, dv, q(nq), qe(nq), q0(nq), scale(nq)
+    double precision   :: qs(nq,ixMlo1:ixMhi1,ixMlo2:ixMhi2,ixMlo3:ixMhi3)
     double precision   :: loc(3*nq+1), glob(3*nq+1), rms(nq), err(nq), total
     character(len=4)   :: qname(nq) = ['rho ', 'v_x ', 'v_y ', 'v_z ', &
                                        'p   ', 'B_x ', 'B_y ', 'B_z ']
@@ -1674,15 +1788,17 @@ contains
     do iigrid = 1, igridstail
        igrid = igrids(iigrid)
        dv = rnode(rpdx1_,igrid)*rnode(rpdx2_,igrid)*rnode(rpdx3_,igrid)
+       if (ps(igrid)%x(ixMlo1,ixMlo2,ixMlo3,1) > xb) cycle
        associate(w => ps(igrid)%w, x => ps(igrid)%x)
+       call upstream_cells(x(ixMlo1:ixMhi1,ixMlo2,ixMlo3,1), x(ixMlo1,ixMlo2:ixMhi2,&
+          ixMlo3,2), x(ixMlo1,ixMlo2,ixMlo3:ixMhi3,3), qt, qs)
        do ix3 = ixMlo3, ixMhi3
           do ix2 = ixMlo2, ixMhi2
              do ix1 = ixMlo1, ixMhi1
                 if (x(ix1,ix2,ix3,1) > xb) cycle
                 call cell_primitive(w(ix1,ix2,ix3,1:nw_phys), q)
-                call upstream_prim(x(ix1,ix2,ix3,1:ndim), qt, qe)
                 q  = (q - q0)/scale
-                qe = (qe - q0)/scale
+                qe = (qs(:,ix1,ix2,ix3) - q0)/scale
                 loc(1:nq)        = loc(1:nq) + dv*qe**2
                 loc(nq+1:2*nq)   = loc(nq+1:2*nq) + dv*(q - qe)**2
                 loc(2*nq+1:3*nq) = loc(2*nq+1:3*nq) + dv*q*qe
@@ -1830,6 +1946,17 @@ contains
        end do
     end if
 
+    do i = 1, nfront
+       do j = 1, nfront_y
+          if (abs(front_ky(j) - abs(front_k(1,i))) <= 1.0d-9*front_ky(j)) exit
+       end do
+       if (j > nfront_y) then
+          nfront_y    = j
+          front_ky(j) = abs(front_k(1,i))
+       end if
+       front_iy(i) = j
+    end do
+
   contains
 
     subroutine add(k)
@@ -1881,10 +2008,11 @@ contains
     integer, parameter            :: nup = 16, nv = 8
     double precision, save        :: t_next = 0.0d0
     double precision, allocatable :: loc(:,:,:), glob(:,:,:)
-    double precision              :: q(nv), w(1:nw_phys), y, z, ph
-    double precision              :: co(nfront), si(nfront)
-    integer                       :: nwin, i0, i, m, iigrid, igrid, ix1, ix2, &
-       ix3, unit
+    double precision              :: q(nv), w(1:nw_phys), y, z
+    double complex                :: sy(nv,ixMlo1:ixMhi1,0:nfront_y), ey(0:nfront_y), &
+       ez(nfront), c(nv)
+    integer                       :: nwin, i0, i, j, m, lo, hi, iigrid, igrid, ix1, &
+       ix2, ix3, unit
 
     if (qt < t_next - 1.0d-9*front_dt) return
     t_next = (aint(qt/front_dt + 1.0d-6) + 1.0d0)*front_dt
@@ -1901,25 +2029,38 @@ contains
        ! only the blocks of the window: copying them all can take as long as
        ! the steps between two records
        ${GPU_UPDATE_HOST('ps(igrid)%w')}$
+       lo = max(ixMlo1, ixMlo1 + 1 - i)
+       hi = min(ixMhi1, ixMlo1 + nwin - i)
        do ix3 = ixMlo3, ixMhi3
-          z = rnode(rpxmin3_,igrid) + (dble(ix3 - ixMlo3) + 0.5d0)*rnode(rpdx3_,igrid)
+          ! along y first: many components share their |k_y|
+          z     = rnode(rpxmin3_,igrid) + (dble(ix3 - ixMlo3) + 0.5d0)*rnode(rpdx3_,igrid)
+          sy    = 0.0d0
+          ey(0) = 1.0d0
           do ix2 = ixMlo2, ixMhi2
              y = rnode(rpxmin2_,igrid) + (dble(ix2 - ixMlo2) + 0.5d0)*rnode(rpdx2_,igrid)
-             do m = 1, nfront
-                ph = front_k(1,m)*y + front_k(2,m)*z
-                co(m) = cos(ph)
-                si(m) = sin(ph)
+             do m = 1, nfront_y
+                ey(m) = dcmplx(cos(front_ky(m)*y), -sin(front_ky(m)*y))
              end do
-             do ix1 = max(ixMlo1, ixMlo1 + 1 - i), min(ixMhi1, ixMlo1 + nwin - i)
+             do ix1 = lo, hi
                 w = ps(igrid)%w(ix1,ix2,ix3,1:nw_phys)
                 call cell_primitive(w, q)
-                associate(j => i + ix1 - ixMlo1)
-                loc(:,j,1) = loc(:,j,1) + q
-                do m = 1, nfront
-                   loc(:,j,2*m)   = loc(:,j,2*m)   + q*co(m)
-                   loc(:,j,2*m+1) = loc(:,j,2*m+1) - q*si(m)
+                do m = 0, nfront_y
+                   sy(:,ix1,m) = sy(:,ix1,m) + q*ey(m)
                 end do
-                end associate
+             end do
+          end do
+          do m = 1, nfront
+             ez(m) = dcmplx(cos(front_k(2,m)*z), -sin(front_k(2,m)*z))
+          end do
+          do ix1 = lo, hi
+             j = i + ix1 - ixMlo1
+             loc(:,j,1) = loc(:,j,1) + dble(sy(:,ix1,0))
+             do m = 1, nfront
+                c = sy(:,ix1,front_iy(m))
+                if (front_k(1,m) < 0.0d0) c = conjg(c)
+                c = c*ez(m)
+                loc(:,j,2*m)   = loc(:,j,2*m)   + dble(c)
+                loc(:,j,2*m+1) = loc(:,j,2*m+1) + dimag(c)
              end do
           end do
        end do

@@ -252,14 +252,12 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
 - **One wave** of the turbulence against the same wave given explicitly
   (`wave_*`), for all four kinds: the same to 4·10⁻¹⁴ at t = 0.1. Without
   turbulence the tests of shock_wall give the same bits as before.
-- **Cost** on the box of the runs, in CPU time per step on one rank: 5.0 s
-  without waves, 5.1, 5.3 and 5.5 s with 50, 200 and 500. The finite-volume
-  update takes 90 to 95% of it. By the time spent in the ghost cells (the totals
-  scatter by 0.2 s) the sum of the waves takes 0.6 ms per wave: 8 ns for each of
-  the 71,000 times that a step fills a ghost cell of the inflow (two layers; three
-  stages and the two halves of the split source that cleans div B; each time
-  twice, without and with the corners). In parallel only the ranks with inflow
-  blocks pay it.
+- **Cost** per step on a CPU: the box of the runs takes 4.1 s on one rank without
+  waves and 4.2 s with 50, 200 or 500. The host first adds up the waves that share
+  (k_y, k_z), so their sum itself takes less than 0.01 s; the rest is that a
+  uniform upstream updates faster. In space, 96 × 272 × 272 cells take 1.6 s on 6
+  ranks without waves and 1.7 s with 2000. A GPU adds up every wave in every ghost
+  cell of the inflow, two layers, ten times per step.
 - **Is the inflow steady?** Yes. In windows of 0.2 the rms just ahead of the
   front is 0.96, 1.06, 1.02, 0.90, 0.97 and 0.98 of its mean over all phases, and
   with random phases 90% of such windows lie between 0.89 and 1.11. The energy of

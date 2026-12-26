@@ -470,7 +470,9 @@ and the initial state.
   which `shock_waves.Turbulence` rebuilds their sum exactly.
   `check_turbulence` compares the upstream with the sum at `time_max`; it only
   stops a run that is off by half, since waves of 20 cells lose percents.
-  `add_turbulence` runs over all modes in every ghost cell of the inflow.
+  On a GPU `add_turbulence` runs over all waves in every ghost cell of the
+  inflow; the host first adds up those that share (k_y, k_z)
+  (`upstream_cells`), so there they cost next to nothing.
 - **A free ripple:** `ripple_amp`, `ripple_k` displace the shock by
   ζ_0 cos(k_y y) at t = 0, and `front_dt` records the Fourier components
   around the front, at k_y and 2 k_y, or at the (k_y, k_z) of all waves in
