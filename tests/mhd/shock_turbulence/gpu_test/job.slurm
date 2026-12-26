@@ -15,7 +15,8 @@
 #   500 waves   held against the same run on a CPU: the record of the front, to 1e-6 of the ripple's own signal (turb.ref),
 #               and what the run says of its upstream against the exact sum of the waves, digit by digit (turb_cpu.txt).
 #               So the waves are the same, and the initial state, the inflow and the front do the same with them.
-#   0 and 2000  what the waves cost: the time in the loop and in the ghost cells.
+#   0 and 2000  what the waves cost: the time in the loop and in the ghost cells. These two do not record the front, nor
+#               compare the plasma with the exact solution at the end, which sums the waves on the CPU.
 module load cluster/wice/gpu_a100
 module load OpenMPI/5.0.8-nvidia-compilers-25.9-CUDA-12.9.1
 
@@ -29,7 +30,7 @@ for n in 500 0 2000; do
   mkdir -p $OUT/turb_$n && cd $OUT/turb_$n || exit 1
   rm -f turb_front.dat
   edit="s/turb_nmodes  = 500/turb_nmodes  = $n/"
-  [ $n != 0 ] || edit="$edit; /front_/d"        # without waves there is nothing to record
+  [ $n = 500 ] || edit="$edit; /front_length/d; s/front_dt .*/check_rh     = F/"
   sed "$edit" $HERE/turb.par > run.par
   echo "== $n waves"
   mpirun -np 1 $CASES/shock_wall/agile -i run.par > run.out 2>&1 || status=1

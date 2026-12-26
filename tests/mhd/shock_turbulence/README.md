@@ -44,8 +44,10 @@ one of the lines 5 to 8 varies by a factor of 2 to 3 from set to set.
 
 [`expectations.txt`](expectations.txt) has the numbers that `expect.py` made
 before the runs, [`expectations_addendum.txt`](expectations_addendum.txt) what
-was added before `strong` ran. The ripple is k_y|ζ|, rms over t = 0.6 to 1.1;
-"share" is its ratio to the linear theory for the field that arrives.
+was added before `strong` ran and
+[`expectations_addendum2.txt`](expectations_addendum2.txt) before `alone`. The
+ripple is k_y|ζ|, rms over t = 0.6 to 1.1; "share" is its ratio to the linear
+theory for the field that arrives.
 
 - **`seven`: one ceiling for all.** Each of the waves sends a fast wave behind
   the front that stays there and runs along it. These run the same way at the
@@ -75,7 +77,9 @@ was added before `strong` ran. The ripple is k_y|ζ|, rms over t = 0.6 to 1.1;
 
 The model is that of the pilot (`ceiling.py`), with all waves as harmonics of a
 base wave of wavelength L. It leaves out the front's own quadratic terms, which
-changed the ripple by 5 to 20% there.
+changed the ripple by 5 to 20% there, and the error of a captured front. By the
+addenda that error raises the shares by 0 to 4% in the turbulence, by at most
+1.5% in `seven` and from 0.93 to 0.96 in `alone`.
 
 ## What the runs showed
 
@@ -87,6 +91,10 @@ changed the ripple by 5 to 20% there.
 | share | 0.93 | 1.05 | 0.93 | 0.94 | 0.56 | 0.54 | 0.52 |
 | expected | 0.94 | 1.03 | 0.94 | 0.96 | 0.61 | 0.59 | 0.49 |
 | expected of each wave by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.94 | 0.93 |
+
+(The shares of the model are those of `expectations.txt` as `fronts.py` reads
+them, which for each wave by itself is written down before the run only for line
+8.)
 
 - Lines 5 to 8 together have the share 0.96, 0.87, 0.76 and 0.66 in the windows
   from t = 0.2, 0.4, 0.6 and 0.8 on (expected: 0.95, 0.87, 0.77, 0.68), lines 2
@@ -133,12 +141,20 @@ changed the ripple by 5 to 20% there.
   a single line changes by up to a factor of 2 from window to window, as with
   random phases: that is the beating of its waves (`half`: the waves of `weak` at
   half the resolution).
-- **The linear theory** (`fronts.Theory`, one integral per line) against the
-  sum of the `SwitchOn` responses of all 500 waves: 0.02 on line 1, 0.005 on
-  line 2 and 0.001 on the others, rms over t = 0.05 to 1.2. The rest on line 1
-  is how both treat [n·B] = 0 at the start, when the waves fill the upstream up
-  to the front; over t = 0.6 to 1.1 it is 0.011, and the rms ripple differs by
-  0.005.
+- **The start of the run is in the linear theory.** At t = 0 the waves fill the
+  upstream up to the front, so B_n jumps there. The jump stays in the plasma
+  where the front started, as a sheet of div B that pushes along B and ripples
+  the front. In the snapshots of `strong` it is at x = 1.9, at t = 0.2 with
+  0.885, 0.618 and 0.342 of its first strength on lines 1 to 3; the divergence
+  cleaning, a diffusion with 2 c_h Δx, gives 0.887, 0.619 and 0.340. With it
+  (`fronts.Theory.displacement`, no free parameter) line 1 of `strong` differs
+  from the linear theory by 0.003 (rms of k_y|ζ| over the rms amplitude, t = 0.1
+  to 0.2), without it by 0.07. At t = 0.6 to 1.1 it still makes 3% of the ripple
+  of line 1, and nothing on lines 3 to 8. Without it `fronts.Theory` is the sum
+  of the `SwitchOn` responses of all 500 waves, to 0.001 on lines 3 to 8.
+- **The reading** of the ripple, on fields with a known one: the linear waves of
+  `weak` to 0.3% on every line; the seven waves of the model to 0.4% on lines 2
+  to 5 and 2 to 3% too high on lines 6 to 8.
 
 ## Run
 

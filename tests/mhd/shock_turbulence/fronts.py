@@ -10,7 +10,8 @@ distance behind the unperturbed front.
             waves in the strip ahead of the front and behind it (Fronts.z);
   linear    the linear response of the front (shock_waves.Response) to the
             field that arrives (Fronts.arrives), in one integral over the
-            frequency per line for all its waves;
+            frequency per line for all its waves, with what the start of the
+            run leaves behind the front (Theory.displacement);
   captured  the same for a front that is captured on the grid (Theory.ripple);
   switch-on the same for the exact sum of the waves as they start, undamped:
             the sum of the switch-on responses of all of them.
@@ -27,9 +28,12 @@ k_y |zeta| over the rms amplitude of the waves, against the linear theory. The
 share is the ratio of the two. A run whose record ends before SPAN does is left
 out.
 
-On fields with a known displacement, made with the model of expect.py for the
-seven waves, Fronts reads lines 2 to 5 at most 0.4% and lines 6 to 8, which
-others hold down, 2 to 3% too high. That sets CLEAR and WINDOW.
+Fields with a known displacement set CLEAR and WINDOW. Of the seven waves, by
+the model of expect.py, Fronts reads lines 2 to 5 at most 0.4% and lines 6 to 8,
+which others hold down, 2 to 3% too high. Of the linear waves of weak and half it
+reads every line to 0.3% and 0.6%. go_on does not foretell the 60 waves of a line,
+so there the stretch behind the front has to be one that the slow waves cross
+before the record ends.
 """
 
 import glob
@@ -51,15 +55,16 @@ WINDOWS = (0.2, 0.4), (0.4, 0.6), (0.6, 0.8), (0.8, 1.05)
 
 D = 8                           # cells ahead of the front where the arriving field is taken
 CLEAR = 5                       # cells behind it left out of the fit of the waves there
-WINDOW = 1.0                    # and how far that reaches, in wavelengths along the front
+WINDOW = 1.0, 0.35              # and how far that reaches, in wavelengths along the front: with one wave per line, and with many
 UNIT = dict(alone=0.01)         # the control is held against the seven waves: in units of their rms amplitude
 BAND = 1000.0                   # frequencies kept: the front is recorded every 0.0025
 # the scheme's damping of the fast wave behind the front at 64 cells per wavelength of 0.1
 # (tests/mhd/wave_damping), whose k_y is 2 pi DAMP_OF, and its power of k
 DAMP, DAMP_OF, POWER = 0.063, 9.828, 4.1
 # a captured front answers as if 1/zeta_hat, zeta_hat the transform of its free ripple, were off by
-# FRONT k_y^2 dx u2 (emission.scheme_shift): one number for all lines, from the run half
-FRONT = -0.332 - 0.074j
+# FRONT k_y^2 dx u2 (emission.scheme_shift): one number for all waves towards +y and one for those towards -y, from
+# the run half
+FRONT = -0.344 - 0.189j, -0.312 + 0.085j
 GRID = 256                      # points along y
 ORDER, PAST, LONGER = 24, 0.6, 0.25      # go_on: terms, the times it learns from, and how far it goes
 
@@ -116,15 +121,32 @@ class Theory:
         self.spec, self.nu, self.resp = spec, nu, sw.Response(self.front)
         self.ax, self.ay = (sw.matrix(self.front.q1, sol.gamma, e) for e in ([1, 0, 0], [0, ky, 0]))
 
-    def ripple(self, q, off=0.0):
+    def ripple(self, q, off=None):
         """The displacement for the field q (frequencies, 8) at the front, whose
-        1/zeta_hat is off by off (see FRONT)"""
-        om = self.spec.om + 1j * self.nu
-        z = self.resp.solve(om, self.resp.rows(q @ self.resp.j1.T, q[:, 5]))[2]
+        1/zeta_hat is off by off, for waves towards +y and -y (see FRONT)"""
+        om, (sol, ky) = self.spec.om + 1j * self.nu, (self.front.sol, self.front.kt[0])
+        z = self.displacement(om, self.resp.rows(q @ self.resp.j1.T, q[:, 5]))
         if off:
-            free = sw.FreeRipple(self.front.sol, self.front.kt[0], 1.0, span=4.0)
-            z = z / (1 + off * free.resp.solve(om, free._rhs(om))[2])
+            free = sw.FreeRipple(sol, ky, 1.0, span=4.0)
+            up = 0.5 * (1 + np.tanh(om.real / (em.WIDTH * ky * sol.u2)))
+            z = z / (1 + (off[0] * up + off[1] * (1 - up)) * free.resp.solve(om, free._rhs(om))[2])
         return self.spec.back(z)
+
+    def displacement(self, om, rhs):
+        """That of Response.solve, but with a seventh mode behind the front. The
+        waves fill the upstream up to the front at t = 0, so B_x jumps there.
+        Across a front that moves it is continuous, so the jump stays behind in
+        the plasma, as a sheet of div B where the front started. The equations
+        in conservation form have the force B div B, which the sheet balances:
+        b = 2k/k^2 - B/(k.B), p = B^2/(k.B) and v = 0 per unit of k.b"""
+        r, q2, ky = self.resp, self.front.q2, self.front.kt[0]
+        b, k = q2[5:8], np.stack([(om - ky * q2[2]) / q2[1], np.full(len(om), ky), 0 * om], axis=1)
+        sheet = np.zeros((len(om), 1, 8), dtype=complex)            # times k.B
+        sheet[:, 0, 4], sheet[:, 0, 5:8] = b @ b, 2 * (k @ b / np.sum(k**2, axis=1))[:, None] * k - b
+        behind = np.concatenate([r.modes(om)[1], sheet], axis=1)
+        moved = r.rows(-1j * ky * r.dG + 1j * om[:, None] * r.dU, np.full(len(om), -1j * ky * r.dbt[0]))
+        a = np.concatenate([r.rows(behind @ r.j2.T, behind[..., 5]), moved[:, None]], axis=1)
+        return np.linalg.solve(np.swapaxes(a, 1, 2), rhs[..., None])[:, 7, 0]
 
     def carry(self, q, d, line):
         """The function that gives, at any x_N, the transform of the upstream
@@ -199,11 +221,13 @@ class Fronts:
         self.lines = self.lines[self.lines > 0]
         nm = nm or 2 * self.lines[-1]
         dt = float(self.par['usr_list']['front_dt'])
-        self.t = t = np.arange(int(rec.t[-1] / dt + 1e-6) + 1) * dt
+        self.t = t = np.arange(int(rec.t[-1] / dt + 1e-6) + 1) * dt if len(rec.t) else np.zeros(1)
         nt = len(t)
+        if nt <= ORDER:                         # too short for go_on: main leaves such a run out
+            return
         spec = em.Spectrum(np.arange(nt + int(round(LONGER / dt))) * dt, BAND)
         d, b = D * rec.dx, CLEAR * rec.dx
-        jump = sol.rho2 - sol.rho1
+        jump, window = sol.rho2 - sol.rho1, WINDOW[len(self.waves.amp) > len(self.lines)]
         node, weight = np.polynomial.legendre.leggauss(8)
         deficit, ahead, after = np.zeros((3, nm, len(t)), dtype=complex)
         self.lin, self.cap, self.on = np.zeros((3, nm, len(t)), dtype=complex)
@@ -214,7 +238,7 @@ class Fronts:
             ky, line = 2 * math.pi * m / self.ly, Line(self.waves, sol, m, self.ly)
             r = rec.line(ky)
             th = Theory(sol, ky, spec, DAMP * (m / self.ly / DAMP_OF)**POWER * (rec.dx * 640)**(POWER - 1))
-            x = b + np.arange(int(min(WINDOW * self.ly / m, (r.xn.shape[1] - r.nup - 2) * r.dx - b) / r.dx)) * r.dx
+            x = b + np.arange(int(min(window * self.ly / m, (r.xn.shape[1] - r.nup - 2) * r.dx - b) / r.dx)) * r.dx
             # the field ahead of the front, the mass deficit around it and the field behind it, one after the other
             cum = r.at(-np.cumsum(r.q[1][..., 0], axis=1) * r.dx, np.array([b, -d]) - 0.5 * r.dx)
             y = np.concatenate([r.at(r.q[1], np.array([-d]))[:, 0], (cum[:, :1] - cum[:, 1:]) / d,
@@ -227,7 +251,7 @@ class Fronts:
             deficit[m - 1] = spec.back((d * y[:, 8] + strip + part) / jump)[:nt]
             ahead[m - 1], after[m - 1] = spec.back(arrives[:, 0])[:nt] / jump, spec.back(rho)[:nt] / jump
             self.lin[m - 1] = th.ripple(arrives)[:nt]
-            self.cap[m - 1] = th.ripple(arrives, FRONT * ky**2 * rec.dx * sol.u2)[:nt]
+            self.cap[m - 1] = th.ripple(arrives, [c * ky**2 * rec.dx * sol.u2 for c in FRONT])[:nt]
             if len(line.kx):
                 th.nu = 0.0
                 self.on[m - 1] = th.ripple((1j / (spec.om[:, None] - line.om)) @ line.dq)[:nt]
