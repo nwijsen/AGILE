@@ -474,7 +474,9 @@ and the initial state.
 - **A free ripple:** `ripple_amp`, `ripple_k` displace the shock by
   ζ_0 cos(k_y y) at t = 0, and `front_dt` records the Fourier components
   around the front, at k_y and 2 k_y, or at the (k_y, k_z) of all waves in
-  the inflow and at their doubles, sums and differences. The field behind
+  the inflow and at their doubles, sums and differences (with turbulence at
+  every k_y up to twice its largest, or with `turb_dims = 3` only at the
+  (k_y, k_z) of its waves). The field behind
   the front is bent with it (`ripple_field`, the current-free one):
   [n·B] = 0 on a tilted front needs that, and the response depends on it.
   `shock_waves.FreeRipple` is the linear theory. The wall's echo of the
@@ -609,6 +611,40 @@ Lessons for runs like these:
   alone (0.98 against 0.87 at t = 0.5, 43 cells per wavelength): the crests
   that van Leer's limiter clips are the strong one's. So judge its ripple by
   the linear theory for what arrives (`pairs.Fronts.linear`).
+
+## Many waves in front of the shock (`tests/mhd/shock_turbulence`)
+
+A study, not part of any suite: the θ_Bn = 45°, M_A = 3 shock of shock_wall in
+2D with many fast waves in the inflow, to t = 1.2 at 64 cells per 0.1, the
+shortest wave. `seven` has seven critical waves, k_y = 2πm/L with m = 2 to 8,
+`alone` the shortest of them; `strong` and `weak` have isotropic turbulence of
+500 waves at `turb_amp` 0.01 and 1e-4. `run_study.sh` runs the four (6 h on 6
+cores) into `tests/mhd/output/shock_turbulence/`; `fronts.py` makes the tables
+and the figure. The expectations were frozen before the runs. `run_study.sh half
+space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
+
+- Critical waves that run the same way share one ceiling, also when there are
+  seven of them: the four shortest keep 0.69 of their linear ripple together,
+  the shortest 0.52, against 0.94 by itself (`alone`).
+- **The phases of the seven were chosen** (`expect.phases`): with random ones
+  their sum breaks before it reaches the front in 28% of the draws.
+- In the turbulence at 0.01 no line levels off: few of its waves are near the
+  critical angle, and the trapped ones are at σ = 0.3 by t = 1.2. σ at the front
+  is only a clock for them, on which a critical wave breaks at about 2; waves on
+  their way in break at 1.
+- Compare a line that carries many waves with `fronts.Theory`: one integral per
+  line, for what arrives. It includes the sheet of div B that the start leaves,
+  where the waves that fill the upstream at t = 0 end at the front: 0.07 of the
+  rms amplitude on the longest line.
+- A captured front answers as if 1/ζ̂ were off by C k_y² Δx u2, with one C per
+  direction along the front (`fronts.FRONT`): 0.5 to 5% more ripple at 64 cells.
+- `outlook.py` has the linear theory for turbulence in space and of other kinds of
+  waves, checked on one small 3D run. Alfvén waves with k in the plane of B and
+  the normal do not move the front; in space they ripple it half as much as fast
+  waves of the same energy. In 3D too the first fast waves should break on their
+  way in, so isotropic turbulence should not show a ceiling.
+- Before any batch with `turb_nmodes` on a GPU, run `gpu_test/job.slurm`, which
+  holds the turbulence against a CPU run.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)
 

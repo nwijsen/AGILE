@@ -198,7 +198,7 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
 | fast, in space | 1.27 | 1 | 0.48 | 0.73 |
 | Alfvén, in the plane | 0 | 0 | | 0 |
 | Alfvén, in space | 0.24 | 0.47 | | 0.15 |
-| slow, in the plane | 0.52 | 0.92 | | 0.18 |
+| slow, in the plane | 0.52 | 0.90 | | 0.18 |
 | slow, in space | 0.37 | 0.84 | | 0.15 |
 | entropy, in the plane | 1.06 | 1.04 | | 0.35 |
 | entropy, in space | 1.16 | 1.14 | | 0.36 |
