@@ -641,8 +641,9 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
 - `outlook.py` has the linear theory for turbulence in space and of other kinds of
   waves, checked on one small 3D run. Alfvén waves with k in the plane of B and
   the normal do not move the front; in space they ripple it half as much as fast
-  waves of the same energy. In 3D too the first fast waves should break on their
-  way in, so isotropic turbulence should not show a ceiling.
+  waves of the same energy. In 3D the first fast waves should break on their way
+  in at an rms of 0.021, and the trapped ones at 0.028 or a little less, so
+  isotropic turbulence should not show a ceiling of its own.
 - Before any batch with `turb_nmodes` on a GPU, run `gpu_test/job.slurm`, which
   holds the turbulence against a CPU run.
 

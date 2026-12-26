@@ -190,23 +190,28 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 
 No such study has run. `outlook.py` has the linear theory for turbulence as that
 of `strong` (rms 0.01, the same spectrum, to t = 1.2) of one kind of wave, in the
-plane x–y (500 waves) or in space (2000). Medians of five draws:
+plane x–y (500 waves) or in space (2000). Medians of twenty draws:
 
 | waves | k_t\|ζ\|/0.01 | the same at equal energy, over that of fast waves in space | σ of fast waves at the front | σ behind the front |
 |---|---|---|---|---|
-| fast, in the plane | 0.90 | 0.74 | 0.65 | 0.49 |
-| fast, in space | 1.27 | 1 | 0.48 | 0.73 |
+| fast, in the plane | 0.95 | 0.76 | 0.65 | 0.46 |
+| fast, in space | 1.31 | 1 | 0.48 | 0.71 |
 | Alfvén, in the plane | 0 | 0 | | 0 |
-| Alfvén, in space | 0.24 | 0.47 | | 0.15 |
-| slow, in the plane | 0.52 | 0.90 | | 0.18 |
-| slow, in space | 0.37 | 0.84 | | 0.15 |
-| entropy, in the plane | 1.06 | 1.04 | | 0.35 |
-| entropy, in space | 1.16 | 1.14 | | 0.36 |
+| Alfvén, in space | 0.25 | 0.48 | | 0.15 |
+| slow, in the plane | 0.48 | 0.83 | | 0.17 |
+| slow, in space | 0.38 | 0.85 | | 0.16 |
+| entropy, in the plane | 1.04 | 1.00 | | 0.29 |
+| entropy, in space | 1.18 | 1.13 | | 0.34 |
 
-- **In space too the first waves should break on their way in:** at rms 0.021 (in
-  the plane at 0.015), while the trapped ones get to σ = 2 at 0.027. So isotropic
-  turbulence should not show a ceiling there either. That needs critical waves,
-  as in `seven`, or an inflow so close to the front that the waves arrive young.
+- **In space too the first waves should break on their way in, but not by much:**
+  at rms 0.021 (0.017 to 0.022), while the trapped ones get to σ = 2 at 0.028
+  (0.021 to 0.035). That is the order in 19 of the 20 draws. In the plane it is
+  0.015 against 0.044, in all 20. And this theory has the σ of the trapped waves
+  too low where the waves arrive steepened: in `strong` it gets to 1.2 to 1.3
+  times the theory's along −y, to 1.0 to 1.1 times along +y. So in space the two
+  may well break at the same amplitude, and isotropic turbulence should not show
+  a ceiling of its own. That needs critical waves, as in `seven`, or an inflow so
+  close to the front that the waves arrive young.
 - **Alfvén waves need 3D.** With k in the plane of B and the normal they do not
   move the front at all. In space they ripple it a fifth as much as fast waves of
   the same amplitude, and half as much at the same energy, which is what
@@ -216,9 +221,10 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
   t = 0.4) eight waves of amplitude 10⁻⁴ came in at once, each with its own
   (k_y, k_z): a fast, four Alfvén, two slow and an entropy wave. Their ripples are
   0.93 to 1.03 times those of the theory, and that of the Alfvén wave in the plane
-  is 0.001 of its amplitude. Behind the front of `weak` the trapped waves steepen
-  as fast as the theory says, to 3 to 7% (`outlook.py --run weak`). No 3D run has
-  gone on until a wave breaks.
+  is 0.001 of its amplitude. In 2D the gradient of the trapped waves, which σ sums
+  up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
+  `strong`, whose waves change on their way in (`outlook.py --run weak strong`).
+  No 3D run has gone on until a wave breaks.
 
 ## Checks
 
@@ -289,7 +295,7 @@ With `AGILE_DIR` set and the venv active:
 python fronts.py > results.txt    # the tables, and the figure ripple.png
 python check_seven.py             # the seven waves against the model
 python inflow.py ../output/shock_turbulence/weak
-python outlook.py > outlook.txt   # waves in space and of other kinds: 3 minutes on 6 cores
+python outlook.py > outlook.txt   # waves in space and of other kinds: 10 minutes on 6 cores
 ./run_study.sh half space         # the checks: weak at half the resolution, a small 3D box
 python space.py > space.txt       # the ripple of each kind of wave in that box
 ```

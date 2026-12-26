@@ -14,10 +14,13 @@ of other kinds. By the linear theory, as medians over SETS draws:
             of that wave (Trapped.vector). One critical wave breaks at about 2,
             at 1 its gradient has not even doubled (--run seven).
 
-The front starts as far from the inflow as a run to T needs.
+Both sigma are for waves that do not steepen, and grow in proportion to the rms:
+below the table is the rms at which the first waves break on their way in, and
+that at which the trapped ones get to 2. The front starts as far from the inflow
+as a run to T needs.
 
-    python outlook.py [--time T] > outlook.txt      # 3 minutes on 6 cores for T = 1.2
-    python outlook.py --run weak seven              # the trapped waves of runs against this theory
+    python outlook.py [--time T] > outlook.txt      # 10 minutes on 6 cores for T = 1.2
+    python outlook.py --run weak strong             # the trapped waves of runs against this theory
 """
 
 import argparse
@@ -38,7 +41,7 @@ import harmonics as h  # noqa: E402  (shock_wave_pilot, on the path by fronts)
 import plot_waves as pw  # noqa: E402
 import shocklets  # noqa: E402
 
-AMP, SETS = 0.01, 5
+AMP, SETS = 0.01, 20
 KINDS = 'fast', 'alfven', 'slow', 'entropy'
 WAVES = {2: 500, 3: 2000}
 AZIMUTHS = {2: (0, 180), 3: range(0, 360, 6)}
@@ -209,6 +212,11 @@ def table(tmax, workers):
     for kind, rows in zip(KINDS, v):
         for d, x in zip(WAVES, rows):
             print(f'  {WAVES[d]:4d} {kind:8s}{"in the plane" if d == 2 else "in space":12s}' + ''.join(f'{cell(c):>21s}' for c in x.T))
+    print('\nFast waves: the rms at which the first break on their way in, and at which the trapped ones get to sigma = 2\n')
+    for d, x in zip(WAVES, v[KINDS.index('fast')]):
+        way, stay = AMP / x[:, 2], 2 * AMP / x[:, 3]
+        print(f'  {"in the plane" if d == 2 else "in space":12s}' + ''.join(f'  {np.median(r):.4f} ({r.min():.4f} to {r.max():.4f})' for r in (way, stay))
+              + f'   on their way in first in {np.sum(way < stay)} of {SETS} draws')
 
 
 def against(name):
@@ -230,8 +238,8 @@ def against(name):
         clock, own = (field(i, np.cumsum(wave.steepens(i, t, f), axis=1) * dt)[:, 0].max(axis=0) for i, f in ((m, run), (lines, q)))
         on = (t > 0.2) & (t < 1.15)
         row = lambda text, v, form='5.2f': print(f'  {"+" if a == 0 else "-"}y  {text:58s}' + ' '.join(format(x, form) for x in v))   # noqa: E731
-        row('rate of steepening: rms of run - theory over theory', np.sqrt(np.mean((rate - linear[..., 1:])[:, on]**2, axis=(0, 1))
-                                                                          / np.mean(linear[:, on, 1:]**2, axis=(0, 1))))
+        row('gradient of the trapped waves: rms of run - theory over it', np.sqrt(np.mean((rate - linear[..., 1:])[:, on]**2, axis=(0, 1))
+                                                                                  / np.mean(linear[:, on, 1:]**2, axis=(0, 1))))
         row(f'sigma by the end of the record, for an rms of {AMP}: run', per * clock[on].max(axis=0))
         row('   theory', per * own[on, 1:].max(axis=0))
         if own.max() > 1:
