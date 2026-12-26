@@ -897,6 +897,11 @@ fypp define consumed by `src/physics/mod_physics.fpp` and the per-physics
   not established; it is a different module's variable, and its routine is
   in that other module too.
 
+- **No `minloc` or `maxloc` with `dim=` where `norm2` is called too**, in the same
+  routine or in the one that contains it: nvfortran up to 26.1 then passes one
+  argument too few, on the host as well, and the run dies with `fetch_int:
+  non-integer type` or a segmentation fault. `sum(minloc(a))` works.
+
 - **Only five slope limiters exist in the kernel.** `muscl_reconstruct_prim`
   in `src/mod_finite_volume.fpp` implements minmod, vanleer, mcbeta, koren and
   cada3; `read_par_files` stops on any other limiter.

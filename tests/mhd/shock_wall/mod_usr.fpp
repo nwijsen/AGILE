@@ -957,7 +957,7 @@ contains
          kf(id)  = dble(m(id))/lbox(id)
       end do
       do while (norm2(kf) > turb_kmax .and. any(out > 0.0d0))
-         id      = 1 + maxloc(out, dim=1)
+         id      = 1 + sum(maxloc(out))
          m(id)   = m(id) - sign(1, m(id))
          kf(id)  = dble(m(id))/lbox(id)
          out(id) = 0.0d0
@@ -972,7 +972,9 @@ contains
       character(len=*), parameter :: f1 = '(2x,a36,4es14.6)', f2 = '(2x,a36,4(2x,i0))'
 
       r = sqrt(0.5d0*sum(turb_dq(:,1:n)**2, dim=2))
-      is = minloc(vgx(1:n), dim=1)
+      ! sum() makes a scalar of it: nvfortran up to 26.1 gets minloc and maxloc
+      ! with dim= wrong where a routine around them also calls norm2
+      is = sum(minloc(vgx(1:n)))
       write(unitterm,'(a)') ' ---------------- shock_wall: turbulence carried by the inflow -----------'
       write(unitterm,f2) 'waves, seed', n, turb_seed
       if (nleft > 0) write(unitterm,f2) 'left out: do not propagate', nleft
