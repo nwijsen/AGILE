@@ -215,7 +215,8 @@ long as the run lasts.
   speed (drho/rho1 for the entropy mode), turb_amp^2 is the sum of a^2/2.
 - **Spectrum.** Each kind in `turb_mix` gets the same number of waves, one in
   each of equal steps of ln|k|, and a^2 goes as |k|^(turb_slope + 1): on
-  average over the seeds each step has its share of the spectrum.
+  average over the seeds each step has its share of the spectrum, before k_y
+  and k_z move.
 - **Directions.** They are drawn evenly over the circle or the sphere. Then
   k_y and k_z move to the nearest values m/L that fit the periodic box, and
   k_x stays as it was drawn, so that the signal does not repeat. Each wave
@@ -224,7 +225,9 @@ long as the run lasts.
   `turb_kmax` goes to the next line inwards: in 2D choose `turb_kmin` L and
   `turb_kmax` L half-way between two whole numbers, or the outermost line is
   empty and the next one too strong. The longest waves can end up to half a
-  line below `turb_kmin` (in 3D 0.7).
+  line below `turb_kmin` (in 3D 0.7), and in |k| the long end of the spectrum
+  shifts: with the values above and L = 1 the first of six equal steps of ln|k|
+  gets 0.76 of its share on average, the second 1.27, the others 0.97 to 1.04.
 - **Special directions.** Waves along the normal (k_y = k_z = 0) are kept.
   Along the field the eigenvectors are the limits of those next to it. A slow or
   Alfven wave across the field stands still: its k_x is shifted by 0.001 |k|,
@@ -240,7 +243,9 @@ long as the run lasts.
 `<base_filename>_turb.txt` lists the waves; `shock_waves.Turbulence` rebuilds
 their exact sum from it, at any point and time. The explicit waves (`wave_*`) can
 be there too, but the list does not have them. At `time_max` the run prints how
-far the upstream plasma is from the sum of all waves.
+far the upstream plasma is from the sum of all waves. It stops, before the last
+output, if that is more than half of the sum or if the front is less than 24
+cells from the inflow (`check_rh = F` skips this).
 
 Waves steepen on the way in, all of them together: for fast waves with
 |k|/2 pi from 1.8 to 10 the first break on their way over a distance of 1.9
@@ -270,7 +275,9 @@ back, so put it far enough behind the shock for them to return late
 `front_dt` writes the Fourier components along y and z of the plasma around the
 front to `<base_filename>_front.dat`: at the ripple's wave number and its
 double, or with waves in the inflow at the (k_y, k_z) of each wave and at
-their doubles, sums and differences. It needs a uniform grid.
+their doubles, sums and differences; with turbulence at every k_y up to twice
+its largest, or with `turb_dims = 3` only at the (k_y, k_z) of its waves. It
+needs a uniform grid.
 [`../shock_wave_pilot`](../shock_wave_pilot/README.md) follows ripples with it
 (`emission.py`, `pairs.py`).
 

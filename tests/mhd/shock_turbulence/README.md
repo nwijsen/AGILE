@@ -22,15 +22,16 @@ front starts at x = 1.9 and is 0.19 from the inflow at the end, t = 1.2. The
 amplitude is |δv| over the phase speed, and the rms amplitude the root of
 Σ a²/2, as `turb_amp` in shock_wall. "Line m" is k_y = 2πm/L.
 
-σ is the share of its time to breaking that a wave has behind it. On the way to
-the front its gradient has grown by 1/(1 − σ), and at σ = 1 it breaks. For the
-trapped waves, the fast waves that stay behind the front and run along it, σ is
-the same integral at the front, and only a clock, since the front feeds them all
-the time. At σ = 1, which is at t = 0.34 in `seven`, the largest gradient has
-grown by 1.3 to 1.5. A single critical wave breaks at σ of about 2, when the
-pilot's σ_tr, taken a quarter of a wavelength further back, is 1.3 to 1.6.
-(`expectations.txt` says that a trapped wave breaks at 1. None of its numbers
-rest on that.)
+σ is the share of its time to breaking that a wave has behind it: the rate at
+which it steepens, summed up over its way. On the way to the front its gradient
+has grown by a factor 1/(1 − σ), and at σ = 1 it breaks. For the trapped waves,
+the fast waves that stay behind the front and run along it, σ sums up the rate at
+the front. The front feeds them all the time, so there σ is only a clock: when it
+reaches 1, at t = 0.34 in `seven`, the largest gradient has grown by a factor of
+1.3 to 1.5, and a single critical wave breaks when it is about 2. (The pilot's
+σ_tr, taken a quarter of a wavelength behind the front, is 1.3 to 1.6 then.
+`expectations.txt` says that a trapped wave breaks at 1; none of its numbers rest
+on that.)
 
 ## The phases of the seven waves were chosen
 
@@ -77,16 +78,18 @@ theory for the field that arrives.
   The field that arrives departs from the waves as they start by 8 to 10% (rms)
   on lines 1 to 3, 18 to 24% on lines 4 to 7 and 35% on line 8. That changes the
   ripple by 2 to 7% on lines 1 to 3 and by 14 to 35% on the others, but the rms
-  of no line by more than 6%. At `turb_amp` = 0.0165 the first wave would break
-  before the front, so in turbulence of this width that comes before a ceiling
-  of the ripple.
+  of no line by more than 6%. A stronger run would not reach a ceiling first: at
+  `turb_amp` = 0.0165 the first waves break on their way in, when the trapped
+  ones are only at σ of about 0.5.
 - **`weak`:** linear.
 
 The model is that of the pilot (`ceiling.py`), with all waves as harmonics of a
 base wave of wavelength L. It leaves out the front's own quadratic terms, which
 changed the ripple by 5 to 20% there, and the error of a captured front. By the
-addenda that error raises the shares by 0 to 4% in the turbulence, by at most
-1.5% in `seven` and from 0.93 to 0.96 in `alone`.
+addenda that error raises the shares by 0 to 4% in the turbulence and from 0.93
+to 0.96 in `alone`. For `seven` the first addendum, written when only the first
+0.15 of the run had been looked at, says 1 to 6% on lines 2 to 8; the second,
+written after the run, says at most 1.5%.
 
 ## What the runs showed
 
@@ -118,6 +121,9 @@ when only its first 0.15 had been looked at. Of the second only line 8 was, befo
   which is 20° late (`check_seven.py`). Read from the snapshots instead, as the
   line where the density is half-way, k_y|ζ|/0.01 is the same to 0.09 (mean
   over the lines and t = 0.2 to 1.2).
+- Lines 9 to 16, which get no waves at the inflow, carry 1.1 together, as much as
+  line 2; the linear theory for what arrives has 0.7. That is the sawtooth: the
+  model has 1.1 too. (`fronts.py` reads these lines about 10% too high.)
 - **How steep:** just ahead of the front the largest compression is 1.31, 1.84,
   2.87, 1.85, 1.41 and 1.13 times that of the waves as they start, at t = 0.2 to
   1.2 in steps of 0.2 (1/(1 − σ) = 3.1 is the most that was expected). Line 8
@@ -163,9 +169,9 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 - **No line of `strong` levels off:** the share of all lines together is 1.02 in
   each of the windows from t = 0.2, 0.4, 0.6 and 0.8 on, as in `weak`.
 - The ripple itself is that of the linear theory to 3 to 9% (rms of the
-  difference) in `weak` and to 3 to 12% in `strong`. Of this, 2 to 8% is a
-  flutter of the captured front, once in the time in which it crosses two cells,
-  that averages out.
+  difference over the ripple) in `weak` and to 3 to 12% in `strong`. Much of that
+  is a flutter of the captured front, once in the time in which it crosses two
+  cells: 3 to 7% of the ripple in `weak`, 2 to 8% in `strong`. It averages out.
 - **What arrives in `strong`** is as forecast. It departs from the waves as they
   start by 8, 9 and 10% on lines 1 to 3, 18, 18, 21 and 24% on lines 4 to 7 and
   35% on line 8, and the energy per line by at most 6%. That is why its ripple is
@@ -223,21 +229,31 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
   amplitude over the exact one, in six bands of |k| over the whole upstream, is
   then 0.9999, 0.9998, 0.9997, 0.9996, 0.9991 and 0.9976, and the shortest waves
   run 0.5° ahead.
-- **The spectrum:** share of a² on lines 0 to 8, as drawn against the isotropic
-  k^(−5/3): 0.118 0.270 0.291 0.140 0.076 0.048 0.030 0.020 0.008 against 0.118
-  0.280 0.286 0.135 0.077 0.048 0.030 0.018 0.008. The plasma keeps the energy of
-  each line to 0.999 (lines 0 to 4) to 0.992 (line 8).
-- **div B** over |k||δB|: rms 0.0009, largest 0.02.
-- **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block
-  sizes give the same bits.
+- **The spectrum** of the waves of `strong` and `weak` against the isotropic
+  k^(−5/3): the share of a² on lines 0 to 8 is 0.118 0.270 0.291 0.140 0.076
+  0.048 0.030 0.020 0.008, asked for 0.118 0.280 0.286 0.135 0.077 0.048 0.030
+  0.018 0.008. In |k|, in six equal steps of ln|k|, they have 0.75, 1.26, 1.06,
+  0.97, 1.05 and 0.95 of what was asked for: moving k_y to the lines of the box
+  shifts the longest waves (the mean over many seeds is 0.76, 1.27, 1.03, 0.97,
+  1.04 and 0.99). The plasma of `weak` has these shares at every distance from
+  the inflow; over the whole upstream it keeps the energy of a line to 0.999
+  (lines 0 to 4) to 0.992 (line 8).
+- **div B** of `weak` over |k||δB|: rms 0.0009, largest 0.02. In `strong`, whose
+  waves steepen, up to 0.007 and 0.07.
+- **Ranks:** 1, 3, 4 and 6 ranks, both layouts of the fluxes and two block sizes
+  give the same bits in the log and the snapshots, and the record of the front to
+  3·10⁻¹⁴.
 - **One wave** of the turbulence against the same wave given explicitly
   (`wave_*`), for all four kinds: the same to 4·10⁻¹⁴ at t = 0.1. Without
   turbulence the tests of shock_wall give the same bits as before.
 - **Cost** on the box of the runs, in CPU time per step on one rank: 5.0 s
   without waves, 5.1, 5.3 and 5.5 s with 50, 200 and 500. The finite-volume
-  update takes 90 to 95% of it. The sum of the waves takes 0.6 ms per wave: 10 ns
-  for each of the 58,000 ghost cells of the inflow that a step fills (three
-  stages, three layers). In parallel only the ranks with inflow blocks pay it.
+  update takes 90 to 95% of it. By the time spent in the ghost cells (the totals
+  scatter by 0.2 s) the sum of the waves takes 0.6 ms per wave: 8 ns for each of
+  the 71,000 times that a step fills a ghost cell of the inflow (two layers; three
+  stages and the two halves of the split source that cleans div B; each time
+  twice, without and with the corners). In parallel only the ranks with inflow
+  blocks pay it.
 - **Is the inflow steady?** Yes. In windows of 0.2 the rms just ahead of the
   front is 0.96, 1.06, 1.02, 0.90, 0.97 and 0.98 of its mean over all phases, and
   with random phases 90% of such windows lie between 0.89 and 1.11. The energy of
@@ -255,9 +271,14 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
   to 0.2), without it by 0.07. At t = 0.6 to 1.1 it still makes 3% of the ripple
   of line 1, and nothing on lines 3 to 8. Without it `fronts.Theory` is the sum
   of the `SwitchOn` responses of all 500 waves, to 0.001 on lines 3 to 8.
-- **The reading** of the ripple, on fields with a known one: the linear waves of
-  `weak` to 0.3% on every line; the seven waves of the model to 0.4% on lines 2
-  to 5 and 2 to 3% too high on lines 6 to 8.
+- **Changed after a look at `strong`,** and before `weak` ended: that sheet came
+  into the theory, and the waves behind the front are read over a shorter stretch
+  where a line has many (`WINDOW` in `fronts.py`). Without the two changes lines 1
+  and 2 have the shares 1.04 and 1.04 in `strong` and 1.04 and 1.03 in `weak`; the
+  others change by at most 0.01.
+- **How well `fronts.py` reads a ripple,** on fields with a known one: the linear
+  waves of `weak` to 0.3% on every line; the seven waves of the model to 0.4% on
+  lines 2 to 5, 2 to 3% too high on lines 6 to 8 and about 10% on lines 9 to 16.
 
 ## Run
 
