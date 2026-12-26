@@ -133,3 +133,7 @@ python inflow.py ../output/shock_turbulence/inflow
   of a line together is one integral over the frequency, so nothing has to tell
   60 waves on one line apart.
 - `inflow.py` compares the upstream plasma with the exact sum of the waves.
+- `gpu_test/job.slurm` is a job for wICE that holds the turbulence on a GPU
+  against a CPU run (the record of the front to 10⁻⁶ of the ripple's signal, the
+  upstream digit by digit) and times 0, 500 and 2000 waves. It has not run yet:
+  all numbers here are from CPUs.

@@ -1,0 +1,12 @@
+ shock_wall: turbulence check at t =  1.0000E-01, upstream x in [  0.0000,  1.7324]
+     q   rms of the sum   the difference
+  rho        1.0461E-04       7.9514E-07
+  v_x        6.0301E-05       6.4978E-07
+  v_y        6.6395E-05       5.1788E-07
+  v_z        0.0000E+00       0.0000E+00
+  p          1.0461E-04       7.9253E-07
+  B_x        4.7512E-05       3.1632E-07
+  B_y        4.6034E-05       4.1508E-07
+  B_z        0.0000E+00       0.0000E+00
+  all: difference over the sum  0.0081, amplitude on the sum  0.9987
+ shock_wall: turbulence check passed
