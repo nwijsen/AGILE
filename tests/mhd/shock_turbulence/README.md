@@ -193,32 +193,33 @@ waves (`turb_dims = 3`) of rms amplitude 0.01 in a box of 2.5 × 0.85 × 0.85 wi
 32 cells per 0.1 (800 × 272 × 272 cells). It has not run yet.
 [`cluster/`](cluster/README.txt) has the jobs, for one A100 of wICE or one node of
 Hortense, with a test before them, and [`expectations_3d.txt`](expectations_3d.txt)
-what it should show.
+with its [addendum](expectations_3d_addendum.txt) what it should show.
 
 The same waves have run here at half that resolution, `strong3d_n16`, and at rms
-10⁻⁴, `weak3d_n16` (1.1 h each on 6 cores). `box.py` reads such a run per line
+10⁻⁴, `weak3d_n16` (1.1 to 1.2 h on 6 cores). `box.py` reads such a run per line
 (k_y, k_z), as `fronts.py` does in 2D:
 
 - **No line levels off.** All lines together have 1.06 to 1.07 times the ripple of
   the linear theory for what arrives, and 1.01 to 1.02 times that of a front
   captured on cells this wide, in every window from t = 0.2 to 1.1. By the length
-  |k_t|L/2π, 1 to 8, the latter is 1.01 1.00 1.01 1.01 1.02 1.05 1.10 1.13, and by
-  the angle between k_t and y 1.01 to 1.02. In `weak3d_n16` each of these is the
-  same to 0.01, so the excess on the shortest lines, of 17 to 20 cells, is the
-  scheme and not the amplitude.
+  |k_t|L/2π, 1 to 8, the latter is 1.01 1.00 1.01 1.01 1.02 1.05 1.10 1.13, steady in
+  time to 0.03, and by the angle between k_t and y 1.01 to 1.02. In `weak3d_n16` each
+  of these is the same to 0.01, so the excess on the shortest lines, of 17 to 20
+  cells, is the scheme and not the amplitude.
 - **The error of the captured front is that of the plane:** C = −0.33 − 0.16i −
   (0.08 + 0.06i) cos φ + (0.00 + 0.01i) cos 2φ for waves that run along the
-  front at the angle φ from y (lines with 30 or more cells per wavelength); `half`
-  has −0.33 − 0.14i − (0.02 + 0.05i) cos φ for φ = 0 and 180°, at twice the
-  resolution, and `weak3d_n16` the same as `strong3d_n16` to 0.01. So it is of first
-  order in the cell size, and for waves along z it is the mean of those along +y
-  and −y.
-- **No wave breaks.** The trapped waves get to σ = 0.51 (theory: 0.50), and just
-  ahead of the front the largest compression is 1.00 to 1.18 times that of the
-  waves as they start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d_n16`: 0.86 to
-  1.03).
-- **16 cells cost the short waves much:** the energy that arrives is 0.98 0.98 0.96
+  front at the angle φ from y (`box.py --fit`, lines with 30 or more cells per
+  wavelength; `weak3d_n16` has the same to 0.01). In the plane, where φ is 0 or 180°,
+  the same fit gives −0.30 − 0.14i − (0.08 + 0.02i) cos φ at this resolution and
+  −0.32 − 0.16i − (0.05 + 0.04i) cos φ at twice that (`half`). So it is of first order
+  in the cell size, and for waves along z it is the mean of those along +y and −y.
+- **No wave breaks.** The trapped waves get to σ = 0.51 at 0.02 behind the front by
+  t = 1.15 (theory: 0.50, and 0.62 at the front by t = 1.2), and just ahead of the
+  front the largest compression is 1.00 to 1.18 times that of the waves as they
+  start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d_n16`: 0.86 to 1.03).
+- **16 cells cost the short waves much:** the energy that arrives is 0.99 0.97 0.96
   0.92 0.89 0.83 0.76 0.71 of that of the waves as they start, in both runs to 0.01.
+  In the plane the same resolution leaves 0.97 0.96 0.94 0.91 0.84 0.76 0.69 0.58.
 
 ## The linear theory for other turbulence
 
@@ -331,7 +332,7 @@ python inflow.py ../output/shock_turbulence/weak
 python outlook.py > outlook.txt   # waves in space and of other kinds: 10 minutes on 6 cores
 ./run_study.sh half space         # the checks: weak at half the resolution, a small 3D box
 python space.py > space.txt       # the ripple of each kind of wave in that box
-./run_study.sh strong3d_n16 weak3d_n16    # strong3d at half its resolution: 1.1 h each on 6 cores, 3 GB
+./run_study.sh strong3d_n16 weak3d_n16    # strong3d at half its resolution: 1.1 to 1.2 h each on 6 cores, 3 GB
 python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each folder; without a name: strong3d
 ```
 

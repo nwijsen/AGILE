@@ -655,9 +655,9 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   isotropic turbulence should not show a ceiling of its own.
 - `strong3d` is `strong` in space (2000 waves, 800 × 272 × 272 cells), with jobs
   for wICE and for Hortense in `cluster/` and its expectations in
-  `expectations_3d.txt`; `box.py` reads it. It ran here at half that resolution, at
-  rms 0.01 and 10⁻⁴: at both the ripple has 1.01 of the linear one of a captured
-  front, and C is that of the 2D runs in every direction along the front.
+  `expectations_3d.txt` and its addendum; `box.py` reads it. It ran here at half that
+  resolution, at rms 0.01 and 10⁻⁴: at both the ripple has 1.01 of the linear one of
+  a captured front, with C = c0 + c1 cos(angle from y) and the c0 and c1 of the plane.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
   runs, in 3D and on a GPU in 2D too, and times the box.

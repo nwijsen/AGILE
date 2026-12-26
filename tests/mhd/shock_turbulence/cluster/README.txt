@@ -2,7 +2,8 @@ strong3d on a cluster: turbulence in space in front of the shock
 ================================================================
 
 2000 fast waves in all directions, of rms amplitude 0.01, in a box of 800 x 272 x 272 cells to t = 1.2 (../README.md,
-"In space"; ../expectations_3d.txt has what it should show, written before the run). It runs on wICE or on Hortense:
+"In space"; ../expectations_3d.txt and its addendum have what it should show, written before the run). It runs on wICE or
+on Hortense:
 
                   wICE (KU Leuven), one A100              Hortense (Tier-1), one node of 128 cores
   tests           10 to 15 minutes                        10 to 15 minutes, building included
