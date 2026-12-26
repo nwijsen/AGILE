@@ -323,13 +323,14 @@ class Front:
         return kx[i, f], np.array(a), np.array(z)
 
 
-def evolve(front, own=True, breaking=True, nh=20):
+def evolve(front, own=True, breaking=True, nh=20, keep=None):
     """The harmonics (nh + 1, t) of the ripple with the steepening of the
     trapped wave and the front's own; and the trapped wave's harmonic of the
     strong wave (lin.strong) in STRIP, (t,). The trapped wave is lin + u + v: the linear one, u what its
     steepening (and drive) makes, in free propagation, and v what the front
     sends out in answer to the u that reaches it and to its own quadratic
-    terms. Harmonic n is damped at damp n^FRONT"""
+    terms. Harmonic n is damped at damp n^FRONT. keep: a dict to put the
+    trapped wave w (nh + 1, t, x) and the states x of the front (2 nq + 1, 8, t) in"""
     lin, nq, amp, t, x = front.lin, front.nq, front.lin.amp, front.lin.t, front.lin.x
     nt, nx, dt, dx, n = len(t), len(x), t[1] - t[0], x[1] - x[0], np.arange(nh + 1)
     w_lin = np.zeros((nh + 1, nt, nx), dtype=complex)
@@ -397,6 +398,9 @@ def evolve(front, own=True, breaking=True, nh=20):
     phase, s1 = x * lin.strong * np.linalg.norm(lin.k), lin.strong
     points = np.nonzero((phase >= 2 * math.pi * STRIP[0]) & (phase <= 2 * math.pi * STRIP[1]))[0]
     seen.append(np.abs(w[s1, points]).mean())
+    if keep is not None:
+        keep.update(w=np.zeros((nh + 1, nt, nx), dtype=complex), x=past)
+        keep['w'][:, 0] = w
     for j in range(1, nt):
         dz, da = (np.einsum('nkc,nkc->n', q[:, j:0:-1], at_front[:, :j]) for q in (moves, sends))
         trail = np.stack([sent[m, :j] @ out[m, nt - 1 - j:nt - 1] for m in n])
@@ -413,6 +417,8 @@ def evolve(front, own=True, breaking=True, nh=20):
             w = w_lin[:, j] + u[:, nx:] * carrier + v
             w0, f1 = w[:, 0], bulk(w, w_lin[:, j] + v, j)
         f0, z[:, j] = f1, zj
+        if keep is not None:
+            keep['w'][:, j] = w
         seen.append(np.abs(w[s1, points]).mean())
     return z, np.array(seen)
 
