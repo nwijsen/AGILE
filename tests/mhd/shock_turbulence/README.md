@@ -86,14 +86,16 @@ changed the ripple by 5 to 20% there.
 | k_y\|ζ\|/0.01 | 1.06 | 1.30 | 1.30 | 1.21 | 0.70 | 0.68 | 0.41 |
 | share | 0.93 | 1.05 | 0.93 | 0.94 | 0.56 | 0.54 | 0.52 |
 | expected | 0.94 | 1.03 | 0.94 | 0.96 | 0.61 | 0.59 | 0.49 |
-| expected of each wave by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.93 | 0.93 |
+| expected of each wave by itself | 0.99 | 0.99 | 0.98 | 0.96 | 0.95 | 0.94 | 0.93 |
 
 - Lines 5 to 8 together have the share 0.96, 0.87, 0.76 and 0.66 in the windows
   from t = 0.2, 0.4, 0.6 and 0.8 on (expected: 0.95, 0.87, 0.77, 0.68), lines 2
   to 4 have 1.00, 1.00, 0.98 and 0.97.
 - The ripple itself, crests included, is that of the model to 2 to 6% (rms of the
   difference) on lines 2 to 5, to 13% on lines 6 and 7 and to 40% on line 8,
-  which is 20° late (`check_seven.py`).
+  which is 20° late (`check_seven.py`). Read from the snapshots instead, as the
+  line where the density is half-way, k_y|ζ|/0.01 is the same to 0.09 (mean
+  over the lines and t = 0.2 to 1.2).
 - **How steep:** just ahead of the front the largest compression is 1.31, 1.84,
   2.87, 1.85, 1.41 and 1.13 times that of the waves as they start, at t = 0.2 to
   1.2 in steps of 0.2 (1/(1 − σ) = 3.1 is the most that was expected). Line 8
