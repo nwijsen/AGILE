@@ -159,9 +159,9 @@ an O(ε²) frequency shift detunes the cusp.
   at 0.5–0.8 of it and scales as ε² (×14–17 from 0.0025 to 0.01); then it
   saturates. Up to t ≈ 0.6 it makes the 2k_y ripple 2–3 times what the
   incident harmonic drives.
-- (C): the ripple gets ahead of the driven theory by a phase that grows to
-  11° at t = 1 (ε = 0.01 against 0.0025), and the mean shock position does
-  not move. A response damped at ν ≈ 0.8–1.2 per unit time, as breaking
+- (C): the ripple at ε = 0.01 gets ahead of the one at 0.0025, each over its
+  driven theory, by a phase that grows to 11° at t = 1, and the mean shock
+  position does not move. A response damped at ν ≈ 0.8–1.2 per unit time, as breaking
   damps it, gives the same amplitude with a lead of 3–8°. A detuned cusp
   needs |δω| ≥ 1.6, 1% of ω_N where A_tr² is 3·10⁻⁴, and makes the ripple
   30° late or 70° early.
@@ -387,7 +387,8 @@ size: over 0.5 ≤ t ≤ 1 at ε = 0.0025, 4.85 ± 0.17° at 64 cells, 2.80 ±
   which needs no theory, agree to about 1°, and the downstream fields,
   fitted with no locator at all, lag too (the entropy family by 4–5°, the
   fast one by 1.6–2.5°).
-- Not the arriving wave: it comes 0.3–0.7° early, and 4a includes that.
+- Not the arriving wave: it comes 0.3–0.7° early at 128 cells and 1.1–2.1°
+  at 64, and 4a includes that.
 - Not the scheme's phase speed error: the transmitted wave runs 1.4·10⁻⁴
   too fast at 128 cells, which detunes the cusp by 0.023 and brings the
   ripple forward by 0.2° at t = 0.5, growing to 1.0° at t = 3 (0.7° to 2.9°
@@ -396,7 +397,8 @@ size: over 0.5 ≤ t ≤ 1 at ε = 0.0025, 4.85 ± 0.17° at 64 cells, 2.80 ±
   flow takes to cross 1.4–1.9 cells, at every resolution. So it is
   numerical and vanishes as the cells shrink.
 
-(The frozen `wice2_predictions.txt` calls it a lead.)
+(The frozen `wice2_predictions.txt`, and `predict_wice2.py`, which wrote it, call
+it a lead.)
 
 ## The second batch
 

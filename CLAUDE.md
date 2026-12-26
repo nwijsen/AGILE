@@ -567,11 +567,12 @@ Lessons for runs like these:
   with the model in time at the old wave's damping (`ringing.py --above`),
   which got all five runs right; once broken, |A_tr| falls up to 15% below
   the model.
-- At θ_c the ripple lags the switch-on theory by 4.9°, 2.8° and 1.3° at
-  64, 128 and 256 cells (ε = 0.0025, before σ_tr = 1): a delay in the
-  captured shock's response, the time the upstream flow takes to cross 1.4–
-  1.9 cells, so it vanishes with resolution. A complex amplitude goes with
-  exp(i(k·x − ωt)), so a positive angle over the theory's is late.
+- At θ_c the ripple lags the switch-on theory for the wave that arrives by
+  4.9°, 2.8° and 1.3° at 64, 128 and 256 cells (ε = 0.0025, before σ_tr = 1): a
+  delay in the captured shock's response, the time the upstream flow takes to
+  cross 1.4–1.9 cells, so it vanishes with resolution. A complex amplitude goes
+  with exp(i(k·x − ωt)), so where ω > 0 a positive angle over the theory's is
+  late, and where ω < 0 (azimuth 180°) a negative one.
 - Spontaneous emission (`emission.py`, `run_pilot.sh --emit`): the M_A = 4
   shock emits at azimuth 180° (k_y < 0) at Ω_e, 0.35% above Ω_c, and the
   M_A = 2.6 shock nowhere, so it is the control. Tell the ringing from a
