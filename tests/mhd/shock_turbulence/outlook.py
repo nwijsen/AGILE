@@ -224,12 +224,19 @@ def against(name):
     rundir = os.path.join(F.OUTDIR, name)
     par, sol, waves = F.waves_of(rundir)
     rec = F.Record(rundir, par, sol)
+    if rec.t[-1] < 1.15:
+        print(f'\n{name} is left out: its record ends at t = {rec.t[-1]:.3f}')
+        return
     lines, t, q, _ = behind(waves, sol, expect.TMAX)
-    m = np.array(sorted({abs(int(round(k * mp.L / 2 / math.pi))) for k in rec.k[:, 0]}))
-    run = np.array([em.resample(rec.t, rec.at(rec.component([2 * math.pi * i / mp.L, 0.0]), DEPTHS[1:]).reshape(len(rec.t), -1), t)
+    m = np.round(rec.k * mp.L / 2 / math.pi).astype(int)
+    m = np.unique(np.where(((m[:, 0] < 0) | ((m[:, 0] == 0) & (m[:, 1] < 0)))[:, None], -m, m), axis=0)
+    run = np.array([em.resample(rec.t, rec.at(rec.component(2 * math.pi * i / mp.L), DEPTHS[1:]).reshape(len(rec.t), -1), t)
                     .reshape(len(t), len(DEPTHS) - 1, 8) for i in m])
-    m, per = np.column_stack([m, 0 * m]), AMP / math.sqrt(np.sum(waves.amp**2) / 2)
-    print(f'\n{name}, lines {m[0, 0]} to {m[-1, 0]} of the record, at ' + ' '.join(f'{x:g}' for x in DEPTHS[1:]) + ' behind the front')
+    per = AMP / math.sqrt(np.sum(waves.amp**2) / 2)
+    which = f'lines {m[0, 0]} to {m[-1, 0]}' if not m[:, 1].any() else f'the {len(m)} lines'
+    print(f'\n{name}, {which} of the record, at ' + ' '.join(f'{x:g}' for x in DEPTHS[1:]) + ' behind the front')
+    if m[:, 1].any():
+        return in_space(m, t, run, lines, q, per)
     if name == 'seven':
         print('  ' + F.CHOSEN)
     for a in AZIMUTHS[2]:
@@ -245,6 +252,22 @@ def against(name):
         if own.max() > 1:
             i = int(np.argmax(own[:, 0] >= 1))
             row(f'the largest gradient over the linear one when sigma = 1 (t = {t[i]:.2f})', rate[:, i].max(axis=0) / linear[:, i, 1:].max(axis=0))
+
+
+def in_space(m, t, run, lines, q, per):
+    """against for a run in space: over all directions along the front"""
+    on, dt, sigma, rate = (t > 0.2) & (t < 1.15), t[1] - t[0], [], []
+    for a in AZIMUTHS[3]:
+        wave = trapped(a)
+        both = [field(i, wave.steepens(i, t, f)) for i, f in ((m, run), (lines, q[:, :, 1:]))]              # (y, z, t, depths)
+        rate.append([np.mean((both[0] - both[1])[:, :, on]**2, axis=(0, 1, 2)), np.mean(both[1][:, :, on]**2, axis=(0, 1, 2))])
+        sigma.append([(per * np.cumsum(v, axis=2) * dt).max(axis=(0, 1))[on].max(axis=0) for v in both])
+    rate, sigma = np.sum(rate, axis=0), np.array(sigma)
+    row = lambda text, v, form='5.2f': print(f'  {text:62s}' + ' '.join(format(x, form) for x in v))         # noqa: E731
+    row('gradient of the trapped waves: rms of run - theory over it', np.sqrt(rate[0] / rate[1]))
+    for text, v in zip((f'largest sigma by the end of the record, for an rms of {AMP}: run', '   theory'), np.swapaxes(sigma, 0, 1)):
+        row(text, v.max(axis=0))
+        row('      in the direction (degrees from y)', np.array(AZIMUTHS[3])[v.argmax(axis=0)], '5d')
 
 
 def main():
