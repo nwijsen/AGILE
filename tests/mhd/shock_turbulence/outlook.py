@@ -244,11 +244,13 @@ def against(name):
         rate, linear = (field(i, wave.steepens(i, t, f, False))[:, 0] for i, f in ((m, run), (lines, q)))          # (y, t, depths)
         clock, own = (field(i, np.cumsum(wave.steepens(i, t, f), axis=1) * dt)[:, 0].max(axis=0) for i, f in ((m, run), (lines, q)))
         on = (t > 0.2) & (t < 1.15)
-        row = lambda text, v, form='5.2f': print(f'  {"+" if a == 0 else "-"}y  {text:58s}' + ' '.join(format(x, form) for x in v))   # noqa: E731
+        row = lambda text, v, form='5.2f': print(f'  {"+" if a == 0 else "-"}y  {text:62s}' + ' '.join(format(x, form) for x in v))   # noqa: E731
         row('gradient of the trapped waves: rms of run - theory over it', np.sqrt(np.mean((rate - linear[..., 1:])[:, on]**2, axis=(0, 1))
                                                                                   / np.mean(linear[:, on, 1:]**2, axis=(0, 1))))
         row(f'sigma by the end of the record, for an rms of {AMP}: run', per * clock[on].max(axis=0))
         row('   theory', per * own[on, 1:].max(axis=0))
+        late = (t > 0.8) & (t < 1.15)
+        row('their largest gradient over that of the theory, t = 0.8 to 1.15', rate[:, late].max(axis=0).mean(axis=0) / linear[:, late, 1:].max(axis=0).mean(axis=0))
         if own.max() > 1:
             i = int(np.argmax(own[:, 0] >= 1))
             row(f'the largest gradient over the linear one when sigma = 1 (t = {t[i]:.2f})', rate[:, i].max(axis=0) / linear[:, i, 1:].max(axis=0))
@@ -256,18 +258,20 @@ def against(name):
 
 def in_space(m, t, run, lines, q, per):
     """against for a run in space: over all directions along the front"""
-    on, dt, sigma, rate = (t > 0.2) & (t < 1.15), t[1] - t[0], [], []
+    on, late, dt, sigma, rate, most = (t > 0.2) & (t < 1.15), (t > 0.8) & (t < 1.15), t[1] - t[0], [], [], []
     for a in AZIMUTHS[3]:
         wave = trapped(a)
         both = [field(i, wave.steepens(i, t, f)) for i, f in ((m, run), (lines, q[:, :, 1:]))]              # (y, z, t, depths)
         rate.append([np.mean((both[0] - both[1])[:, :, on]**2, axis=(0, 1, 2)), np.mean(both[1][:, :, on]**2, axis=(0, 1, 2))])
         sigma.append([(per * np.cumsum(v, axis=2) * dt).max(axis=(0, 1))[on].max(axis=0) for v in both])
-    rate, sigma = np.sum(rate, axis=0), np.array(sigma)
+        most.append([v.max(axis=(0, 1))[late].mean(axis=0) for v in both])
+    rate, sigma, most = np.sum(rate, axis=0), np.array(sigma), np.sum(most, axis=0)
     row = lambda text, v, form='5.2f': print(f'  {text:62s}' + ' '.join(format(x, form) for x in v))         # noqa: E731
     row('gradient of the trapped waves: rms of run - theory over it', np.sqrt(rate[0] / rate[1]))
     for text, v in zip((f'largest sigma by the end of the record, for an rms of {AMP}: run', '   theory'), np.swapaxes(sigma, 0, 1)):
         row(text, v.max(axis=0))
         row('      in the direction (degrees from y)', np.array(AZIMUTHS[3])[v.argmax(axis=0)], '5d')
+    row('their largest gradient over that of the theory, t = 0.8 to 1.15', most[0] / most[1])
 
 
 def main():

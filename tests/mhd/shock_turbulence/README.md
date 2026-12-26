@@ -230,6 +230,31 @@ does the same to a linear wave in both (`box.Against`).
 [`expectations_steep3d.txt`](expectations_steep3d.txt) has what each should show,
 per ring, per line and in time, written before either ran.
 
+`steep3d_n16` has run (1.8 h on 4 cores). Against `weak3d_n16`:
+
+- **No line levels off.** The ripple over that of a captured front for what
+  arrives is, by |k_t|L/2π from 1 to 8, 0.998 0.994 1.005 1.000 0.998 0.985
+  0.996 1.003 times that at 10⁻⁴, and 0.99 to 1.02 in each window from t = 0.2 to
+  1.05. That is within 0.014 of the expected (rms 0.005). The 12 lines of 5 to 8
+  at 52 to 68° from y, where the trapped waves have the largest σ, have 0.99 1.02
+  1.02 1.02 in time. At t = 1.05 to 1.15 the lines 5 to 8 together are down to
+  0.966, but `strong3d_n16`, with half the σ, has 0.974 there.
+- **The trapped waves do not steepen,** though they get to σ = 1.06 at 0.02 behind
+  the front by t = 1.15 (theory: 1.00): their largest gradient is 0.93 of that of
+  the linear theory, as at 10⁻⁴ (`outlook.py --run`).
+- **A ceiling would show at this resolution.** In `seven_n16` the seven critical
+  waves (phases chosen) have the same σ in the same time, at rms 0.003. Over the
+  same at 10⁻⁴ their lines 5 to 8 have 0.99 0.95 1.01 0.69 at t = 0.8 to 1.05, and
+  their largest gradient is 0.74 of the theory's against 0.67. So σ is a clock
+  for critical waves that run the same way, not for waves in all directions.
+- **The amplitude moves single lines,** up as often as down: 107 of the 110 have
+  0.84 to 1.30 times their ripple at 10⁻⁴, which was expected line by line to
+  0.028 (rms). The other three, with next to no wave of their own, have 3.0 to
+  3.7 (expected: 2.2 to 3.0). The change is 0.17 of the ripple, twice that in
+  `strong3d_n16`.
+- **No wave breaks on its way in:** the largest compression just ahead of the
+  front is 1.05 to 1.35 times that of the waves as they start.
+
 ## The linear theory for other turbulence
 
 `outlook.py` has the linear theory for turbulence as that
@@ -268,8 +293,9 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   is 0.001 of its amplitude. In 2D the gradient of the trapped waves, which σ sums
   up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
   `strong`, whose waves change on their way in (`outlook.py --run weak strong`),
-  and in 3D, at 16 cells, to 20 to 23% in `weak3d_n16` and 24 to 26% in
-  `strong3d_n16`. No 3D run has gone on until a wave breaks.
+  and in 3D, at 16 cells, to 20 to 23% in `weak3d_n16`, 24 to 26% in
+  `strong3d_n16` and 31 to 32% in `steep3d_n16`. No 3D run has gone on until a
+  wave breaks.
 
 ## Checks
 
@@ -345,6 +371,8 @@ python space.py > space.txt       # the ripple of each kind of wave in that box
 python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each folder; without a name: strong3d
 ./run_study.sh steep3d_n16                # the same waves at rms 0.02, and what the amplitude does to each line:
 python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
+./run_study.sh seven_n16 seven_n16_weak   # what a ceiling looks like at that resolution: 3 minutes each
+python fronts.py seven_n16 seven_n16_weak
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and

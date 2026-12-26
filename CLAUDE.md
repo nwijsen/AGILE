@@ -663,6 +663,13 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   `expectations_3d.txt` and its addendum; `box.py` reads it. It ran here at half that
   resolution, at rms 0.01 and 10⁻⁴: at both the ripple has 1.01 of the linear one of
   a captured front, with C = c0 + c1 cos(angle from y) and the c0 and c1 of the plane.
+- `steep3d` is that box at rms 0.02. At half its resolution (`steep3d_n16`) no line
+  levels off, though the trapped waves pass σ = 1: per ring the ripple stays at 0.99 to
+  1.02 of that at 10⁻⁴, as `expectations_steep3d.txt` has it, and they do not steepen.
+  Critical waves with the same σ there do, and their shortest line falls to 0.69
+  (`seven_n16`): σ is a clock only for waves that run the same way.
+- To see what the amplitude does, hold a run line by line against the same waves on the
+  same cells at 10⁻⁴ (`box.py --against`): what the scheme does to a linear wave drops out.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
   runs, in 3D and on a GPU in 2D too, and times the box.

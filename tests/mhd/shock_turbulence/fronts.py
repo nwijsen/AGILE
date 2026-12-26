@@ -480,8 +480,9 @@ def main():
             continue
         runs[name] = f
         report(f, rundir)
-    if 'strong' in runs and 'weak' in runs:
-        against(runs['strong'], runs['weak'])
+    for strong, weak in (('strong', 'weak'), ('seven_n16', 'seven_n16_weak')):
+        if strong in runs and weak in runs:
+            against(runs[strong], runs[weak])
     if any(name in runs for name in study):
         figure(runs, os.path.join(OUTDIR, 'ripple.png'))
 

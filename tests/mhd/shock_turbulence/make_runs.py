@@ -17,6 +17,9 @@ CHECKS:
   half     weak at half the resolution
   space    a small 3D box to t = 0.4, in which eight weak waves of all four
            kinds come in, each with a (k_y, k_z) of its own (space.py)
+  seven_n16, seven_n16_weak   the seven waves at 16 cells per 0.1, at rms 0.003
+           and 1e-4: what a ceiling looks like in steep3d_n16, whose trapped
+           waves get as steep in the same time
 IN 3D (cluster/README.txt), a box of L along y and z:
   strong3d      turbulence as strong, but of 2000 fast waves in space, at 32
                 cells per 0.1: a run for a cluster
@@ -44,7 +47,7 @@ import shock_waves as sw  # noqa: E402
 
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
-CHECKS = ['half', 'space']
+CHECKS = ['half', 'space', 'seven_n16', 'seven_n16_weak']
 IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'steep3d_n16', 'test3d']
 CLUSTER = ['strong3d', 'test3d']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
@@ -76,10 +79,10 @@ def seven_waves():
     return k, a * 0.01 / math.sqrt(0.5 * np.sum(a**2))
 
 
-def explicit(which):
-    """The &usr_list entries of those of the seven waves"""
+def explicit(which, rms=0.01):
+    """The &usr_list entries of those of the seven waves; rms: of all seven"""
     k, a = seven_waves()
-    return dict(wave_mode=['fast'] * len(which), wave_amp=[float(a[i]) for i in which],
+    return dict(wave_mode=['fast'] * len(which), wave_amp=[float(a[i] * (rms / 0.01)) for i in which],
                 wave_phase=[float(PHASES[i]) for i in which],
                 wave_k=[float(v) for i in which for v in k[i]])
 
@@ -100,6 +103,8 @@ def par_text(run, which=range(7), gpu=False):
     n, block, box, tmax, ranks = (1600, 544, 4), (64, 32, 4), L, 1.2, 3
     if run == 'half':
         n, block = (800, 272, 4), (32, 34, 4)
+    if run.startswith('seven_n16'):
+        n, block = (400, 136, 4), (16, 34, 4)
     if run == 'space':
         n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
     if run in IN_3D:
@@ -122,10 +127,12 @@ def par_text(run, which=range(7), gpu=False):
                    wave_phase=[40.0 * i for i in range(len(SPACE))], wave_k=[float(v) for _, kx, my, mz in SPACE for v in (kx, my / LS, mz / LS)])
     elif run in ('seven', 'alone'):
         usr.update(explicit(which if run == 'seven' else [6]))
+    elif run.startswith('seven_n16'):
+        usr.update(explicit(range(7), 1.0e-4 if run.endswith('weak') else 0.003))
     else:
         usr.update(TURB, turb_amp=rms)
     blocks = math.prod(n) // math.prod(block)
-    title = run + (', phases chosen, not random (README.md)' if run == 'seven' else '')
+    title = run + (', phases chosen, not random (README.md)' if run.startswith('seven') else '')
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())
     single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
     if run in IN_3D:                            # snapshots in single precision, and the state only at the end
