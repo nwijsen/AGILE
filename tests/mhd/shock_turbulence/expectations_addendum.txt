@@ -1,0 +1,23 @@
+Addendum to expectations.txt, 2026-12-26 02:15, before the run strong started. Run seven was at t = 1.0; only its first
+0.15 had been looked at, to test fronts.py. A review of the scripts asked for both points. expectations.txt is unchanged.
+
+1. THE SHARES AS fronts.py MEASURES THEM. expect.py takes the arriving wave 0.104 ahead of the front, and its linear theory
+leaves the waves behind the front undamped; fronts.py takes the wave 8 cells (0.0125) ahead and damps them as the scheme
+does. The same model, read as fronts.py reads the runs:
+  line m                                    2      3      4      5      6      7      8    5-8    2-4
+  share, seven (expectations.txt)       0.939  1.033  0.935  0.952  0.614  0.589  0.459  0.709  0.969
+  share, seven, as fronts.py            0.938  1.031  0.936  0.955  0.611  0.585  0.493  0.714  0.968
+  share, line 8 by itself: 0.931 instead of 0.917
+
+2. WHAT ARRIVES IN strong, by a solution of the nonlinear MHD equations for the upstream plasma with these 500 waves (8th
+order differences, 32 cells per 0.1, no front and almost no damping; 24 cells give the same three decimals), t = 0.6 to 1.1.
+At half the amplitude the change of the ripple is a quarter (0.006 to 0.088): it is of second order.
+  line k_y L/2 pi                           0      1      2      3      4      5      6      7      8
+  8 cells ahead of the front, against the waves as they start:
+  rms of the change over their rms      0.085  0.079  0.092  0.100  0.179  0.180  0.206  0.237  0.351
+  rms over their rms                    0.993  1.001  1.000  1.001  0.999  0.992  1.030  1.019  1.024
+  the linear ripple that it drives, against that of the waves as they start:
+  rms of the change over its rms               0.023  0.041  0.071  0.136  0.191  0.145  0.297  0.354
+  rms over its rms                             0.998  0.994  1.029  0.944  0.984  0.993  1.061  0.991
+The largest compression along the front over that of the waves as they start (lines 0 to 16), in the four windows of
+fronts.py: 1.25, 1.26, 1.24, 1.11. The gradient grows by 2.5, as expectations.txt says, only at the steepest place.

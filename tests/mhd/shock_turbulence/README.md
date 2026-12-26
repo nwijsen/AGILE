@@ -11,7 +11,7 @@ turbulence?
 
 | run | inflow | rms amplitude |
 |---|---|---|
-| `seven` | seven fast waves at the critical angle θ_c = 79.36°, all along the same k, k_y = 2πm/L with m = 2 to 8, amplitudes ∝ k^(−1/3) (a k^(−5/3) spectrum). **Their phases were chosen** (below) | 0.01 |
+| `seven` | seven fast waves at the critical angle θ_c = 79.36°, all along the same k, k_y = 2πm/L with m = 2 to 8, amplitudes ∝ k^(−1/3) (on these evenly spaced lines a k^(−2/3) spectrum). **Their phases were chosen** (below) | 0.01 |
 | `strong` | turbulence: 500 fast waves, `turb_seed = 1`, isotropic in the x–y plane, \|k\|/2π from 1.5/L to 8.5/L, k^(−5/3) | 0.01 |
 | `weak` | the same waves | 10⁻⁴ |
 | `alone` | the shortest of the seven by itself, same amplitude, phase and set-up: the control | 0.0031 |
@@ -43,28 +43,34 @@ one of the lines 5 to 8 varies by a factor of 2 to 3 from set to set.
 ## What to expect
 
 [`expectations.txt`](expectations.txt) has the numbers that `expect.py` made
-before the runs. The ripple is k_y|ζ|, rms over t = 0.6 to 1.1; "share" is its
-ratio to the linear theory for the field that arrives.
+before the runs, [`expectations_addendum.txt`](expectations_addendum.txt) two
+corrections made before `strong` ran. The ripple is k_y|ζ|, rms over t = 0.6 to
+1.1; "share" is its ratio to the linear theory for the field that arrives.
 
 - **`seven`: one ceiling for all.** Each of the waves sends a fast wave behind
   the front that stays there and runs along it. These run the same way at the
   same speed, so they steepen together, and the sum breaks when their gradients
   together have had the time. It becomes a sawtooth with the period of the
   long waves, in which the short ones lose most. Shares: 0.94, 1.03, 0.94, 0.95
-  on lines 2 to 5 and 0.61, 0.59, 0.46 on lines 6 to 8.
-- **`alone`:** line 8 has the share 0.92 by itself, twice that among the seven.
-  Had each wave a ceiling of its own, lines 2 to 8 would all have 0.99 to 0.92.
+  on lines 2 to 5 and 0.61, 0.59, 0.46 on lines 6 to 8 (0.49 on line 8 as
+  `fronts.py` measures it).
+- **`alone`:** line 8 has the share 0.92 by itself (0.93), twice that among the
+  seven. Had each wave a ceiling of its own, lines 2 to 8 would all have 0.99 to
+  0.92.
 - **`strong`: no ceiling, but steep waves.** Few waves in isotropic turbulence
   are within the few degrees around the critical angle that feed the trapped
   wave, and those have random phases: its σ reaches 0.24 (along +y) and 0.31
   (−y) by t = 1.2. Every line should follow the linear theory for what arrives,
   to 2% in the rms. What arrives is not 100 times `weak`, though: all waves
-  together steepen on their way in, to σ = 0.61 at the front, where the
-  gradient is 2.5 times the initial one. By an estimate to second order that
-  changes the arriving field by a few percent on lines 1 and 2 and by 10 to 30%
-  on the others. At `turb_amp` = 0.0165 the first wave would break before the
-  front, so in turbulence of this width that comes before a ceiling of the
-  ripple.
+  together steepen on their way in, to σ = 0.61 at the steepest place of the
+  front (t = 0.74), where the gradient is 2.5 times the initial one. Elsewhere
+  it is far less: the largest compression along the front grows by 1.1 to 1.3.
+  The field that arrives departs from the waves as they start by 8 to 10% (rms)
+  on lines 1 to 3, 18 to 24% on lines 4 to 7 and 35% on line 8. That changes the
+  ripple by 2 to 7% on lines 1 to 3 and by 14 to 35% on the others, but the rms
+  of no line by more than 6%. At `turb_amp` = 0.0165 the first wave would break
+  before the front, so in turbulence of this width that comes before a ceiling
+  of the ripple.
 - **`weak`:** linear.
 
 The model is that of the pilot (`ceiling.py`), with all waves as harmonics of a
