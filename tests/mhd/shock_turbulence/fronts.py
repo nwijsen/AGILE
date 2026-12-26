@@ -357,7 +357,8 @@ def report(f, rundir):
 
 
 def against(strong, weak):
-    """The strong run against the weak one with the same waves, both over their rms amplitude: what is not linear"""
+    """The strong run against the weak one with the same waves, both over their rms amplitude: what is not linear.
+    The scheme's own error in the front's answer is in both shares alike, so their ratio is without it"""
     print(f'\n{strong.name} against {weak.name}, both over their rms amplitude, t = {SPAN[0]} to {SPAN[1]}\n')
     row = lambda name, v: print(f'  {name:46s}' + ' '.join(f'{x:6.3f}' for x in v))                       # noqa: E731
     k = strong.lines - 1
@@ -367,6 +368,10 @@ def against(strong, weak):
         whole = weak.slope(w)[k]
         row(name, strong.slope(v)[k] / whole)
         row('rms of the difference over the weak one', weak.slope(v * weak.amp / strong.amp - w)[k] / whole)
+    share = lambda f, span=SPAN: (f.slope(f.z, span) / np.where(f.lin.any(axis=1), f.slope(f.lin, span), np.inf))[k]    # noqa: E731
+    row('share of strong over the share of weak', share(strong) / share(weak))
+    for span in WINDOWS:
+        row(f'   t = {span[0]} to {span[1]}', share(strong, span) / share(weak, span))
 
 
 def running(t, v, span=0.1):
