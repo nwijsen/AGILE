@@ -13,8 +13,10 @@ RUNS, in the order in which they run:
   strong   turbulence of 500 fast waves, turb_amp = 0.01
   weak     the same waves at turb_amp = 1e-4
   alone    the shortest of the seven by itself, with its amplitude and phase
-CHECK:
+CHECKS:
   half     weak at half the resolution
+  space    a small 3D box to t = 0.4, in which eight weak waves of all four
+           kinds come in, each with a (k_y, k_z) of its own (space.py)
 
     python make_runs.py [--out DIR] RUN ...
 
@@ -34,7 +36,7 @@ import shock_waves as sw  # noqa: E402
 
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
-CHECKS = ['half']
+CHECKS = ['half', 'space']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
 L = 0.85
@@ -44,6 +46,10 @@ TURB = dict(turb_nmodes=500, turb_seed=1, turb_kmin=1.5 / L, turb_kmax=8.5 / L)
 LINES = np.arange(2, 9)
 # the phases (degrees) of the seven waves at x = y = 0, t = 0. They are chosen, by the rule of expect.phases
 PHASES = [289.8490, 68.4612, 33.4445, 6.4663, 105.4710, 261.7602, 177.5444]
+# the waves of space, in a box of LS along y and z: k_x/2 pi and the numbers of wavelengths along y and z
+LS = 0.3
+SPACE = [('fast', 4.0, 1, 1), ('alfven', 3.0, 1, -1), ('alfven', 1.5, 0, 1), ('alfven', -2.0, 2, 1),
+         ('slow', 3.0, 1, 0), ('slow', 2.5, 1, 2), ('entropy', 3.0, 0, 2), ('alfven', 3.0, 2, 0)]
 
 
 def critical():
@@ -80,19 +86,25 @@ def value(v):
 
 def par_text(run, which=range(7)):
     """The par file of a run; which: those of the seven waves that it has"""
-    nx, ny, block = 1600, 544, (64, 32)
+    n, block, box, tmax = (1600, 544, 4), (64, 32, 4), L, 1.2
     if run == 'half':
-        nx, ny, block = 800, 272, (32, 34)
-    dx = L / ny
+        n, block = (800, 272, 4), (32, 34, 4)
+    if run == 'space':
+        n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
+    dx = box / n[1]
     usr = dict(SHOCK, x_shock0=1.9, check_rh=False, front_dt=0.0025, front_length=0.6)
-    if run in ('seven', 'alone'):
+    if run == 'space':
+        usr.update(x_shock0=0.76, front_dt=0.005, front_length=0.1, wave_mode=[w[0] for w in SPACE], wave_amp=[1.0e-4] * len(SPACE),
+                   wave_phase=[40.0 * i for i in range(len(SPACE))], wave_k=[float(v) for _, kx, my, mz in SPACE for v in (kx, my / LS, mz / LS)])
+    elif run in ('seven', 'alone'):
         usr.update(explicit(which if run == 'seven' else [6]))
     else:
         usr.update(TURB, turb_amp=0.01 if run == 'strong' else 1.0e-4)
-    blocks = nx // block[0] * ny // block[1]
+    blocks = math.prod(n) // math.prod(block)
+    title = run + (', phases chosen, not random (README.md)' if run == 'seven' else '')
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())
     return f"""\
- ! many waves in front of the shock: {run}
+ ! many waves in front of the shock: {title}
  &usr_list
 {usr} /
 
@@ -109,7 +121,7 @@ def par_text(run, which=range(7)):
  /
 
  &stoplist
-   time_max         = 1.2d0
+   time_max         = {value(tmax)}
  /
 
  &methodlist
@@ -137,16 +149,16 @@ def par_text(run, which=range(7)):
    refine_max_level   = 1
    block_nx1          = {block[0]}
    block_nx2          = {block[1]}
-   block_nx3          = 4
-   domain_nx1         = {nx}
-   domain_nx2         = {ny}
-   domain_nx3         = 4
+   block_nx3          = {block[2]}
+   domain_nx1         = {n[0]}
+   domain_nx2         = {n[1]}
+   domain_nx3         = {n[2]}
    xprobmin1          = 0.0d0
-   xprobmax1          = {value(round(nx * dx, 10))}
+   xprobmax1          = {value(round(n[0] * dx, 10))}
    xprobmin2          = 0.0d0
-   xprobmax2          = {value(L)}
+   xprobmax2          = {value(box)}
    xprobmin3          = 0.0d0
-   xprobmax3          = {value(round(32 * dx, 10))}    ! cells 8 times as long as in x
+   xprobmax3          = {value(box) if run == 'space' else value(round(32 * dx, 10)) + '    ! cells 8 times as long as in x'}
  /
 
  &paramlist

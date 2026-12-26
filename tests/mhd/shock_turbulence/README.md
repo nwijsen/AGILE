@@ -205,14 +205,14 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
   move the front at all. In space they ripple it a fifth as much as fast waves of
   the same amplitude, and half as much at the same energy, which is what
   `turb_mix` divides.
-- **What of this is checked:** the ripple of each kind of wave in 3D. In a box of
-  0.975 × 0.3 × 0.3 (27 to 58 cells per wavelength, to t = 0.4) eight waves of
-  amplitude 10⁻⁴ came in at once, each with its own (k_y, k_z): a fast, four
-  Alfvén, two slow and an entropy wave. Their ripples are 0.92 to 1.03 times those
-  of the theory, and that of the Alfvén wave in the plane is 0.001 of its
-  amplitude. Behind the front of `weak` the trapped waves steepen as fast as the
-  theory says, to 3 to 7% (`outlook.py --run weak`). No 3D run has gone on until
-  a wave breaks.
+- **What of this is checked:** the ripple of each kind of wave in 3D (run `space`,
+  `space.py`). In a box of 0.975 × 0.3 × 0.3 (27 to 58 cells per wavelength, to
+  t = 0.4) eight waves of amplitude 10⁻⁴ came in at once, each with its own
+  (k_y, k_z): a fast, four Alfvén, two slow and an entropy wave. Their ripples are
+  0.93 to 1.03 times those of the theory, and that of the Alfvén wave in the plane
+  is 0.001 of its amplitude. Behind the front of `weak` the trapped waves steepen
+  as fast as the theory says, to 3 to 7% (`outlook.py --run weak`). No 3D run has
+  gone on until a wave breaks.
 
 ## Checks
 
@@ -250,7 +250,7 @@ plane x–y (500 waves) or in space (2000). Medians of five draws:
   the front. In the snapshots of `strong` it is at x = 1.9, at t = 0.2 with
   0.885, 0.618 and 0.342 of its first strength on lines 1 to 3; the divergence
   cleaning, a diffusion with 2 c_h Δx, gives 0.887, 0.619 and 0.340. With it
-  (`fronts.Theory.displacement`, no free parameter) line 1 of `strong` differs
+  (`fronts.Theory.solve`, no free parameter) line 1 of `strong` differs
   from the linear theory by 0.003 (rms of k_y|ζ| over the rms amplitude, t = 0.1
   to 0.2), without it by 0.07. At t = 0.6 to 1.1 it still makes 3% of the ripple
   of line 1, and nothing on lines 3 to 8. Without it `fronts.Theory` is the sum
@@ -269,7 +269,8 @@ python fronts.py > results.txt    # the tables, and the figure ripple.png
 python check_seven.py             # the seven waves against the model
 python inflow.py ../output/shock_turbulence/weak
 python outlook.py > outlook.txt   # waves in space and of other kinds: 3 minutes on 6 cores
-./run_study.sh half               # weak at half the resolution
+./run_study.sh half space         # the checks: weak at half the resolution, a small 3D box
+python space.py > space.txt       # the ripple of each kind of wave in that box
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'`,
@@ -283,6 +284,8 @@ python outlook.py > outlook.txt   # waves in space and of other kinds: 3 minutes
 - `check_seven.py` holds `seven` and `alone` against the model of the
   expectations, ripple against ripple.
 - `inflow.py` compares the upstream plasma with the exact sum of the waves.
+- `space.py` holds the ripples of the eight waves of `space` against the linear
+  theory.
 - `outlook.py` has the linear theory for turbulence that has not run;
   `--run RUN` holds the trapped waves of a run against it.
 - `gpu_test/job.slurm` is a job for wICE that holds the turbulence on a GPU

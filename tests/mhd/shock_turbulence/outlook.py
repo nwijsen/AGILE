@@ -222,6 +222,8 @@ def against(name):
                     .reshape(len(t), len(DEPTHS) - 1, 8) for i in m])
     m, per = np.column_stack([m, 0 * m]), AMP / math.sqrt(np.sum(waves.amp**2) / 2)
     print(f'\n{name}, lines {m[0, 0]} to {m[-1, 0]} of the record, at ' + ' '.join(f'{x:g}' for x in DEPTHS[1:]) + ' behind the front')
+    if name == 'seven':
+        print('  ' + F.CHOSEN)
     for a in AZIMUTHS[2]:
         wave, dt = trapped(a), t[1] - t[0]
         rate, linear = (field(i, wave.steepens(i, t, f, False))[:, 0] for i, f in ((m, run), (lines, q)))          # (y, t, depths)

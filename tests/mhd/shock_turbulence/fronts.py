@@ -1,5 +1,6 @@
 """The ripple of a front that many waves hit, from the record of the front
-(<run>_front.dat), and the linear theory for it (README.md, "The ripple").
+(<run>_front.dat), and the linear theory for it (README.md, "What the runs
+showed").
 
 Everything is per line k_y = 2 pi m/L, m > 0, in the shock's own frame: a
 field is the real part of the sum over m of q_m(t, x_N) exp(i k_y y_N), so
@@ -11,7 +12,7 @@ distance behind the unperturbed front.
   linear    the linear response of the front (shock_waves.Response) to the
             field that arrives (Fronts.arrives), in one integral over the
             frequency per line for all its waves, with what the start of the
-            run leaves behind the front (Theory.displacement);
+            run leaves behind the front (Theory.solve);
   captured  the same for a front that is captured on the grid (Theory.ripple);
   switch-on the same for the exact sum of the waves as they start, undamped:
             the sum of the switch-on responses of all of them.
@@ -66,6 +67,8 @@ DAMP, DAMP_OF, POWER = 0.063, 9.828, 4.1
 # the run half
 FRONT = -0.344 - 0.189j, -0.312 + 0.085j
 GRID = 256                      # points along y
+CHOSEN = ('The phases of the seven waves were chosen (README.md): with random ones they break before the front in 28% of the\n'
+          '  draws, and the model of expect.py has 0.77 (0.70 to 0.84) of the linear ripple on lines 5 to 8, against 0.71')
 ORDER, PAST, LONGER = 24, 0.6, 0.25      # go_on: terms, the times it learns from, and how far it goes
 
 
@@ -113,40 +116,43 @@ class Line:
 
 
 class Theory:
-    """The linear response of the front at k_y to what arrives at it, with the
-    waves behind it damped at nu: at the frequencies of spec"""
+    """The linear response of the front at k_t = (k_y, k_z) to what arrives at
+    it, with the waves behind it damped at nu: at the frequencies of spec"""
 
-    def __init__(self, sol, ky, spec, nu=0.0):
-        self.front = sw.Front(sol, [ky, 0.0])
+    def __init__(self, sol, kt, spec, nu=0.0):
+        self.front = sw.Front(sol, kt)
         self.spec, self.nu, self.resp = spec, nu, sw.Response(self.front)
-        self.ax, self.ay = (sw.matrix(self.front.q1, sol.gamma, e) for e in ([1, 0, 0], [0, ky, 0]))
+        self.ax, self.ay = (sw.matrix(self.front.q1, sol.gamma, e) for e in ([1, 0, 0], [0, *self.front.kt]))
 
     def ripple(self, q, off=None):
         """The displacement for the field q (frequencies, 8) at the front, whose
         1/zeta_hat is off by off, for waves towards +y and -y (see FRONT)"""
         om, (sol, ky) = self.spec.om + 1j * self.nu, (self.front.sol, self.front.kt[0])
-        z = self.displacement(om, self.resp.rows(q @ self.resp.j1.T, q[:, 5]))
+        z = self.solve(om, q)[2]
         if off:
             free = sw.FreeRipple(sol, ky, 1.0, span=4.0)
             up = 0.5 * (1 + np.tanh(om.real / (em.WIDTH * ky * sol.u2)))
             z = z / (1 + (off[0] * up + off[1] * (1 - up)) * free.resp.solve(om, free._rhs(om))[2])
         return self.spec.back(z)
 
-    def displacement(self, om, rhs):
-        """That of Response.solve, but with a seventh mode behind the front. The
+    def solve(self, om, q):
+        """k_x and the amplitudes of what goes out behind the front, and the
+        displacement: Response.solve, but with a seventh mode there. The
         waves fill the upstream up to the front at t = 0, so B_x jumps there.
         Across a front that moves it is continuous, so the jump stays behind in
         the plasma, as a sheet of div B where the front started. The equations
         in conservation form have the force B div B, which the sheet balances:
         b = 2k/k^2 - B/(k.B), p = B^2/(k.B) and v = 0 per unit of k.b"""
-        r, q2, ky = self.resp, self.front.q2, self.front.kt[0]
-        b, k = q2[5:8], np.stack([(om - ky * q2[2]) / q2[1], np.full(len(om), ky), 0 * om], axis=1)
+        r, q2, (ky, kz) = self.resp, self.front.q2, self.front.kt
+        b, k = q2[5:8], np.stack([(om - ky * q2[2] - kz * q2[3]) / q2[1], np.full(len(om), ky), np.full(len(om), kz)], axis=1)
         sheet = np.zeros((len(om), 1, 8), dtype=complex)            # times k.B
         sheet[:, 0, 4], sheet[:, 0, 5:8] = b @ b, 2 * (k @ b / np.sum(k**2, axis=1))[:, None] * k - b
-        behind = np.concatenate([r.modes(om)[1], sheet], axis=1)
-        moved = r.rows(-1j * ky * r.dG + 1j * om[:, None] * r.dU, np.full(len(om), -1j * ky * r.dbt[0]))
+        kx, behind = r.modes(om)
+        kx, behind = np.concatenate([kx, k[:, :1]], axis=1), np.concatenate([behind, sheet], axis=1)
+        moved = r.rows(-1j * (ky * r.dG + kz * r.dH) + 1j * om[:, None] * r.dU, np.full(len(om), -1j * (self.front.kt @ r.dbt)))
         a = np.concatenate([r.rows(behind @ r.j2.T, behind[..., 5]), moved[:, None]], axis=1)
-        return np.linalg.solve(np.swapaxes(a, 1, 2), rhs[..., None])[:, 7, 0]
+        x = np.linalg.solve(np.swapaxes(a, 1, 2), r.rows(q @ r.j1.T, q[:, 5])[..., None])[..., 0]
+        return kx, x[:, :7, None] * behind, x[:, 7]
 
     def carry(self, q, d, line):
         """The function that gives, at any x_N, the transform of the upstream
@@ -237,7 +243,7 @@ class Fronts:
                 continue
             ky, line = 2 * math.pi * m / self.ly, Line(self.waves, sol, m, self.ly)
             r = rec.line(ky)
-            th = Theory(sol, ky, spec, DAMP * (m / self.ly / DAMP_OF)**POWER * (rec.dx * 640)**(POWER - 1))
+            th = Theory(sol, [ky, 0.0], spec, DAMP * (m / self.ly / DAMP_OF)**POWER * (rec.dx * 640)**(POWER - 1))
             x = b + np.arange(int(min(window * self.ly / m, (r.xn.shape[1] - r.nup - 2) * r.dx - b) / r.dx)) * r.dx
             # the field ahead of the front, the mass deficit around it and the field behind it, one after the other
             cum = r.at(-np.cumsum(r.q[1][..., 0], axis=1) * r.dx, np.array([b, -d]) - 0.5 * r.dx)
@@ -350,8 +356,7 @@ def report(f, rundir):
     scale, t = scales(f.sol), f.rec.t
     print(f'\n{f.name}: {len(f.waves.amp)} waves, rms amplitude {f.amp:.4g}, to t = {t[-1]:.3f}')
     if f.name == 'seven':
-        print('  Their phases were chosen (README.md): with random ones they break before the front in 28% of the draws, and the\n'
-              '  model of expect.py has 0.77 (0.70 to 0.84) of the linear ripple on lines 5 to 8, against 0.71 for these')
+        print('  ' + CHOSEN)
     print(f'\n  The waves {D} cells ahead of the front, t = {SPAN[0]} to {SPAN[1]}\n')
     row('line k_y L/2 pi', lines[:f.lines[-1] + 1])
     energy = lambda v: np.sum(np.abs(v / scale)**2, axis=-1)                                               # noqa: E731
@@ -437,7 +442,7 @@ def figure(runs, path):
                          'axes.grid': True, 'axes.axisbelow': True, 'grid.color': '#ebebeb', 'grid.linewidth': 0.8})
     fig, axes = plt.subplots(1, 3, figsize=(13.5, 4.3), constrained_layout=True)
     label = dict(strong='strong, rms 0.01', weak='weak, rms $10^{-4}$', seven='all seven, rms 0.01', alone='the shortest alone, over the same 0.01')
-    for ax, names, title in ((axes[0], ('strong', 'weak'), 'Turbulence: 500 waves'), (axes[1], ('seven', 'alone'), 'Seven critical waves, phases chosen')):
+    for ax, names, title in ((axes[0], ('strong', 'weak'), 'Turbulence: 500 waves'), (axes[1], ('seven', 'alone'), 'Seven critical waves, phases chosen\n(28% of random sets break before the front)')):
         for i, name in enumerate(n for n in names if n in runs):
             f = runs[name]
             m, k = f.lines + (i - 0.5) * 0.16, f.lines - 1
