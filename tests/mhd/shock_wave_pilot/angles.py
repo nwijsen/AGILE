@@ -46,6 +46,8 @@ from ceiling import OUTDIR, POWER, sw
 
 NH = 24                         # harmonics of the strong wave
 NQ = 4                          # and those in the front's own terms
+DETUNED = 0.5                   # partners this far from their cut-off frequency, over it, have no part in the front's own terms,
+                                # which are those of waves near the cut-off
 SPAN = 0.6, 1.1                 # the times of the means, as in pairs.py
 
 
@@ -205,20 +207,19 @@ class Bulk:
         """The field that the waves a and b make together at the front, and the rate at which they drive the trapped wave of
         partner where they are near it, which is then left out of the field. Left out too is what the waves that leave
         the front, but for the trapped one, make up for: it does not move the front, and diverges where a and b are of one family"""
-        s, k, om = self.source(a, b), a[0] + b[0], a[2] + b[2]
-        if abs(k[0] - partner.kc) > near:
-            ax = self.side.ax
-            root, v = np.linalg.eig(np.linalg.solve(ax, om * np.eye(8) - sw.matrix(self.q0, self.gamma, [0, *k[1:]])))
-            g = np.linalg.solve(v, np.linalg.solve(ax, s).astype(complex))
-            keep = np.argsort(np.abs(root - partner.kc))[:2]            # the trapped wave and that which comes back
-            return v[:, keep] @ (g[keep] / (1j * (k[0] - root[keep]))), 0.0
+        s, k, om = self.source(a, b), a[0] + b[0], (a[2] + b[2]) * (1 + 1e-7j)
+        ax = self.side.ax
+        root, v = np.linalg.eig(np.linalg.solve(ax, om * np.eye(8) - sw.matrix(self.q0, self.gamma, [0, *k[1:]])))
+        g = np.linalg.solve(v, np.linalg.solve(ax, s).astype(complex))
+        off = (om - root * self.q0[1] - k[1:] @ self.q0[2:4])**2 / (root**2 + k[1:] @ k[1:]) / partner.speed2(root) - 1
+        keep = np.argsort(np.abs(off))[:2]                              # the trapped wave and that which comes back, both fast
+        field = v[:, keep] @ (g[keep] / (1j * (k[0] - root[keep])))
+        if min(abs(k[0] - partner.kc), *np.abs(k[0] - root[keep])) > near:
+            return field, 0.0
         w, r = self.modes(k)
-        x = np.linalg.solve(r, s)
         j = int(np.argmin(np.abs(w - partner.free(k[0]))))
-        off = np.arange(8) != j
-        rate, x[j] = x[j] * (r[:, j] @ partner.r) / (partner.r @ partner.r), 0
-        x[off] /= 1j * (w - om)[off]
-        return r @ x, rate
+        x = np.linalg.solve(r, s)[j]
+        return field - r[:, j] * x / (1j * (w[j] - om)), x * (r[:, j] @ partner.r) / (partner.r @ partner.r)
 
 
 class Weak:
@@ -298,7 +299,8 @@ class Weak:
         for i in np.nonzero(np.abs(self.a).max(axis=1) > 1e-5)[0]:
             z_lin[i], w_lin[i] = parts[i].driven(self.inc[i], t, self.a[i], x)
         self.z_lin = z_lin
-        few = np.nonzero(np.abs(self.along + p) <= NQ + 1e-9)[0] if st.own else np.zeros(0, dtype=int)
+        close = np.array([abs(w.omega - w.wc) < DETUNED * abs(w.wc) for w in parts])
+        few = np.nonzero((np.abs(self.along + p) <= NQ + 1e-9) & close)[0] if st.own else np.zeros(0, dtype=int)
         # the front's answers to hats of width dt, by lag
         dw, sigma = 2 * math.pi / (2.5 * t[-1]), 14.0 / (2.5 * t[-1])
         m = int(2 * math.pi / dt / dw)
@@ -323,7 +325,10 @@ class Weak:
         carrier = np.array([np.exp(1j * w.kc * x) for w in parts])
         edge = 0.5 * (1 - np.tanh((np.abs(X) / x[-1] - 0.86) / 0.04))
         ks = np.array([lin.kc, *st.kt])
-        loss = lin.damp * (np.array([np.linalg.norm(w.k) for w in parts]) / np.linalg.norm(ks))[:, None]**ringing.FRONT
+        # the weak wave is damped as it is alone, and its partners from there on as a front (ceiling.Linear)
+        own = np.linalg.norm(parts[self.zero].k)
+        loss = c.damping(self.inter, st.cells) * (np.array([np.linalg.norm(w.k) for w in parts]) / own)[:, None]**ringing.FRONT
+        part = -np.expm1(-dt * loss) / loss                             # dt, but for the damping during the step
         # the strong wave's harmonics couple the partners
         down, rs = Bulk(st.front.so.down), unit(lin.inter.q2, lin.gamma, ks, lin.s)
         R = np.zeros((n, n), dtype=complex)
@@ -376,7 +381,7 @@ class Weak:
             freed, push = propagate(u) * np.exp(-dt * loss), propagate(f0)
             f1, zj, w0 = None, z[:, j - 1] + z_lin[:, j] - z_lin[:, j - 1], w[:, 0] if j > 1 else w_lin[:, 1, 0]
             for _ in range(3):
-                u = (freed + dt * (push if f1 is None else 0.5 * (push + f1))) * edge
+                u = (freed + part * (push if f1 is None else 0.5 * (push + f1))) * edge
                 at_front[:, j, 0] = u[:, nx]
                 if st.own:
                     at_front[few, j, 1:] = terms(zj, w0, j)[few]
@@ -500,7 +505,8 @@ def one(job):
     w = Weak(Strong(par, cells, own), n, k, phase)
     m = w.means()
     return dict(arrives=m.arrives, linear=m.linear, slope=m.slope, share=m.share, t=w.t, curve=w.slope, line=w.linear(),
-                azimuth=math.degrees(math.atan2(w.kt[1], w.kt[0])), z=w.z[w.zero], mirror=w.mirror is not None)
+                azimuth=math.degrees(math.atan2(w.kt[1], w.kt[0])), kt=np.linalg.norm(w.kt), period=2 * math.pi / abs(w.omega),
+                full=w.z[w.zero] + (0 if w.mirror is None else w.z[w.mirror].conj()))
 
 
 CHECKS = {'a, 64 cells': ('wall_pair_a', 64, 0.37), 'a, 128 cells': ('wice_pair_a_n128', 128, 0.34),
