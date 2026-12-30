@@ -845,6 +845,7 @@ python make_wice6.py                      # par files and jobs
 python predict_angles.py --workers 7      # before the runs: wice6/predictions.txt and .json, read-only
 python make_wice6.py --test               # the par file of the GPU test, for a CPU; then --refs thins its record
 wice6/submit_all.sh                       # on wICE: the GPU test, and the runs if it passes
+python check_angles.py                    # the runs: angles.txt and angles.png in the output folder
 ```
 
 `angles.py` is `ceiling.py`'s model with k_z. The weak wave is a linear
@@ -853,8 +854,9 @@ k_y differs by whole multiples of its own. Each has its own dispersion relation
 and its own answer of the front, so their mismatch sets the width. It gives
 `ceiling.py`'s slopes for A to 2%, and shares of 1.00 to 1.01 for D and E.
 
-The prediction, with the front's own terms in brackets. δ is the mismatch
-ω_c(k_1) + ω_c(k_2) − ω_c(k_1 + k_2), and t_1 is when the strong wave breaks:
+The prediction, made with the code of commit `e0fa3246`, with the front's own
+terms in brackets. δ is the mismatch ω_c(k_1) + ω_c(k_2) − ω_c(k_1 + k_2), and
+t_1 is when the strong wave breaks:
 
 | azimuth | 0° | 7.6° | 14.9° | 21.8° | 28.1° | 33.7° |
 |---|---|---|---|---|---|---|
@@ -867,3 +869,28 @@ The prediction, with the front's own terms in brackets. δ is the mismatch
   azimuth a phase is a shift along z.
 - The cells are twice as long in z. By the size of the scheme's damping that takes
   12% off the ripple at 33.7°, 5% at 28.1° and 2% at 21.8°, in both runs.
+
+### What the runs showed
+
+Both ran on Hortense (9552 steps in 96 minutes, 3.3·10⁵ cell updates per process
+and second). Means over t = 0.6 to 1.1:
+
+| azimuth | 0° | 7.6° | 14.9° | 21.8° | 28.1° | 33.7° |
+|---|---|---|---|---|---|---|
+| share | 0.370 | 0.444 | 0.656 | 0.829 | 0.907 | 0.920 |
+| model | 0.42 (0.33) | 0.49 (0.42) | 0.70 (0.67) | 0.86 (0.84) | 0.91 (0.89) | 0.94 (0.94) |
+| control | 1.025 | 1.024 | 1.031 | 1.037 | 1.027 | 1.021 |
+
+- **The share is halfway to 1 at 16.1°**, or at 16.8° over the control's shares.
+  Every share lies between the model's two or up to 0.02 below them.
+- **In time** the wave along the strong one goes from 0.97 of its linear ripple at
+  t = 0.15 to 0.3 through 0.58 at 0.45 to 0.6 to 0.34 at 0.75 to 0.9; the one at
+  14.9° stays at 0.63 to 0.73 from t = 0.45, and those from 28° on at 0.88 or more.
+- **The strong wave has the ceiling that it has alone**: a slope of 2.226, that of
+  the 2D run (`wall_ac_hlld_blend_t12`) to 0.2% at all times.
+- **The long cells along z cost nothing**: the control has 1.021 at 33.7° and 1.025
+  at 0°, not the 12% less that the size of the damping gave.
+- **The reading** is good to 0.03 to 0.06 in the share. With the method of
+  `shock_turbulence/box.py`, which also has the strong wave's density behind the
+  front, the weak waves have 0.43, 0.50, 0.69, 0.86, 0.95 and 0.98, and are halfway
+  at 15.9°.

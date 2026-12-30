@@ -78,14 +78,15 @@ def mean(t, v, span=SPAN):
 
 class Fronts:
     """The front of a run with two waves, from its record: at the times t, per wave (0, 1) its complex displacement z over
-    wave_amp, its slope, and what of the wave arrives, a. mixed: {combination of the waves (MIXES): its displacement}"""
+    wave_amp, its slope, and what of the wave arrives, a. mixed: {combination of the waves (MIXES): its displacement}.
+    Of a run with more waves (wice6): its first and the given second one, from its record if that has been read"""
 
-    def __init__(self, rundir):
+    def __init__(self, rundir, second=1, record=None):
         par = sw.read_par([os.path.join(rundir, 'run.par')])
-        rec = Record(rundir)
+        rec = record or Record(rundir)
         sol, dt = rec.sol, float(par['usr_list']['front_dt'])
         self.name, self.sol, self.cells, self.record = rec.name, sol, round(0.1 / rec.dx), rec
-        self.waves = [sw.IncidentWave(sol, par, n) for n in (0, 1)]
+        self.waves = [sw.IncidentWave(sol, par, n) for n in (0, second)]
         self.inter = [sw.Interaction(sol, w) for w in self.waves]
         self.period = [2 * math.pi / abs(i.omega_n) for i in self.inter]
         end, band = int(rec.t[-1] / dt + 1e-6) + 1, 4 * max(abs(i.omega_n) for i in self.inter)

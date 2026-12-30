@@ -25,5 +25,7 @@ weak waves and at the doubles, sums and differences, over the largest of the wea
 To read them, run.par, run.out, <run>.log and <run>_front.dat of each run are enough (1.8 GB in all), in OUTDIR/<run>/.
 The snapshots can stay on the scratch.
 
+The two runs were made on the CPUs of Hortense instead, with these par files: 500 processes with 2 blocks each, 96 minutes.
+
 Predictions, made before the runs: predictions.txt (read-only), SHA-1 44a781fd3366376cea1073b2a0ccfc95c9fa3b3b,
 with its numbers in predictions.json, SHA-1 4fd031c63c6a112a10e4c9d3e9f1ae3f1139b599.
