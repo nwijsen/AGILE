@@ -1,0 +1,180 @@
+Expectations for many critical waves in front of the shock (README.md, "Many critical waves"): fan, crowd and round with their
+linear twins fan_weak and round_weak, the box at 32 cells per 0.1 on Hortense. Written 2026-12-31 00:29, before any of them has run.
+Seen before: all runs of shock_wave_pilot, and here the runs in the plane and those of isotropic turbulence in space; of these waves
+only crowd on a slab of 96 cells along x to t = 0.02, which tested turb_file, and 40 steps of crowd on Hortense, which timed it.
+Analysis: crowd.py (git blob fef3ec2cd015f4d77545227878bf0ae59e36c887); waves: critical.py
+(87e2de4490be562fd9cdc148da08ebd60a45d2e9); par files: make_runs.py
+(4604c5a67a403a3c7371a8a661a97210a4c792bc).
+expectations_crowd.json has the numbers that crowd.py prints next to those of a run. The programs behind them, and what they print,
+are in ../output/shock_turbulence/expect3d/crowd/. The runs at 16 cells per 0.1 have a file of their own.
+
+theta_Bn = 45, M_A = 3, L = 0.85 along y and z, the front from x = 1.9 to 0.19 at t = 1.2; 800 x 272 x 272 cells. One wave towards
+every line (m_y, m_z) with 1.5 <= |m| < 8.5, |m| = |k_t| L/2 pi, at the critical angle of its azimuth and with an amplitude that goes
+as |m|^(-5/6):
+
+  fan                     the 21 waves within 16 degrees of +y                            rms 0.01
+  crowd                   all 216: those of fan as they are there, the others as strong   rms 0.0330
+  round                   all 216, each 0.303 of what it is in crowd                      rms 0.01
+  fan_weak, round_weak    the linear twins: of fan, and of round and crowd                rms 1e-4
+
+The phases are the first that numpy's default_rng(3) gives, for each wave the same in all runs. They were not chosen, and seed 3 stays
+whatever section 4 shows. No pass or fail: what comes out is given as deviations from the numbers below.
+
+THE QUESTION. Critical waves that run the same way along the front share one ceiling (seven, phases chosen), and two that run 16
+degrees apart are halfway free of each other (wice6). So a critical wave should be held down by those that run within about 16 degrees
+of it, however many there are in other directions. The 21 waves of fan are in all three runs. The share that they keep of their linear
+ripple, t = 0.6 to 1.1:
+
+                                                              rings 2 to 4              rings 5 to 8
+                                                           fan   crowd   round       fan   crowd   round
+  expected (2)                                           0.894   0.844   0.983     0.787   0.709   0.921
+  the same on a coarser grid (3)                         0.893   0.841   0.983     0.805   0.728   0.928
+  if only the strength around its direction counted              0.893   0.992             0.805   0.956
+  if the strength of all critical waves together counted         0.679   0.893             0.661   0.805
+
+By the first answer crowd is as fan, and round as a fan at 0.303 of the amplitude; by the second round is as fan, and crowd as a fan
+at 3.3 times the amplitude (both on the coarser grid). round should be 0.9 (rings 2 to 4) and 0.8 (5 to 8) of the way from the second
+answer to the first, crowd 0.8 and 0.5: waves 20 or 30 degrees away still count a little. So round against fan is the sharper test. It
+does not need the forecast either, for fan is the second answer. crowd is below fan because the outer waves of fan have neighbours
+on one side only: in a fan of 32 degrees (39 waves, each as strong) the 21 have 0.860 and 0.758, about halfway between the two.
+
+1. HOW THE RUNS ARE READ (crowd.py). Per wave, over a span of the times: k_t |zeta| of its line, told apart from the wave the other
+way by the frequency, per unit of rms amplitude and over the same of its linear twin, the same waves on the same cells at rms 1e-4,
+so that what the scheme does to a linear wave drops out. For the waves of a group, rms:
+  size      the ripple
+  arrives   the linear ripple of a captured front for what arrives: what the waves lost or gained on their way in
+  share     the one over the other: below 1 the ripple levels off
+
+2. THE BOX.
+
+  share, |m|                        2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.003  0.939  0.800  0.839  0.835  0.719  0.708     0.894    0.787
+  crowd, those of fan           0.992  0.833  0.749  0.770  0.758  0.579  0.703     0.844    0.709
+  crowd, all                    0.921  0.817  0.762  0.784  0.679  0.713  0.737     0.828    0.727
+  round, those of fan           1.035  0.999  0.947  0.926  0.970  0.889  0.904     0.983    0.921
+  round, all                    0.999  0.964  0.946  0.952  0.916  0.941  0.942     0.967    0.937
+
+  size, |m|                         2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.032  0.910  0.773  0.854  0.883  0.626  0.573     0.880    0.742
+  crowd, those of fan           0.981  0.838  0.700  0.705  0.739  0.475  0.538     0.815    0.618
+  crowd, all                    0.904  0.772  0.706  0.725  0.611  0.638  0.628     0.785    0.651
+  round, those of fan           1.036  1.007  0.940  0.916  0.978  0.863  0.858     0.981    0.902
+  round, all                    0.998  0.956  0.936  0.944  0.910  0.941  0.927     0.959    0.930
+
+  arrives, |m|                      2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.028  0.970  0.966  1.017  1.057  0.870  0.809     0.984    0.942
+  crowd, those of fan           0.989  1.006  0.935  0.916  0.975  0.821  0.765     0.966    0.871
+  crowd, all                    0.982  0.945  0.926  0.925  0.900  0.895  0.852     0.948    0.895
+  round, those of fan           1.001  1.008  0.993  0.989  1.009  0.971  0.949     0.998    0.980
+  round, all                    0.999  0.991  0.989  0.991  0.993  1.000  0.985     0.993    0.992
+
+  share, t = 0.20-0.40              2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.007  1.036  0.989  0.963  0.965  0.930  0.917     1.003    0.943
+  crowd, those of fan           0.986  1.052  0.921  0.913  0.868  0.867  0.873     0.963    0.879
+  crowd, all                    1.013  0.968  0.942  0.931  0.893  0.918  0.900     0.969    0.910
+  round, those of fan           1.001  1.021  0.985  0.986  0.971  0.976  0.969     0.996    0.975
+  round, all                    1.008  0.997  0.992  0.992  0.982  0.994  0.991     0.998    0.990
+           0.40-0.60                2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.014  1.014  0.928  0.908  0.926  0.839  0.838     0.970    0.881
+  crowd, those of fan           0.927  1.000  0.845  0.777  0.729  0.823  0.863     0.900    0.794
+  crowd, all                    0.974  0.914  0.883  0.874  0.779  0.855  0.804     0.919    0.827
+  round, those of fan           0.989  1.022  0.975  0.945  0.929  0.981  0.984     0.989    0.961
+  round, all                    1.003  0.993  0.983  0.982  0.959  0.987  0.968     0.991    0.973
+           0.60-0.80                2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.011  0.974  0.848  0.861  0.879  0.764  0.775     0.925    0.828
+  crowd, those of fan           0.945  0.969  0.735  0.794  0.826  0.663  0.791     0.852    0.770
+  crowd, all                    0.938  0.851  0.816  0.824  0.723  0.773  0.776     0.864    0.774
+  round, those of fan           1.000  1.047  0.939  0.932  0.983  0.946  0.955     0.979    0.953
+  round, all                    0.999  0.976  0.967  0.964  0.939  0.964  0.951     0.979    0.954
+           0.80-1.05                2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                           1.001  0.926  0.781  0.831  0.819  0.701  0.681     0.883    0.772
+  crowd, those of fan           1.006  0.793  0.744  0.791  0.734  0.539  0.649     0.838    0.692
+  crowd, all                    0.915  0.805  0.735  0.780  0.677  0.694  0.735     0.813    0.721
+  round, those of fan           1.046  0.987  0.943  0.933  0.966  0.858  0.870     0.982    0.907
+  round, all                    0.999  0.961  0.935  0.951  0.909  0.935  0.939     0.961    0.932
+
+  share, degrees from y          0-30    30-60    60-90    90-120  120-150  150-180 
+  crowd, all                    0.791    0.749    0.811    0.791    0.703    0.821  
+  round, all                    0.960    0.943    0.959    0.957    0.930    0.952
+
+In crowd every direction is held down, in round hardly any. A ceiling shows in time: the shares fall from the first window on, most on
+the short rings.
+
+3. OTHER STRENGTHS AND WIDTHS, at 8 cells per 0.1 along the front and 16 behind it instead of 12 and 24. Share of the 21 waves:
+
+                                                 2 to 4   5 to 8   5 to 8 in the four windows
+  fan                                             0.893    0.805   0.949  0.895  0.847  0.789
+  fan at 3.3 times the amplitude                  0.679    0.661   0.806  0.738  0.713  0.646
+  fan at 0.303 of the amplitude                   0.992    0.956   0.990  0.980  0.967  0.952
+  fan of 32 degrees, 39 waves as strong           0.860    0.758   0.901  0.842  0.806  0.746
+  crowd                                           0.841    0.728   0.887  0.815  0.793  0.709
+  round                                           0.983    0.928   0.976  0.964  0.958  0.914
+
+4. OTHER PHASES. fan and round with those of the seeds 1, 2, 4, 5 and 6, on the same coarser grid, over the twins of seed 3. Share of
+the 21 waves, mean and spread over the six seeds:
+
+  |m|                             2      3      4      5      6      7      8    2 to 4   5 to 8
+  fan                         0.894  0.844  0.808  0.798  0.806  0.793  0.756     0.844    0.794
+        spread                0.071  0.103  0.055  0.062  0.089  0.055  0.069     0.046    0.041
+  round                       0.972  0.964  0.959  0.952  0.946  0.928  0.939     0.965    0.943
+        spread                0.040  0.062  0.024  0.046  0.038  0.053  0.031     0.022    0.018
+  round, all waves            0.991  0.970  0.953  0.953  0.931  0.931  0.924     0.969    0.935
+        spread                0.006  0.012  0.017  0.035  0.021  0.021  0.028     0.009    0.009
+
+round less fan, seed by seed: 0.121 with a spread of 0.029 on the rings 2 to 4 and 0.149 with a spread of 0.036 on the rings 5 to 8.
+Seed 3 has 0.090 and 0.123: of the six the smallest on the former and the second smallest on the latter.
+
+5. HOW STEEP THE WAVES GET, by the linear theory; a wave breaks at sigma = 1.
+
+                       largest sigma on the way in, at t =              the trapped waves
+                       0.2    0.4    0.6    0.8    1.0    1.2           reach 1 at t =
+  fan                 0.38   0.73   1.18   0.98   0.66   0.31           0.25
+  crowd               1.02   1.50   1.95   1.64   1.30   0.66           0.15
+  round               0.31   0.46   0.59   0.50   0.39   0.20           0.37
+
+So waves of crowd, and around t = 0.6 a few of fan, break before they reach the front. The share is over what arrives.
+
+6. WHERE THE NUMBERS ARE FROM. front3d.f90 (expectations_steep3d.txt, 6), a solution of the same nonlinear equations with the front as
+an exact boundary, on 12 cells per 0.1 along the front and ahead of it and 24 behind it, with the damping of AGILE at 32 cells per
+0.1. Its output is read as crowd.py reads a run. Tried on runs with a ceiling, both read alike, share over the linear twins at t = 0.6
+to 1.1:
+  - wice6 (64 cells), the weak wave at 0 7.6 14.9 21.8 28.1 33.7 degrees from the strong one: 0.395 0.466 0.677 0.844 0.895 0.930, and
+    0.361 0.434 0.636 0.799 0.883 0.901 in AGILE;
+  - the seven waves in the plane (phases chosen) at 16 cells, lines 5 to 8 together: 0.961 at rms 0.003 and 0.849 at 0.01, and 0.958
+    and 0.81 in AGILE.
+
+7. HOW WELL THEY SHOULD HOLD. Where waves are held down the program was too high both times, by up to 0.05. So the runs should be
+below the tables rather than above them: by up to 0.05 on the rings 5 to 8 of fan and crowd, by 0.01 to 0.02 elsewhere. A finer grid
+goes the same way: from 8 and 16 to 12 and 24 cells the rings 5 to 8 went down by 0.02 in fan and crowd and by 0.007 in round; from
+12 to 16 cells per wavelength wice6 changed by 0.01. The shares of single waves changed by up to 0.09 with the grid. Against AGILE
+expect them to scatter by 0.05 about the shift of their ring in fan and crowd, and by 0.02 in round.
+
+8. COST. About 45 minutes on 5 nodes and 500 core-hours per run; 38 GB there, 8.2 GB to bring back.
+
+9. WAVE BY WAVE, share over t = 0.6 to 1.1:
+
+  m_y m_z   |m|  angle     fan   crowd   round
+     2   0  2.00    0.0   1.003   0.992   1.035
+     3   0  3.00    0.0   0.939   0.833   0.999
+     4   0  4.00    0.0   0.763   0.683   0.924
+     4  -1  4.12  -14.0   0.771   0.673   0.889
+     4   1  4.12   14.0   0.863   0.844   1.015
+     5   0  5.00    0.0   0.979   1.015   1.093
+     5  -1  5.10  -11.3   0.776   0.424   0.804
+     5   1  5.10   11.3   0.692   0.711   0.842
+     6   0  6.00    0.0   0.644   0.716   0.915
+     6  -1  6.08   -9.5   0.883   0.692   0.919
+     6   1  6.08    9.5   0.921   0.808   1.050
+     7   0  7.00    0.0   0.719   0.428   0.857
+     7  -1  7.07   -8.1   0.547   0.663   0.854
+     7   1  7.07    8.1   0.841   0.435   0.798
+     7  -2  7.28  -15.9   0.717   0.679   0.956
+     7   2  7.28   15.9   0.699   0.619   0.946
+     8   0  8.00    0.0   0.535   0.358   0.735
+     8  -1  8.06   -7.1   0.839   0.800   0.923
+     8   1  8.06    7.1   0.675   0.650   0.893
+     8  -2  8.25  -14.0   0.725   0.402   0.882
+     8   2  8.25   14.0   0.686   0.989   1.030
+  fan: 21 waves, share 0.772 on average, with a spread of 0.126
+  crowd: 216 waves, share 0.711 on average, with a spread of 0.219
+  round: 216 waves, share 0.931 on average, with a spread of 0.118

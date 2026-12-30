@@ -275,6 +275,19 @@ If the strength per direction counts, the waves of `fan` keep the same share of
 their linear ripple in `crowd`, and more in `round`. If that of all waves together
 counts, `round` is as `fan`, and `crowd` is lower.
 
+[`expectations_crowd.txt`](expectations_crowd.txt) has what they should show,
+written before any of them ran: the share of the 21 waves of `fan` at t = 0.6 to
+1.1, by |k_t|L/2π.
+
+| | `fan`: 2 to 4 | 5 to 8 | `crowd`: 2 to 4 | 5 to 8 | `round`: 2 to 4 | 5 to 8 |
+|---|---|---|---|---|---|---|
+| expected | 0.89 | 0.79 | 0.84 | 0.71 | 0.98 | 0.92 |
+| if only the strength around its direction counted | | | 0.89 | 0.81 | 0.99 | 0.96 |
+| if that of all waves together counted | | | 0.68 | 0.66 | 0.89 | 0.81 |
+
+With other phases `fan` changes by 0.05 and 0.04, `round` by 0.02 (rms over six
+seeds), and `round` less `fan` by 0.03 and 0.04.
+
 `critical.py` makes the waves: one towards every line (m_y, m_z) of the box with
 1.5 ≤ |m| < 8.5, |m| = |k_t|L/2π, at the critical angle of its own azimuth, so
 that each leaves a fast wave behind the front that stays there. The amplitude goes
@@ -405,6 +418,9 @@ python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each f
 python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
 ./run_study.sh seven_n16 seven_n16_weak   # what a ceiling looks like at that resolution: 3 minutes each
 python fronts.py seven_n16 seven_n16_weak
+python critical.py                        # the lists of critical waves that fan, crowd and round read
+./run_study.sh fan_n16 round_n16 fan_weak_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
+python crowd.py                           # what the waves of the runs that have ended keep of their linear ripple; crowd.png
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
@@ -425,6 +441,9 @@ python fronts.py seven_n16 seven_n16_weak
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line.
+- `crowd.py` reads `fan`, `crowd` and `round` wave by wave over their linear twins,
+  next to the expectations. It tells the two waves of a line, m and −m, apart by
+  their frequencies.
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
   per 0.1, `fan`, `crowd`, `round` and their twins and `strong3d`, and the test
   that goes before them: the turbulence on that machine against the same runs on a
