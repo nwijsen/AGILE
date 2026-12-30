@@ -425,8 +425,9 @@ python fronts.py seven_n16 seven_n16_weak
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line.
-- [`cluster/`](cluster/README.txt) has the jobs of `strong3d`, and the test that
-  goes before them: the turbulence on that machine against the same runs on a CPU
-  here, in 3D and on a GPU in 2D too (the record of the front to 10⁻⁶ of the
+- [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
+  per 0.1, `fan`, `crowd`, `round` and their twins and `strong3d`, and the test
+  that goes before them: the turbulence on that machine against the same runs on a
+  CPU here, in 3D and on a GPU in 2D too (the record of the front to 10⁻⁶ of the
   ripple's signal, the upstream digit by digit), and the time per step. The
   turbulence has not run on a GPU yet: all numbers here are from CPUs.

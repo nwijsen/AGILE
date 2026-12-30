@@ -1,0 +1,74 @@
+ ! many waves in front of the shock: round
+ &usr_list
+   theta_bn     = 45.0d0
+   mach_a       = 3.0d0
+   x_shock0     = 1.9d0
+   check_rh     = F
+   front_dt     = 0.0025d0
+   front_length = 0.3125d0
+   front_lines  = 12.0d0
+   turb_nmodes  = 216
+   turb_file    = 'critical_all.txt'
+   turb_dims    = 3
+   turb_amp     = 0.01d0
+ /
+
+ &filelist
+   base_filename    = 'round'
+   autoconvert      = F
+   snap_size_real   = 4
+ /
+
+ &savelist
+   itsave(1,1)      = 0
+   dtsave_log       = 0.025d0
+ /
+
+ &stoplist
+   time_max         = 1.2d0
+ /
+
+ &methodlist
+   time_stepper     = 'threestep'
+   flux_scheme      = 20*'hlld_blend'
+   limiter          = 20*'vanleer'
+   phys             = 'mhd'
+   ! the same bits as the defaults, twice as fast on a CPU
+   fv_face_flux     = 'shared'
+   fv_max_batch     = 1
+ /
+
+ &boundlist
+   specialboundary   = T
+   typeboundary_min1 = 8*'special'
+   typeboundary_max1 = 'symm','asymm','asymm','asymm','symm','symm','symm','symm'
+   typeboundary_min2 = 8*'periodic'
+   typeboundary_max2 = 8*'periodic'
+   typeboundary_min3 = 8*'periodic'
+   typeboundary_max3 = 8*'periodic'
+ /
+
+ &meshlist
+   max_blocks         = 64
+   refine_max_level   = 1
+   block_nx1          = 16
+   block_nx2          = 34
+   block_nx3          = 34
+   domain_nx1         = 800
+   domain_nx2         = 272
+   domain_nx3         = 272
+   xprobmin1          = 0.0d0
+   xprobmax1          = 2.5d0
+   xprobmin2          = 0.0d0
+   xprobmax2          = 0.85d0
+   xprobmin3          = 0.0d0
+   xprobmax3          = 0.85d0
+ /
+
+ &paramlist
+   courantpar       = 0.9d0
+ /
+
+ &mhd_list
+   mhd_gamma = 1.6666666666666667d0
+ /

@@ -36,7 +36,7 @@ IN 3D (cluster/README.txt), a box of L along y and z:
                 of strong3d: the same on a GPU as on a CPU? (cluster/)
 
     python make_runs.py [--out DIR] RUN ...     # writes DIR/<run>/run.par and prints the names
-    python make_runs.py --cluster               # writes the par files in cluster/: for one GPU, and for CPUs
+    python make_runs.py --cluster               # writes the par files in cluster/: for one GPU, and for CPUs (the critical waves: CPUs)
 """
 
 import argparse
@@ -240,10 +240,9 @@ def main():
     ap.add_argument('run', nargs='*')
     args = ap.parse_args()
     if args.cluster:
-        for run in CLUSTER:
-            for kind in ('gpu', 'cpu'):
-                with open(os.path.join(HERE, 'cluster', f'{run}_{kind}.par'), 'w') as f:
-                    f.write(par_text(run, gpu=kind == 'gpu'))
+        for run, kind in [(run, kind) for run in CLUSTER for kind in ('gpu', 'cpu')] + [(run, 'cpu') for run in CRITICAL]:
+            with open(os.path.join(HERE, 'cluster', f'{run}_{kind}.par'), 'w') as f:
+                f.write(par_text(run, gpu=kind == 'gpu'))
         return
     if not args.run or not set(args.run) <= {*RUNS, *CHECKS, *IN_3D}:
         ap.error('name one or more of the runs ' + ' '.join(RUNS + CHECKS + IN_3D))
