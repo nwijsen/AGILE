@@ -247,6 +247,24 @@ far the upstream plasma is from the sum of all waves. It stops, before the last
 output, if that is more than half of the sum or if the front is less than 24
 cells from the inflow (`check_rh = F` skips this).
 
+`turb_file` takes the waves from such a list instead of a draw:
+
+```fortran
+ &usr_list
+   turb_nmodes = 40                ! as many as the list has
+   turb_file   = 'waves.txt'       ! <base_filename>_turb.txt of a run, or a list of your own
+   turb_amp    = 1.0d-2            ! the amplitudes in the list are relative
+   turb_dims   = 3                 ! if a wave has a k_z
+ /
+```
+
+Of each line the first six numbers count: the kind (1 fast, 2 Alfven, 3 slow, 4
+entropy), k/2 pi along x, y and z, a and the phase in degrees at x = y = z = 0,
+t = 0; lines that start with # are comments. The run stops if a k_y or k_z does
+not fit the periodic box, if a wave has no eigenvector or cannot enter, or if the
+shortest has fewer than 16 cells. The list of a run, fed back, gives that run to
+the last digit (`turbulence_list.par`).
+
 Waves steepen on the way in, all of them together: for fast waves with
 |k|/2 pi from 1.8 to 10 the first break on their way over a distance of 1.9
 from `turb_amp` = 0.012 to 0.019 on, depending on the seed.
@@ -276,8 +294,10 @@ back, so put it far enough behind the shock for them to return late
 front to `<base_filename>_front.dat`: at the ripple's wave number and its
 double, or with waves in the inflow at the (k_y, k_z) of each wave and at
 their doubles, sums and differences; with turbulence at every k_y up to twice
-its largest, or with `turb_dims = 3` only at the (k_y, k_z) of its waves. It
-needs a uniform grid.
+its largest, or with `turb_dims = 3` only at the (k_y, k_z) of its waves.
+`front_lines = 12` adds all (k_y, k_z) with up to 12 wavelengths in the longer of
+the y and z extents, those without a wave included: 220 in a square, of at most
+512. The record needs a uniform grid.
 [`../shock_wave_pilot`](../shock_wave_pilot/README.md) follows ripples with it
 (`emission.py`, `pairs.py`).
 

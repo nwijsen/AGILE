@@ -57,17 +57,20 @@
 !> entropy wave counts with the sound speed as v_ph). See draw_turbulence for
 !> how the waves are drawn and why they are isotropic in a periodic box. They
 !> are listed in <base_filename>_turb.txt, without those of wave_mode;
-!> shock_waves.Turbulence rebuilds their sum from it. A GPU adds up all waves in
-!> every ghost cell of the inflow (add_turbulence): with OpenACC in parallel,
-!> with OpenMP offload the cells of a block take turns. The host, which also
-!> makes the initial state, first adds up those that share (k_y, k_z)
-!> (upstream_cells).
+!> shock_waves.Turbulence rebuilds their sum from it. With turb_file the waves
+!> come from such a list instead of a draw (read_turbulence): its families, wave
+!> vectors, phases and, up to a common factor that turb_amp sets, amplitudes.
+!> A GPU adds up all waves in every ghost cell of the inflow (add_turbulence):
+!> with OpenACC in parallel, with OpenMP offload the cells of a block take turns.
+!> The host, which also makes the initial state, first adds up those that share
+!> (k_y, k_z) (upstream_cells).
 !>
 !> ripple_amp and ripple_k displace the shock at t = 0 to x_shock0 +
 !> ripple_amp cos(2 pi ripple_k y): without a wave, a free ripple. The field
 !> bends with it, so that div B = 0 (ripple_field). front_dt > 0 writes the
 !> Fourier components of the plasma in a window that moves with the front to
-!> <base_filename>_front.dat (front_sample).
+!> <base_filename>_front.dat (front_sample): those of the waves, and with
+!> front_lines all up to a largest wave number.
 !>
 !> With check_rh (the default), check_shock compares the solution at
 !> time_max with the exact one: the shock position and the averages of the
@@ -145,6 +148,12 @@ module mod_usr
   !> they are drawn from
   integer :: turb_nmodes = 0
   integer :: turb_seed = 1
+  !> a list of turb_nmodes waves to take instead of a draw, as
+  !> <base_filename>_turb.txt has it: comments start with #, and of each line
+  !> the first six numbers count, the family (1 fast, 2 Alfven, 3 slow, 4
+  !> entropy), k/2 pi along x, y and z, a and the phase in degrees. turb_seed,
+  !> turb_kmin, turb_kmax, turb_slope and turb_mix then have no meaning
+  character(len=std_len) :: turb_file = ''
   !> their amplitude: the square root of the sum of a**2/2, a = |dv|/v_ph
   double precision :: turb_amp = 1.0d-2
   !> the range of |k|/2 pi and the exponent of the spectrum in it. The
@@ -166,6 +175,9 @@ module mod_usr
   double precision :: front_dt = 0.0d0
   !> how far behind the front the records reach (code units)
   double precision :: front_length = 0.6d0
+  !> record all (k_y, k_z) with up to this many wavelengths in the longer of
+  !> the y and z extents, with or without a wave (0: none but set_front_modes')
+  double precision :: front_lines = 0.0d0
 
   ! .. derived, code units, wall (= downstream rest) frame ..
   !> upstream state: density, pressure, field; the inflow velocity is
@@ -292,8 +304,8 @@ contains
        init_mode, x_shock0, shock_width, check_rh, rh_tol, write_profile, &
        wave_mode, wave_amp, wave_k, wave_dir, wave_phase, wave_front, &
        wave_width, wave_tol, turb_nmodes, turb_seed, turb_amp, turb_kmin, &
-       turb_kmax, turb_slope, turb_mix, turb_dims, ripple_amp, ripple_k, &
-       front_dt, front_length
+       turb_kmax, turb_slope, turb_mix, turb_dims, turb_file, ripple_amp, &
+       ripple_k, front_dt, front_length, front_lines
 
     wave_k      = 0.0d0
     wave_k(1,:) = 4.0d0
@@ -365,14 +377,14 @@ contains
 
     if (mype == 0) call print_shock(bmag, cs1, va1, r)
     call set_waves()
-    if (turb_nmodes /= 0) call set_turbulence()
+    if (turb_nmodes /= 0 .or. turb_file /= '') call set_turbulence()
 
     if (front_dt > 0.0d0) then
        if (refine_max_level > 1) &
           call mpistop('shock_wall: front_dt needs refine_max_level = 1')
        call set_front_modes()
-       if (nfront == 0) call mpistop('shock_wall: front_dt needs ripple_k, &
-          &turbulence or a wave with wave_k(2:3)')
+       if (nfront == 0) call mpistop('shock_wall: front_dt needs front_lines, &
+          &ripple_k, turbulence or a wave with wave_k(2:3)')
     end if
 
     ${GPU_UPDATE_DEVICE('rho1, p1, vin, vy2, bx, by1')}$
@@ -749,8 +761,8 @@ contains
 
   end subroutine print_wave
 
-  !> Check the parameters of the turbulence, draw its waves on the first rank
-  !> and send them to the others
+  !> Check the parameters of the turbulence, draw or read its waves on the first
+  !> rank and send them to the others
   subroutine set_turbulence()
     use mod_comm_lib, only: mpistop
     double precision :: lbox(3), dx(3), cells
@@ -764,27 +776,30 @@ contains
        call mpistop('shock_wall: turb_dims must be 2 or 3')
     if (.not. turb_amp > 0.0d0) call mpistop('shock_wall: turb_amp must be &
        &positive; turb_nmodes = 0 switches the turbulence off')
-    if (.not. (turb_kmin > 0.0d0 .and. turb_kmax > turb_kmin)) &
-       call mpistop('shock_wall: turbulence needs 0 < turb_kmin < turb_kmax')
-    if (any(turb_mix < 0.0d0) .or. count(turb_mix > 0.0d0) == 0 .or. &
-       count(turb_mix > 0.0d0) > turb_nmodes) call mpistop('shock_wall: &
-       &turb_mix needs shares >= 0, and a wave for each that is not 0')
-    cells = 1.0d0/(turb_kmax*maxval(dx(1:turb_dims)))
-    if (cells < 16.0d0*(1.0d0 - 1.0d-12)) then
-       if (mype == 0) write(unitterm,'(a,f6.2,a)') ' shock_wall: a wavelength &
-          &1/turb_kmax has', cells, ' cells'
-       call mpistop('shock_wall: turb_kmax leaves fewer than 16 cells per &
-          &wavelength')
+    if (turb_file == '') then
+       if (.not. (turb_kmin > 0.0d0 .and. turb_kmax > turb_kmin)) &
+          call mpistop('shock_wall: turbulence needs 0 < turb_kmin < turb_kmax')
+       if (any(turb_mix < 0.0d0) .or. count(turb_mix > 0.0d0) == 0 .or. &
+          count(turb_mix > 0.0d0) > turb_nmodes) call mpistop('shock_wall: &
+          &turb_mix needs shares >= 0, and a wave for each that is not 0')
+       cells = 1.0d0/(turb_kmax*maxval(dx(1:turb_dims)))
+       if (cells < 16.0d0*(1.0d0 - 1.0d-12)) then
+          if (mype == 0) write(unitterm,'(a,f6.2,a)') ' shock_wall: a wavelength &
+             &1/turb_kmax has', cells, ' cells'
+          call mpistop('shock_wall: turb_kmax leaves fewer than 16 cells per &
+             &wavelength')
+       end if
+       if (turb_kmin*minval(lbox(2:turb_dims)) < 1.0d0 - 1.0d-12) call &
+          mpistop('shock_wall: a wavelength 1/turb_kmin must fit in the periodic &
+          &y extent, and in z with turb_dims = 3')
     end if
-    if (turb_kmin*minval(lbox(2:turb_dims)) < 1.0d0 - 1.0d-12) call &
-       mpistop('shock_wall: a wavelength 1/turb_kmin must fit in the periodic &
-       &y extent, and in z with turb_dims = 3')
 
-    if (mype == 0) call draw_turbulence(lbox)
+    if (mype == 0) call turbulence_waves(lbox, maxval(dx(1:turb_dims)))
     call MPI_BCAST(nturb, 1, MPI_INTEGER, 0, icomm, ierrmpi)
     ! all ranks stop: on GPUs mpistop ends only the rank that calls it
     if (nturb < 0) call mpistop('shock_wall: a wave of the turbulence cannot &
-       &enter, or no wave of a family in turb_mix propagates')
+       &enter, no wave of a family in turb_mix propagates, or turb_file cannot &
+       &be used')
     call MPI_BCAST(turb_dq, size(turb_dq), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
     call MPI_BCAST(turb_kvec, size(turb_kvec), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
     call MPI_BCAST(turb_omega, size(turb_omega), MPI_DOUBLE_PRECISION, 0, icomm, ierrmpi)
@@ -795,124 +810,33 @@ contains
 
   end subroutine set_turbulence
 
-  !> Draw the waves of the turbulence and list them in
-  !> <base_filename>_turb.txt; nturb = -1 if one of them cannot enter or a
-  !> family has none.
-  !>
-  !> The random numbers come from a generator of our own (uniform), so that
-  !> turb_seed gives the same waves on every machine. Each family in turb_mix
-  !> has its own draw, of equal numbers of waves:
-  !>
-  !> - |k|: one in each of equal steps of ln |k| from turb_kmin to turb_kmax,
-  !>   at random in it. With a ~ |k|**((turb_slope + 1)/2) the sum of a**2 per
-  !>   unit of |k| goes as |k|**turb_slope, on average over the seeds in
-  !>   every step.
-  !> - direction: a sequence that fills the circle, or the sphere, evenly,
-  !>   turned by a random angle: multiples of the golden ratio, or of the pair
-  !>   of numbers that does the same in the plane. The phase of a wave moves
-  !>   along +k; the opposite direction is as likely.
-  !> - k_y and k_z then move to the nearest values m/L that fit the periodic
-  !>   box. k_x stays, so the inflow does not repeat. A line k_y = m/L, the
-  !>   one at 0 included, so gets at every k_x what the isotropic spectrum
-  !>   holds in the strip of width 1/L around it, and sums over the waves
-  !>   are the integrals over the isotropic spectrum by the midpoint rule.
-  !>   |k| can end up to 1/(2L) below turb_kmin, with turb_dims = 3 up to
-  !>   1/(sqrt(2) L) (hence turb_kmin >= 1/L). A wave that would end above
-  !>   turb_kmax goes to the next line inwards, which matters in narrow bands
-  !>   and for the outermost line: with turb_dims = 2 that gets about 0.9 of
-  !>   its strip if turb_kmax L lies half-way between two whole numbers, and
-  !>   nothing if turb_kmax L is one.
-  !>
-  !> It is a, and not the energy, that is isotropic: v_ph varies with the
-  !> direction. A wave with k along B or normal to it may have no eigenvector
-  !> of its family to round-off (checked_eigenmode): its k_x is shifted by
-  !> 0.001 |k|. If that does not help, as for Alfven and slow waves with k_y
-  !> = 0 at theta_bn = 90, which stand still, the wave is left out before the
-  !> amplitudes are scaled to turb_mix and turb_amp. Every wave must be
-  !> able to enter: the group velocity along x must be positive.
-  subroutine draw_turbulence(lbox)
-    double precision, intent(in) :: lbox(3)
+  !> The waves of the turbulence, drawn (draw_turbulence) or from turb_file
+  !> (read_turbulence), scaled to turb_amp. They are listed in
+  !> <base_filename>_turb.txt. nturb = -1 if they cannot be used; what is wrong
+  !> has been printed then
+  subroutine turbulence_waves(lbox, dx)
+    !> the size of the box, and the largest of a cell in the directions of k
+    double precision, intent(in) :: lbox(3), dx
     ! .. local ..
     character(len=7), parameter :: family(4) = ['fast   ', 'alfven ', 'slow   ', &
                                                 'entropy']
-    double precision, parameter :: golden = 0.6180339887498949d0
-    double precision, parameter :: pair(2) = [0.7548776662466927d0, &
-                                              0.5698402909980532d0]
     double precision, dimension(nturb_max) :: a, vph, vgx, phase
-    double precision :: k(3,nturb_max), kn(3), kv(3), kmag, turn(2), az, mu, u
-    double precision :: c, dq(8), res, share(4)
-    integer          :: fam(nturb_max), n, n0, nf, nleft, f, i, attempt, unit
-    integer(i8)      :: gen(6)
+    double precision :: k(3,nturb_max), kv(3), c, dq(8), res, share(4), factor
+    integer          :: fam(nturb_max), n, nleft, f, i, unit
 
-    call start_uniform(turb_seed, gen)
     n     = 0
     nleft = 0
-    do f = 1, 4
-       if (.not. turb_mix(f) > 0.0d0) cycle
-       ! the first families take the waves that are over
-       nf = turb_nmodes/count(turb_mix > 0.0d0)
-       if (count(turb_mix(1:f) > 0.0d0) <= mod(turb_nmodes, &
-          count(turb_mix > 0.0d0))) nf = nf + 1
-       n0 = n
-       turn(1) = uniform(gen)
-       turn(2) = uniform(gen)
-       do i = 1, nf
-          u    = uniform(gen)
-          kmag = turb_kmin*(turb_kmax/turb_kmin)**((dble(i-1) + u)/dble(nf))
-          u    = uniform(gen)
-          if (turb_dims == 2) then
-             az = 2.0d0*dpi*turn(1)
-             kn = kmag*[cos(az), sin(az), 0.0d0]
-             turn(1) = modulo(turn(1) + golden, 1.0d0)
-          else
-             mu = 1.0d0 - 2.0d0*turn(1)
-             az = 2.0d0*dpi*turn(2)
-             kn = kmag*[mu, sqrt(1.0d0 - mu**2)*cos(az), sqrt(1.0d0 - mu**2)*sin(az)]
-             turn = modulo(turn + pair, 1.0d0)
-          end if
-          call fit_box(kn)
-
-          do attempt = 1, 4
-             kv = 2.0d0*dpi*kn
-             call checked_eigenmode(family(f), kv, 1, c, dq, res)
-             if (res <= res_max) exit
-             kn(1) = kn(1) - sign(1.0d-3*kmag, kn(1))
-          end do
-          if (.not. res <= res_max) then
-             nleft = nleft + 1
-             cycle
-          end if
-
-          n = n + 1
-          fam(n)         = f
-          k(:,n)         = kn
-          a(n)           = kmag**(0.5d0*(turb_slope + 1.0d0))
-          phase(n)       = 360.0d0*u
-          vph(n)         = merge(sqrt(mhd_gamma*p1/rho1), c, f == 4)
-          vgx(n)         = group_velocity_x(family(f), kv, 1)
-          turb_kvec(:,n) = kv
-          turb_omega(n)  = dot_product(kv, [vin, -vy2, 0.0d0]) + c*norm2(kv)
-          turb_phi(n)    = phase(n)*dpi/180.0d0
-          turb_dq(:,n)   = dq
-          if (.not. vgx(n) > 0.0d0) then
-             write(unitterm,'(3a,3f10.4,a,es12.4)') ' shock_wall: the ', &
-                trim(family(f)), ' wave with k/2 pi =', kn, ' has the group &
-                &velocity along x', vgx(n)
-             nturb = -1
-             return
-          end if
-       end do
-       if (n == n0) then
-          write(unitterm,'(3a)') ' shock_wall: no ', trim(family(f)), &
-             ' wave of the turbulence propagates'
-          nturb = -1
-          return
-       end if
-       ! this family's share of the energy
-       a(n0+1:n) = a(n0+1:n)*sqrt(turb_mix(f)/sum((a(n0+1:n)*vph(n0+1:n))**2))
-    end do
-    nturb = n
-    a(1:n) = a(1:n)*(turb_amp/sqrt(0.5d0*sum(a(1:n)**2)))
+    if (turb_file == '') then
+       call draw_turbulence()
+    else
+       call read_turbulence()
+    end if
+    if (nturb < 0) return
+    nturb  = n
+    factor = turb_amp/sqrt(0.5d0*sum(a(1:n)**2))
+    ! the list of a run gives back its amplitudes to the last digit
+    if (turb_file /= '' .and. abs(factor - 1.0d0) < 1.0d-12) factor = 1.0d0
+    a(1:n) = a(1:n)*factor
     do i = 1, n
        turb_dq(:,i) = a(i)*turb_dq(:,i)
     end do
@@ -929,6 +853,7 @@ contains
        by1, 0.0d0, mhd_gamma
     write(unit,'(a)') '# family (1 fast, 2 alfven, 3 slow, 4 entropy) kx ky kz &
        &a phase(deg) v_ph v_gx omega drho dv1 dv2 dv3 dp db1 db2 db3'
+    if (turb_file /= '') write(unit,'(2a)') '# from the list ', trim(turb_file)
     do i = 1, n
        write(unit,'(i2,16es25.16e3)') fam(i), k(:,i), a(i), phase(i), vph(i), &
           vgx(i), turb_omega(i), turb_dq(:,i)
@@ -942,6 +867,204 @@ contains
     call print_turbulence()
 
   contains
+
+    !> Draw the waves; nturb = -1 if a family has none.
+    !>
+    !> The random numbers come from a generator of our own (uniform), so that
+    !> turb_seed gives the same waves on every machine. Each family in turb_mix
+    !> has its own draw, of equal numbers of waves:
+    !>
+    !> - |k|: one in each of equal steps of ln |k| from turb_kmin to turb_kmax,
+    !>   at random in it. With a ~ |k|**((turb_slope + 1)/2) the sum of a**2 per
+    !>   unit of |k| goes as |k|**turb_slope, on average over the seeds in
+    !>   every step.
+    !> - direction: a sequence that fills the circle, or the sphere, evenly,
+    !>   turned by a random angle: multiples of the golden ratio, or of the pair
+    !>   of numbers that does the same in the plane. The phase of a wave moves
+    !>   along +k; the opposite direction is as likely.
+    !> - k_y and k_z then move to the nearest values m/L that fit the periodic
+    !>   box. k_x stays, so the inflow does not repeat. A line k_y = m/L, the
+    !>   one at 0 included, so gets at every k_x what the isotropic spectrum
+    !>   holds in the strip of width 1/L around it, and sums over the waves
+    !>   are the integrals over the isotropic spectrum by the midpoint rule.
+    !>   |k| can end up to 1/(2L) below turb_kmin, with turb_dims = 3 up to
+    !>   1/(sqrt(2) L) (hence turb_kmin >= 1/L). A wave that would end above
+    !>   turb_kmax goes to the next line inwards, which matters in narrow bands
+    !>   and for the outermost line: with turb_dims = 2 that gets about 0.9 of
+    !>   its strip if turb_kmax L lies half-way between two whole numbers, and
+    !>   nothing if turb_kmax L is one.
+    !>
+    !> It is a, and not the energy, that is isotropic: v_ph varies with the
+    !> direction. A wave with k along B or normal to it may have no eigenvector
+    !> of its family to round-off (checked_eigenmode): its k_x is shifted by
+    !> 0.001 |k|. If that does not help, as for Alfven and slow waves with k_y
+    !> = 0 at theta_bn = 90, which stand still, the wave is left out before the
+    !> amplitudes are scaled to turb_mix and turb_amp. Every wave must be
+    !> able to enter: the group velocity along x must be positive.
+    subroutine draw_turbulence()
+      double precision, parameter :: golden = 0.6180339887498949d0
+      double precision, parameter :: pair(2) = [0.7548776662466927d0, &
+                                                0.5698402909980532d0]
+      double precision :: kn(3), kmag, turn(2), az, mu, u
+      integer          :: n0, nf, attempt
+      integer(i8)      :: gen(6)
+
+      call start_uniform(turb_seed, gen)
+      do f = 1, 4
+         if (.not. turb_mix(f) > 0.0d0) cycle
+         ! the first families take the waves that are over
+         nf = turb_nmodes/count(turb_mix > 0.0d0)
+         if (count(turb_mix(1:f) > 0.0d0) <= mod(turb_nmodes, &
+            count(turb_mix > 0.0d0))) nf = nf + 1
+         n0 = n
+         turn(1) = uniform(gen)
+         turn(2) = uniform(gen)
+         do i = 1, nf
+            u    = uniform(gen)
+            kmag = turb_kmin*(turb_kmax/turb_kmin)**((dble(i-1) + u)/dble(nf))
+            u    = uniform(gen)
+            if (turb_dims == 2) then
+               az = 2.0d0*dpi*turn(1)
+               kn = kmag*[cos(az), sin(az), 0.0d0]
+               turn(1) = modulo(turn(1) + golden, 1.0d0)
+            else
+               mu = 1.0d0 - 2.0d0*turn(1)
+               az = 2.0d0*dpi*turn(2)
+               kn = kmag*[mu, sqrt(1.0d0 - mu**2)*cos(az), sqrt(1.0d0 - mu**2)*sin(az)]
+               turn = modulo(turn + pair, 1.0d0)
+            end if
+            call fit_box(kn)
+
+            do attempt = 1, 4
+               kv = 2.0d0*dpi*kn
+               call checked_eigenmode(family(f), kv, 1, c, dq, res)
+               if (res <= res_max) exit
+               kn(1) = kn(1) - sign(1.0d-3*kmag, kn(1))
+            end do
+            if (.not. res <= res_max) then
+               nleft = nleft + 1
+               cycle
+            end if
+
+            call add_wave(f, kn, kmag**(0.5d0*(turb_slope + 1.0d0)), 360.0d0*u)
+            if (nturb < 0) return
+         end do
+         if (n == n0) then
+            write(unitterm,'(3a)') ' shock_wall: no ', trim(family(f)), &
+               ' wave of the turbulence propagates'
+            nturb = -1
+            return
+         end if
+         ! this family's share of the energy
+         a(n0+1:n) = a(n0+1:n)*sqrt(turb_mix(f)/sum((a(n0+1:n)*vph(n0+1:n))**2))
+      end do
+
+    end subroutine draw_turbulence
+
+    !> Take the waves of turb_file. k_y and k_z may be off the values that fit the
+    !> box by round-off only; what counts of a line is its family, k, amplitude and
+    !> phase
+    subroutine read_turbulence()
+      character(len=1000) :: line
+      double precision    :: kn(3), amp, ph, cells
+      integer             :: nlist, m(2:3), ios
+
+      open(newunit=unit, file=trim(turb_file), status='old', action='read', &
+         iostat=ios)
+      if (ios /= 0) then
+         write(unitterm,'(2a)') ' shock_wall: cannot open ', trim(turb_file)
+         nturb = -1
+         return
+      end if
+      nlist = 0
+      do
+         read(unit,'(a)',iostat=ios) line
+         if (ios /= 0) exit
+         line = adjustl(line)
+         if (line == '' .or. line(1:1) == '#') cycle
+         nlist = nlist + 1
+         if (nlist > turb_nmodes) cycle
+         read(line,*,iostat=ios) f, kn, amp, ph
+         if (ios /= 0) then
+            call refuse('has no family, k, amplitude and phase')
+         else if (f < 1 .or. f > 4) then
+            call refuse('has a family that is not 1 to 4')
+         else if (.not. abs(amp) > 0.0d0) then
+            call refuse('has no amplitude')
+         else
+            m = nint(kn(2:3)*lbox(2:3))
+            if (.not. all(abs(kn(2:3)*lbox(2:3) - dble(m)) <= 1.0d-6)) then
+               call refuse('has a k_y or k_z that does not fit the periodic box')
+            else if (turb_dims == 2 .and. m(3) /= 0) then
+               call refuse('has a k_z, for which turb_dims must be 3')
+            end if
+         end if
+         if (nturb < 0) exit
+         kn(2:3) = dble(m)/lbox(2:3)
+         kv      = 2.0d0*dpi*kn
+         res     = huge(res)
+         if (any(kv /= 0.0d0)) call checked_eigenmode(family(f), kv, 1, c, dq, res)
+         if (.not. res <= res_max) then
+            call refuse('is no eigenmode of the upstream plasma')
+            exit
+         end if
+         call add_wave(f, kn, amp, ph)
+         if (nturb < 0) exit
+      end do
+      close(unit)
+      if (nturb < 0) return
+
+      if (nlist /= turb_nmodes) then
+         write(unitterm,'(3a,2(i0,a))') ' shock_wall: ', trim(turb_file), &
+            ' has ', nlist, ' waves, and turb_nmodes is ', turb_nmodes, ''
+         nturb = -1
+         return
+      end if
+      cells = 1.0d0/(maxval(norm2(k(:,1:n), dim=1))*dx)
+      if (cells < 16.0d0*(1.0d0 - 1.0d-12)) then
+         write(unitterm,'(3a,f6.2,a)') ' shock_wall: the shortest wave of ', &
+            trim(turb_file), ' has', cells, ' cells, and needs 16'
+         nturb = -1
+      end if
+
+    end subroutine read_turbulence
+
+    !> The last wave read cannot be used
+    subroutine refuse(why)
+      character(len=*), intent(in) :: why
+
+      write(unitterm,'(a,i0,4a)') ' shock_wall: wave ', n + 1, ' of ', &
+         trim(turb_file), ' ', why
+      nturb = -1
+
+    end subroutine refuse
+
+    !> One more wave: of the family fw, with k/2 pi = kn, amplitude amp and phase
+    !> ph (degrees). kv, c and dq are its k, phase speed and eigenvector
+    !> (checked_eigenmode). nturb = -1 if it cannot enter
+    subroutine add_wave(fw, kn, amp, ph)
+      integer, intent(in)          :: fw
+      double precision, intent(in) :: kn(3), amp, ph
+
+      n = n + 1
+      fam(n)         = fw
+      k(:,n)         = kn
+      a(n)           = amp
+      phase(n)       = ph
+      vph(n)         = merge(sqrt(mhd_gamma*p1/rho1), c, fw == 4)
+      vgx(n)         = group_velocity_x(family(fw), kv, 1)
+      turb_kvec(:,n) = kv
+      turb_omega(n)  = dot_product(kv, [vin, -vy2, 0.0d0]) + c*norm2(kv)
+      turb_phi(n)    = phase(n)*dpi/180.0d0
+      turb_dq(:,n)   = dq
+      if (.not. vgx(n) > 0.0d0) then
+         write(unitterm,'(3a,3f10.4,a,es12.4)') ' shock_wall: the ', &
+            trim(family(fw)), ' wave with k/2 pi =', kn, ' has the group &
+            &velocity along x', vgx(n)
+         nturb = -1
+      end if
+
+    end subroutine add_wave
 
     !> Move k_y and k_z (over 2 pi) to values that fit the box, |k| staying
     !> below turb_kmax: beyond it the one that moved out most goes one inwards
@@ -976,7 +1099,12 @@ contains
       ! with dim= wrong where a routine around them also calls norm2
       is = sum(minloc(vgx(1:n)))
       write(unitterm,'(a)') ' ---------------- shock_wall: turbulence carried by the inflow -----------'
-      write(unitterm,f2) 'waves, seed', n, turb_seed
+      if (turb_file == '') then
+         write(unitterm,f2) 'waves, seed', n, turb_seed
+      else
+         write(unitterm,'(2x,a36,2x,i0,2a)') 'waves, from the list', n, ', ', &
+            trim(turb_file)
+      end if
       if (nleft > 0) write(unitterm,f2) 'left out: do not propagate', nleft
       write(unitterm,f1) 'turb_amp', turb_amp
       write(unitterm,f1) 'energy: fast, alfven, slow, entropy', share
@@ -992,7 +1120,7 @@ contains
 
     end subroutine print_turbulence
 
-  end subroutine draw_turbulence
+  end subroutine turbulence_waves
 
   !> The state of uniform for a seed, different for every seed. The generator
   !> is linear: the numbers of the seeds 1, 2, 3, ... are independent only if
@@ -1913,11 +2041,12 @@ contains
   !> wave, or (ripple_k, 0) if that is set, their doubles, sums and
   !> differences, each once. q is real, so K and -K are one component. For
   !> turbulence with k in the x-y plane every k_y that fits, up to twice its
-  !> largest; for k in space the (k_y, k_z) of its waves.
+  !> largest; for k in space the (k_y, k_z) of its waves. And with front_lines
+  !> all up to that number of wavelengths.
   subroutine set_front_modes()
     use mod_comm_lib, only: mpistop
-    double precision :: kb(2,nwave_max), ly
-    integer          :: nb, i, j
+    double precision :: kb(2,nwave_max), ly, lt(2)
+    integer          :: nb, i, j, most(2)
 
     nb = nwaves
     kb = wave_k(2:3,:)
@@ -1947,6 +2076,14 @@ contains
           call add(turb_kvec(2:3,i)/(2.0d0*dpi))
        end do
     end if
+    lt   = [xprobmax2 - xprobmin2, xprobmax3 - xprobmin3]
+    most = int(front_lines*lt/maxval(lt) + 1.0d-9)
+    do i = 0, most(1)
+       do j = -most(2), most(2)
+          if (norm2(dble([i, j])/lt)*maxval(lt) <= front_lines + 1.0d-9) &
+             call add(dble([i, j])/lt)
+       end do
+    end do
 
     do i = 1, nfront
        do j = 1, nfront_y

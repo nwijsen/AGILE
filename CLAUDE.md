@@ -467,7 +467,9 @@ and the initial state.
   `turb_slope`, `turb_mix`, `turb_dims`; definitions in the header).
   `draw_turbulence` draws them on rank 0 with its own integer generator, so a
   seed gives the same waves everywhere, and lists them in `_turb.txt`, from
-  which `shock_waves.Turbulence` rebuilds their sum exactly.
+  which `shock_waves.Turbulence` rebuilds their sum exactly. With `turb_file`
+  the waves come from such a list (family, k, a and phase; `turb_amp` sets the
+  rms of their sum).
   `check_turbulence` compares the upstream with the sum at `time_max`; it only
   stops a run that is off by half, since waves of 20 cells lose percents.
   On a GPU `add_turbulence` runs over all waves in every ghost cell of the
@@ -478,7 +480,8 @@ and the initial state.
   around the front, at k_y and 2 k_y, or at the (k_y, k_z) of all waves in
   the inflow and at their doubles, sums and differences (with turbulence at
   every k_y up to twice its largest, or with `turb_dims = 3` only at the
-  (k_y, k_z) of its waves). The field behind
+  (k_y, k_z) of its waves); `front_lines` adds all lines up to a number of
+  wavelengths in the box. The field behind
   the front is bent with it (`ripple_field`, the current-free one):
   [n·B] = 0 on a tilted front needs that, and the response depends on it.
   `shock_waves.FreeRipple` is the linear theory. The wall's echo of the
