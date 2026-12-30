@@ -285,8 +285,10 @@ written before any of them ran: the share of the 21 waves of `fan` at t = 0.6 to
 | if only the strength around its direction counted | | | 0.89 | 0.81 | 0.99 | 0.96 |
 | if that of all waves together counted | | | 0.68 | 0.66 | 0.89 | 0.81 |
 
-With other phases `fan` changes by 0.05 and 0.04, `round` by 0.02 (rms over six
-seeds), and `round` less `fan` by 0.03 and 0.04.
+The last two rows are from a coarser grid, on which the first has 0.81, 0.73 and
+0.93 for 5 to 8 and the same for 2 to 4. With other phases `fan` changes by 0.05
+and 0.04, `round` by 0.02 (rms over six seeds), and `round` less `fan` by 0.03 and
+0.04.
 
 `critical.py` makes the waves: one towards every line (m_y, m_z) of the box with
 1.5 ≤ |m| < 8.5, |m| = |k_t|L/2π, at the critical angle of its own azimuth, so
