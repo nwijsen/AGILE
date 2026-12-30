@@ -27,6 +27,11 @@ IN 3D (cluster/README.txt), a box of L along y and z:
   weak3d_n16    and those at turb_amp = 1e-4
   steep3d       the waves and the grid of strong3d at turb_amp = 0.02
   steep3d_n16   and at 16 cells per 0.1
+  fan           21 critical waves within 16 degrees of +y, rms 0.01, in the box and on the grid of strong3d (critical.py)
+  crowd         critical waves in all directions, 216, those of fan among them as strong as there: rms 0.033
+  round         the waves of crowd at rms 0.01, together as strong as fan
+  fan_weak, round_weak    fan and round at rms 1e-4
+  fan_n16, round_n16, fan_weak_n16, round_weak_n16    these at 16 cells per 0.1, without the waves shorter than 16 cells
   test3d        2000 weak waves in a box of L/2 to t = 0.05, at the resolution
                 of strong3d: the same on a GPU as on a CPU? (cluster/)
 
@@ -48,7 +53,9 @@ import shock_waves as sw  # noqa: E402
 OUTDIR = os.path.join(HERE, '..', 'output', 'shock_turbulence')
 RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space', 'seven_n16', 'seven_n16_weak']
-IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'steep3d_n16', 'test3d']
+CRITICAL = ['fan', 'crowd', 'round', 'fan_weak', 'round_weak']
+CRITICAL_N16 = [run + '_n16' for run in CRITICAL if run != 'crowd']
+IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16]
 CLUSTER = ['strong3d', 'test3d']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
@@ -87,6 +94,19 @@ def explicit(which, rms=0.01):
                 wave_k=[float(v) for i in which for v in k[i]])
 
 
+def critical_waves(run):
+    """Of a run with critical waves: the name of its list, the lines of the list that critical.py wrote with the waves of 16 cells
+    or more, and turb_amp"""
+    name = 'critical_fan' if run.startswith('fan') else 'critical_all'
+    with open(os.path.join(HERE, f'{name}.txt')) as f:
+        rows = [line for line in f if not line.startswith('#')]
+    v = np.array([row.split() for row in rows], dtype=float)
+    rms = lambda i: math.sqrt(0.5 * np.sum(v[i, 4]**2))                         # noqa: E731
+    keep = np.linalg.norm(v[:, 1:4], axis=1) <= (10 if run.endswith('n16') else 20) * (1 + 1e-12)
+    amp = rms(v[:, 0] > 0) if run == 'crowd' else 1.0e-4 if 'weak' in run else 0.01
+    return name + ('_n16' if not keep.all() else '') + '.txt', [r for r, k in zip(rows, keep) if k], amp * rms(keep) / rms(v[:, 0] > 0)
+
+
 def value(v):
     """v as a namelist value"""
     if isinstance(v, (list, tuple)):
@@ -109,14 +129,17 @@ def par_text(run, which=range(7), gpu=False):
         n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
     if run in IN_3D:
         n, block = (400, 136, 136), (32 if gpu else 16, 34, 34)
-    if run in ('strong3d', 'steep3d'):
+    if run in ('strong3d', 'steep3d', *CRITICAL):
         n, ranks = (800, 272, 272), 64          # so that 128 of them do not take the memory that 3 need
     if run == 'test3d':
         n, box, tmax = (320, 136, 136), L / 2, 0.05
     dx = box / n[1]
     rms = next((a for name, a in RMS.items() if run.startswith(name)), 1.0e-4)
     usr = dict(SHOCK, x_shock0=1.9, check_rh=False, front_dt=0.0025, front_length=0.6)
-    if run in IN_3D:
+    if run in (*CRITICAL, *CRITICAL_N16):
+        name, rows, amp = critical_waves(run)
+        usr.update(front_length=0.3125, front_lines=12.0, turb_nmodes=len(rows), turb_file=name, turb_dims=3, turb_amp=amp)
+    elif run in IN_3D:
         usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=rms)
     if run == 'test3d':
         usr.update(x_shock0=0.6, check_rh=True, front_dt=0.01, front_length=0.05, turb_kmin=1.5 / box)
@@ -137,7 +160,8 @@ def par_text(run, which=range(7), gpu=False):
     single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
     if run in IN_3D:                            # snapshots in single precision, and the state only at the end
         single = '   snap_size_real   = 4\n'
-        save = f'   dtsave_log       = 0.025d0\n   dtsave_snap      = {value(tmax if run == "test3d" else 0.2)}\n'
+        every = {'test3d': tmax, 'fan': 0.6, 'crowd': 0.6}.get(run, None if run in (*CRITICAL, *CRITICAL_N16) else 0.2)
+        save = '   dtsave_log       = 0.025d0\n' + (f'   dtsave_snap      = {value(every)}\n' if every else '')
     layout = '' if gpu else """\
    ! the same bits as the defaults, twice as fast on a CPU
    fv_face_flux     = 'shared'
@@ -227,6 +251,10 @@ def main():
         os.makedirs(os.path.join(args.out, run), exist_ok=True)
         with open(os.path.join(args.out, run, 'run.par'), 'w') as f:
             f.write(par_text(run))
+        if run in (*CRITICAL, *CRITICAL_N16):
+            name, rows, _ = critical_waves(run)
+            with open(os.path.join(args.out, run, name), 'w') as f:
+                f.writelines(rows)
         print(run)
 
 

@@ -1015,10 +1015,11 @@ def critical_angle(par, azimuth=0.0, step=0.25, iterations=50):
     lo = hi - step
     for _ in range(iterations):
         mid = 0.5 * (lo + hi)
-        if evanescent(mid):
-            hi = mid
-        else:
-            lo = mid
+        try:
+            beyond = evanescent(mid)
+        except RuntimeError:            # the angle itself, to round-off: two of the modes are one
+            break
+        lo, hi = (lo, mid) if beyond else (mid, hi)
     return lo
 
 

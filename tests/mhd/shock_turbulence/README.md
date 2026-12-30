@@ -255,6 +255,38 @@ per ring, per line and in time, written before either ran.
 - **No wave breaks on its way in:** the largest compression just ahead of the
   front is 1.05 to 1.35 times that of the waves as they start.
 
+## Many critical waves
+
+Critical waves that run the same way along the front share one ceiling (`seven`),
+and two that run 16° apart are halfway free of each other (`wice6` in
+[`shock_wave_pilot`](../shock_wave_pilot/README.md)). So the strength of the
+critical waves per direction along the front should count, not that of all of them
+together. Three runs with many critical waves, and their linear twins, in the box
+and on the grid of `strong3d`:
+
+| run | waves | rms amplitude |
+|---|---|---|
+| `fan` | the 21 critical waves within 16° of +y | 0.01 |
+| `crowd` | the waves of `fan`, as strong as there and with the same phases, and as strong ones in all other directions: 216 | 0.0330 |
+| `round` | the waves of `crowd`, together as strong as `fan` | 0.01 |
+| `fan_weak`, `round_weak` | those of `fan` and of `round`, the twin of `crowd` too | 10⁻⁴ |
+
+If the strength per direction counts, the waves of `fan` keep the same share of
+their linear ripple in `crowd`, and more in `round`. If that of all waves together
+counts, `round` is as `fan`, and `crowd` is lower.
+
+`critical.py` makes the waves: one towards every line (m_y, m_z) of the box with
+1.5 ≤ |m| < 8.5, |m| = |k_t|L/2π, at the critical angle of its own azimuth, so
+that each leaves a fast wave behind the front that stays there. The amplitude goes
+as |m|^(−5/6), which summed over a ring of |m| is the spectrum of `seven`, and the
+phases are the first that numpy's `default_rng(3)` gives: not chosen.
+[`critical_fan.txt`](critical_fan.txt) and [`critical_all.txt`](critical_all.txt)
+are the lists that the runs read (`turb_file` of shock_wall). The front records all
+220 lines with |m| ≤ 12 (`front_lines`), also those that get no wave.
+
+`fan_n16`, `round_n16` and their twins have the same waves at 16 cells per 0.1, but
+for the two towards (6, ±6): their wavelength of 0.099 is 15.8 cells there.
+
 ## The linear theory for other turbulence
 
 `outlook.py` has the linear theory for turbulence as that
