@@ -4,9 +4,11 @@ The runs in space on a cluster
 All have the shock of ../README.md in a box of 800 x 272 x 272 cells, 32 per 0.1, to t = 1.2, in 3200 blocks of 16 x 34 x 34:
 
   fan, crowd, round, fan_weak, round_weak    many critical waves, on Hortense (../README.md, "Many critical waves")
-  strong3d                                   turbulence of rms 0.01, on Hortense or wICE (../README.md, "In space")
+  steep3d, weak3d                            turbulence of rms 0.02 and of 1e-4, on Hortense (../README.md, "In space")
+  strong3d                                   turbulence of rms 0.01, on Hortense or wICE (the same)
 
-What they should show was written before they ran, in ../expectations_crowd.txt and in ../expectations_3d.txt with its addendum.
+What they should show was written before they ran: in ../expectations_crowd.txt and ../expectations_3d.txt, each with an addendum,
+and in ../expectations_steep3d.txt.
 
 
 MANY CRITICAL WAVES, ON HORTENSE (Tier-1)
@@ -71,7 +73,47 @@ Or build shock_wall as for wice6 and let the test take that executable: "export 
 sbatch.
 
 
-TURBULENCE, strong3d
+TURBULENCE OF RMS 0.02 AND OF 1E-4, steep3d AND weak3d, ON HORTENSE
+
+2000 fast waves in all directions, and the same ones so weak that they are linear. On the 5 nodes of the runs above, at their speed:
+
+              time                 core-hours     disk there                      to bring back
+  steep3d     about 30 minutes     320            9 GB                            0.8 GB
+  weak3d      about 30 minutes     310            5 GB                            0.8 GB
+
+1. On your own computer, in the clone:
+
+    git push origin science/shock-study
+
+2. On a login node of Hortense, in the folder with the clone:
+
+    cd AGILE && git pull
+    cd tests/mhd/shock_turbulence/cluster
+    . ./hortense_env.sh
+    export SBATCH_ACCOUNT=PROJECT
+    for run in steep3d weak3d; do sbatch --job-name=$run hortense_run.slurm; done
+
+   The two take the executable that hortense_test.slurm built and tested for the runs above; the code is the same. If a job says
+   that the test has not passed with it, send "sbatch hortense_test.slurm steep3d" first. How far they are:
+
+    tail -n 2 $OUT/cluster/{steep3d,weak3d}/run.out
+
+3. On your own computer, in the clone, as above:
+
+    rsync -av --exclude='*[0-9].dat' HORTENSE:FOLDER/AGILE/tests/mhd/output/shock_turbulence/cluster/ tests/mhd/output/shock_turbulence/
+
+   This leaves the snapshots of steep3d at t = 0.6 and 1.2 (2.1 GB each) and the last states (4.3 GB each) there, and skips the
+   runs that are here already. Then
+
+    cd tests/mhd/shock_turbulence
+    python steep.py
+    python box.py steep3d --against weak3d --expect expectations_steep3d.txt
+
+The first prints the share per ring and in time next to the forecast and draws it, the second has every line. 4 minutes each on 6
+cores.
+
+
+TURBULENCE OF RMS 0.01, strong3d
 
 2000 fast waves in all directions, of rms amplitude 0.01.
 

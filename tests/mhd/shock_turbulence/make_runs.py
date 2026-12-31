@@ -26,7 +26,8 @@ IN 3D (cluster/README.txt), a box of L along y and z:
   strong3d_n16  the same waves at 16 cells per 0.1, for a small computer
   weak3d_n16    and those at turb_amp = 1e-4
   steep3d       the waves and the grid of strong3d at turb_amp = 0.02
-  steep3d_n16   and at 16 cells per 0.1
+  weak3d        and at turb_amp = 1e-4
+  steep3d_n16   steep3d at 16 cells per 0.1
   fan           21 critical waves within 16 degrees of +y, rms 0.01, in the box and on the grid of strong3d (critical.py)
   crowd         critical waves in all directions, 216, those of fan among them as strong as there: rms 0.033
   round         the waves of crowd at rms 0.01, together as strong as fan
@@ -36,7 +37,7 @@ IN 3D (cluster/README.txt), a box of L along y and z:
                 of strong3d: the same on a GPU as on a CPU? (cluster/)
 
     python make_runs.py [--out DIR] RUN ...     # writes DIR/<run>/run.par and prints the names
-    python make_runs.py --cluster               # writes the par files in cluster/: for one GPU, and for CPUs (the critical waves: CPUs)
+    python make_runs.py --cluster               # writes the par files in cluster/: for one GPU, and for CPUs (CPU_ONLY: only these)
 """
 
 import argparse
@@ -55,8 +56,9 @@ RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space', 'seven_n16', 'seven_n16_weak']
 CRITICAL = ['fan', 'crowd', 'round', 'fan_weak', 'round_weak']
 CRITICAL_N16 = [run + '_n16' for run in CRITICAL if run != 'crowd']
-IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16]
+IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'weak3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16]
 CLUSTER = ['strong3d', 'test3d']
+CPU_ONLY = [*CRITICAL, 'steep3d', 'weak3d']
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
 L = 0.85
@@ -129,7 +131,7 @@ def par_text(run, which=range(7), gpu=False):
         n, block, box, tmax = (208, 64, 64), (16, 16, 16), LS, 0.4
     if run in IN_3D:
         n, block = (400, 136, 136), (32 if gpu else 16, 34, 34)
-    if run in ('strong3d', 'steep3d', *CRITICAL):
+    if run in ('strong3d', *CPU_ONLY):
         n, ranks = (800, 272, 272), 64          # so that 128 of them do not take the memory that 3 need
     if run == 'test3d':
         n, box, tmax = (320, 136, 136), L / 2, 0.05
@@ -160,7 +162,7 @@ def par_text(run, which=range(7), gpu=False):
     single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
     if run in IN_3D:                            # snapshots in single precision, and the state only at the end
         single = '   snap_size_real   = 4\n'
-        every = {'test3d': tmax, 'fan': 0.6, 'crowd': 0.6}.get(run, None if run in (*CRITICAL, *CRITICAL_N16) else 0.2)
+        every = {'test3d': tmax, 'fan': 0.6, 'crowd': 0.6, 'steep3d': 0.6}.get(run, None if run in (*CPU_ONLY, *CRITICAL_N16) else 0.2)
         save = '   dtsave_log       = 0.025d0\n' + (f'   dtsave_snap      = {value(every)}\n' if every else '')
     layout = '' if gpu else """\
    ! the same bits as the defaults, twice as fast on a CPU
@@ -240,7 +242,7 @@ def main():
     ap.add_argument('run', nargs='*')
     args = ap.parse_args()
     if args.cluster:
-        for run, kind in [(run, kind) for run in CLUSTER for kind in ('gpu', 'cpu')] + [(run, 'cpu') for run in CRITICAL]:
+        for run, kind in [(run, kind) for run in CLUSTER for kind in ('gpu', 'cpu')] + [(run, 'cpu') for run in CPU_ONLY]:
             with open(os.path.join(HERE, 'cluster', f'{run}_{kind}.par'), 'w') as f:
                 f.write(par_text(run, gpu=kind == 'gpu'))
         return

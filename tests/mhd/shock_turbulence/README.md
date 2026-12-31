@@ -255,6 +255,20 @@ per ring, per line and in time, written before either ran.
 - **No wave breaks on its way in:** the largest compression just ahead of the
   front is 1.05 to 1.35 times that of the waves as they start.
 
+At 16 cells per 0.1 much of a ceiling is gone ([below](#many-critical-waves)), so
+only `steep3d` itself, which has not run yet, can tell whether turbulence has one.
+It and `weak3d`, the same waves on the same cells at rms 10⁻⁴, are set up for
+Hortense ([`cluster/`](cluster/README.txt)), and `steep.py` puts the one over the
+other next to the forecast. Before they run:
+
+- **The forecast stands as it is.** With 0.55 of the damping behind the front, as
+  the linear twins of the critical waves have it at 16 cells, the size and the share
+  of a ring change by 0.001 at most, and those of the lines by 0.002 (rms).
+- **A ceiling per direction would take 0.01 at most** of the ripple of the lines 5 to
+  8 away. By the linear theory σ at the front is 0.32 at t = 0.9 (rms over the
+  front, in the direction where it is largest), against 0.92 in `round` and 2.1 in
+  `fan`. In the forecast `round` loses 0.06 there, and 0.015 at half its amplitude.
+
 ## Many critical waves
 
 Critical waves that run the same way along the front share one ceiling (`seven`),
@@ -473,6 +487,7 @@ python space.py > space.txt       # the ripple of each kind of wave in that box
 python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each folder; without a name: strong3d
 ./run_study.sh steep3d_n16                # the same waves at rms 0.02, and what the amplitude does to each line:
 python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
+python steep.py steep3d_n16               # that next to the forecast, per ring and in time; without a name: steep3d
 ./run_study.sh seven_n16 seven_n16_weak   # what a ceiling looks like at that resolution: 3 minutes each
 python fronts.py seven_n16 seven_n16_weak
 python critical.py                        # the lists of critical waves that fan, crowd and round read
@@ -499,14 +514,17 @@ python trapped.py                         # the damping that their twins have, a
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line.
+- `steep.py` has the numbers of `--against` for `steep3d` over `weak3d` per ring and
+  in time, next to the tables of `expectations_steep3d.txt`, and draws them.
 - `crowd.py` reads `fan`, `crowd` and `round` wave by wave over their linear twins,
   next to the expectations. It tells the two waves of a line, m and −m, apart by
   their frequencies.
 - `trapped.py` has how strongly the scheme damps the waves behind the front of the
   linear twins, and the tables of `crowd.py` next to the forecast of the addendum.
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
-  per 0.1, `fan`, `crowd`, `round` and their twins and `strong3d`, and the test
-  that goes before them: the turbulence on that machine against the same runs on a
-  CPU here, in 3D and on a GPU in 2D too (the record of the front to 10⁻⁶ of the
-  ripple's signal, the upstream digit by digit), and the time per step. The
-  turbulence has not run on a GPU yet: all numbers here are from CPUs.
+  per 0.1, `fan`, `crowd`, `round` and their twins, `steep3d`, `weak3d` and
+  `strong3d`, and the test that goes before them: the turbulence on that machine
+  against the same runs on a CPU here, in 3D and on a GPU in 2D too (the record of
+  the front to 10⁻⁶ of the ripple's signal, the upstream digit by digit), and the
+  time per step. The turbulence has not run on a GPU yet: all numbers here are from
+  CPUs.
