@@ -56,6 +56,9 @@ steps. The test says how long crowd will take.
 
     cd tests/mhd/shock_turbulence && python crowd.py
 
+prints the tables next to expectations_crowd.txt, and python trapped.py those next to its addendum. The first of the two takes 4
+minutes per run on 6 cores.
+
 A run does not start while its folder is there, so that nothing writes over it: to run it again, move that away. Nor does it if the
 test has not passed with this executable.
 
