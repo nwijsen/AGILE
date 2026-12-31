@@ -188,86 +188,98 @@ follows the linear theory for what arrives. Over t = 0.6 to 1.1:
 
 ## In space
 
-`strong3d` is the turbulence of `strong` with waves in all directions: 2000 fast
-waves (`turb_dims = 3`) of rms amplitude 0.01 in a box of 2.5 × 0.85 × 0.85 with
-32 cells per 0.1 (800 × 272 × 272 cells). It has not run yet.
-[`cluster/`](cluster/README.txt) has the jobs, for one A100 of wICE or one node of
-Hortense, with a test before them, and [`expectations_3d.txt`](expectations_3d.txt)
-with its [addendum](expectations_3d_addendum.txt) what it should show.
+The turbulence of `strong` with waves in all directions: 2000 fast waves
+(`turb_dims = 3`) in a box of 2.5 × 0.85 × 0.85.
 
-The same waves have run here at half that resolution, `strong3d_n16`, and at rms
-10⁻⁴, `weak3d_n16` (1.1 to 1.2 h on 6 cores). `box.py` reads such a run per line
-(k_y, k_z), as `fronts.py` does in 2D:
+| run | rms amplitude | cells per 0.1 | |
+|---|---|---|---|
+| `steep3d` | 0.02 | 32 (800 × 272 × 272) | half an hour on 5 nodes of Hortense |
+| `weak3d` | 10⁻⁴ | 32 | its linear twin, likewise |
+| `strong3d` | 0.01 | 32 | has not run: the two above are on either side of it |
+| `steep3d_n16`, `strong3d_n16`, `weak3d_n16` | 0.02, 0.01, 10⁻⁴ | 16 | here, 1.1 to 1.8 h on 4 to 6 cores |
 
-- **No line levels off.** All lines together have 1.06 to 1.07 times the ripple of
-  the linear theory for what arrives, and 1.01 to 1.02 times that of a front
-  captured on cells this wide, in every window from t = 0.2 to 1.1. By the length
-  |k_t|L/2π, 1 to 8, the latter is 1.01 1.00 1.01 1.01 1.02 1.05 1.10 1.13, steady in
-  time to 0.03, and by the angle between k_t and y 1.01 to 1.02. In `weak3d_n16` each
-  of these is the same to 0.01, so the excess on the shortest lines, of 17 to 20
-  cells, is the scheme and not the amplitude.
-- **The error of the captured front is that of the plane:** C = −0.33 − 0.16i −
-  (0.08 + 0.06i) cos φ + (0.00 + 0.01i) cos 2φ for waves that run along the
-  front at the angle φ from y (`box.py --fit`, lines with 30 or more cells per
-  wavelength; `weak3d_n16` has the same to 0.01). In the plane, where φ is 0 or 180°,
-  the same fit gives −0.30 − 0.14i − (0.08 + 0.02i) cos φ at this resolution and
-  −0.32 − 0.16i − (0.05 + 0.04i) cos φ at twice that (`half`). So it is of first order
-  in the cell size, and for waves along z it is the mean of those along +y and −y.
-- **No wave breaks.** The trapped waves get to σ = 0.51 at 0.02 behind the front by
-  t = 1.15 (theory: 0.50, and 0.62 at the front by t = 1.2), and just ahead of the
-  front the largest compression is 1.00 to 1.18 times that of the waves as they
-  start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d_n16`: 0.86 to 1.03).
-- **16 cells cost the short waves much:** the energy that arrives is 0.99 0.97 0.96
-  0.92 0.89 0.83 0.76 0.71 of that of the waves as they start, in both runs to 0.01.
-  In the plane the same resolution leaves 0.97 0.96 0.94 0.91 0.84 0.76 0.69 0.58.
+`box.py` reads such a run per line (k_y, k_z), as `fronts.py` does in 2D, and
+[`cluster/`](cluster/README.txt) has the jobs. What each should show was written
+before it ran: [`expectations_steep3d.txt`](expectations_steep3d.txt) for rms 0.02,
+[`expectations_3d.txt`](expectations_3d.txt) with its
+[addendum](expectations_3d_addendum.txt) for 0.01.
 
-`steep3d` is the box of `strong3d` at rms 0.02. No wave should break on its way in
-there (σ up to 0.92), while the trapped ones get to σ = 1.24 by t = 1.2, and a
-critical wave holds the front at a ceiling from about 1 on. `steep3d_n16` has the
-same waves at 16 cells per 0.1, to be held line by line against `weak3d_n16`: per
-unit of amplitude the two differ only by what the amplitude does, as the scheme
-does the same to a linear wave in both (`box.Against`).
-[`expectations_steep3d.txt`](expectations_steep3d.txt) has what each should show,
-per ring, per line and in time, written before either ran.
+**Turbulence of rms 0.02 shows no ceiling up to t = 1.2.** At that strength no wave
+should break on its way in (σ up to 0.92), while the trapped ones get to σ = 1.24.
+Per unit of amplitude `steep3d` and `weak3d` differ only by what the amplitude does,
+as the scheme does the same to a linear wave in both (`box.Against`). The ripple over
+that of a captured front for what arrives, over the same at 10⁻⁴, at t = 0.6 to 1.1 by
+|k_t|L/2π (`steep.py`), and what the 21 critical waves of `fan`
+([below](#many-critical-waves)) keep on the same cells:
 
-`steep3d_n16` has run (1.8 h on 4 cores). Against `weak3d_n16`:
+| | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | all |
+|---|---|---|---|---|---|---|---|---|---|
+| `steep3d` | 0.999 | 0.996 | 1.008 | 1.007 | 1.008 | 0.989 | 0.996 | 1.006 | 1.001 |
+| expected | 0.999 | 0.995 | 1.007 | 1.006 | 1.007 | 0.986 | 0.998 | 1.007 | 1.000 |
+| `steep3d_n16` | 0.998 | 0.994 | 1.005 | 1.000 | 0.998 | 0.985 | 0.996 | 1.003 | 0.997 |
+| `fan` | | 1.00 | 0.93 | 0.79 | 0.83 | 0.83 | 0.70 | 0.66 | |
 
-- **No line levels off.** The ripple over that of a captured front for what
-  arrives is, by |k_t|L/2π from 1 to 8, 0.998 0.994 1.005 1.000 0.998 0.985
-  0.996 1.003 times that at 10⁻⁴, and 0.99 to 1.02 in each window from t = 0.2 to
-  1.05. That is within 0.014 of the expected (rms 0.005). The 12 lines of 5 to 8
-  at 52 to 68° from y, where the trapped waves have the largest σ, have 0.99 1.02
-  1.02 1.02 in time. At t = 1.05 to 1.15 the lines 5 to 8 together are down to
-  0.966, but `strong3d_n16`, with half the σ, has 0.974 there.
-- **The trapped waves do not steepen,** though they get to σ = 1.06 at 0.02 behind
-  the front by t = 1.15 (theory: 1.00): their largest gradient is 0.93 of that of
-  the linear theory, as at 10⁻⁴ (`outlook.py --run`).
-- **A ceiling would show at this resolution.** In `seven_n16` the seven critical
-  waves (phases chosen) have the same σ in the same time, at rms 0.003. Over the
-  same at 10⁻⁴ their lines 5 to 8 have 0.99 0.95 1.01 0.69 at t = 0.8 to 1.05, and
-  their largest gradient is 0.74 of the theory's against 0.67. So σ is a clock
-  for critical waves that run the same way, not for waves in all directions.
-- **The amplitude moves single lines,** up as often as down: 107 of the 110 have
-  0.84 to 1.30 times their ripple at 10⁻⁴, which was expected line by line to
-  0.028 (rms). The other three, with next to no wave of their own, have 3.0 to
-  3.7 (expected: 2.2 to 3.0). The change is 0.17 of the ripple, twice that in
-  `strong3d_n16`.
-- **No wave breaks on its way in:** the largest compression just ahead of the
-  front is 1.05 to 1.35 times that of the waves as they start.
+- **It does not fall with time:** all lines together have 0.999 0.998 1.001 1.002 at
+  t = 0.2 to 0.4, 0.4 to 0.6, 0.6 to 0.8 and 0.8 to 1.05, and each |k_t| 0.988 to
+  1.017, within 0.007 of the expected. At t = 1.05 to 1.15 the lines 5 to 8 together
+  have 0.975 (expected: 0.979).
+- **The trapped waves do not steepen,** though σ gets to 1.10 at 0.02 behind the front
+  by t = 1.15 (theory: 1.00). Their largest gradient is 0.99 of that of the linear
+  theory, against 1.00 in `weak3d` (`outlook.py --run`).
+- **16 cells could not have told.** `steep3d_n16` has the same to 0.010, but much of a
+  ceiling is gone there: on the lines 5 to 8 `fan_n16` keeps 0.87, `fan` 0.77.
+- **The amplitude moves single lines,** up and down: 107 of the 110 have 0.81 to 1.28
+  times their ripple at 10⁻⁴, line by line within 0.022 (rms) of the expected. The
+  other three, with next to no wave of their own, have 2.6 to 3.4 (expected: 2.6 to
+  3.3). The change is 0.18 of the ripple.
+- **The waves lose a little more on their way in than expected:** 0.978 of their energy
+  arrives (expected: 0.985), in `weak3d` 0.993 (0.992). So before what arrives is
+  divided out the ripple is 0.967 to 1.001 of that at 10⁻⁴ by |k_t|, and up to 0.023
+  below the expected, on the lines 7 and 8, where 0.03 was written down.
+- **No wave breaks on its way in, as far as the record of the front shows:** 8 cells
+  ahead of it the largest compression is 0.97 to 1.06 times that of the waves as they
+  start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d`: 0.99 to 1.01). The record lacks
+  the lines that only steepening fills. At 16 cells the snapshots, which have them,
+  give 1.05 to 1.35 where the record gives 1.00 to 1.13; those of `steep3d` are still
+  on Hortense.
+- **How the front is read matters little:** with 3 or 8 cells left out behind it, twice
+  the stretch there, or B_y instead of the mass, each |k_t| changes by 0.006 at most.
+  With the weaker damping that the twins of the critical waves ask for, the forecast
+  changes by 0.001.
 
-At 16 cells per 0.1 much of a ceiling is gone ([below](#many-critical-waves)), so
-only `steep3d` itself, which has not run yet, can tell whether turbulence has one.
-It and `weak3d`, the same waves on the same cells at rms 10⁻⁴, are set up for
-Hortense ([`cluster/`](cluster/README.txt)), and `steep.py` puts the one over the
-other next to the forecast. Before they run:
+**What tells turbulence from critical waves is σ per direction along the front.** Its
+largest value passes 1 in both. As rms over the front, in the direction where that is
+largest, it is far smaller in the turbulence, and it puts the runs in the order of what
+they lose (linear theory at t = 0.9, `outlook.py --clock`):
 
-- **The forecast stands as it is.** With 0.55 of the damping behind the front, as
-  the linear twins of the critical waves have it at 16 cells, the size and the share
-  of a ring change by 0.001 at most, and those of the lines by 0.002 (rms).
-- **A ceiling per direction would take 0.01 at most** of the ripple of the lines 5 to
-  8 away. By the linear theory σ at the front is 0.32 at t = 0.9 (rms over the
-  front, in the direction where it is largest), against 0.92 in `round` and 2.1 in
-  `fan`. In the forecast `round` loses 0.06 there, and 0.015 at half its amplitude.
+| | `steep3d` | `seven_n16` | `round` | `fan` | `crowd` |
+|---|---|---|---|---|---|
+| σ, rms over the front | 0.32 | 0.67 | 0.92 | 2.1 | 3.0 |
+| largest σ | 1.1 | 1.2 | 2.9 | 7.0 | 9.6 |
+| ripple lost on the lines 5 to 8, t = 0.6 to 1.1 | 0.00 | | 0.09 | 0.23 | 0.28 |
+
+`seven_n16` has seven critical waves (phases chosen) of rms 0.003: over the same at
+10⁻⁴ its lines 5 to 8 have 0.99 0.95 1.01 0.69 at t = 0.8 to 1.05. In the forecast
+`round` loses 0.015 at half its amplitude, where σ is 0.46, so in `steep3d` a ceiling
+would take 0.01 at most. The run rules out one like that of `fan`, not one that small.
+
+**A linear front in space is that of the plane:**
+
+- All lines together have 1.002 times the ripple of a front captured on cells this wide
+  in `weak3d`, 1.003 in `steep3d`, and in `weak3d` each |k_t| has 0.997 to 1.011. At 16
+  cells it is 1.01 1.00 1.01 1.01 1.02 1.05 1.10 1.13, to 0.01 at all three amplitudes,
+  so the excess on the shortest lines, of 17 to 20 cells there, is the resolution.
+- The error of the captured front is C = −0.30 − 0.15i − (0.09 + 0.05i) cos φ +
+  (0.02 + 0.03i) cos 2φ for waves that run along the front at the angle φ from y
+  (`box.py --fit weak3d`), and −0.33 − 0.16i − (0.08 + 0.06i) cos φ + (0.00 + 0.01i)
+  cos 2φ at 16 cells (`strong3d_n16`, lines with 30 or more cells per wavelength). In
+  the plane, where φ is 0 or 180°, the same fit gives −0.32 − 0.16i − (0.05 + 0.04i)
+  cos φ (`half`) and at 16 cells −0.30 − 0.14i − (0.08 + 0.02i) cos φ. So it is of
+  first order in the cell size, and for waves along z the mean of those along +y and
+  −y.
+- In `weak3d` the energy that arrives is 1.00 1.00 0.99 0.99 0.98 0.98 0.96 0.95 of
+  that of the waves as they start, and at 16 cells 0.99 0.97 0.96 0.92 0.89 0.83 0.76
+  0.71, where the plane has 0.97 0.96 0.94 0.91 0.84 0.76 0.69 0.58.
 
 ## Many critical waves
 
@@ -388,15 +400,13 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
 | entropy, in the plane | 1.04 | 1.00 | | 0.29 |
 | entropy, in space | 1.18 | 1.13 | | 0.34 |
 
-- **In space too the first waves should break on their way in, but not by much:**
-  at rms 0.021 (0.017 to 0.022), while the trapped ones get to σ = 2 at 0.028
-  (0.021 to 0.035). That is the order in 19 of the 20 draws. In the plane it is
-  0.015 against 0.044, in all 20. And this theory has the σ of the trapped waves
-  too low where the waves arrive steepened: in `strong` it gets to 1.2 to 1.3
-  times the theory's along −y, to 1.0 to 1.1 times along +y. So in space the two
-  may well break at the same amplitude, and isotropic turbulence should not show
-  a ceiling of its own. That needs critical waves, as in `seven`, or an inflow so
-  close to the front that the waves arrive young.
+- **The first waves should break on their way in:** in space at rms 0.021 (0.017 to
+  0.022), in the plane at 0.015. The largest σ of the trapped ones gets to 2 at 0.028
+  (0.021 to 0.035) and at 0.044, so later in 19 and in 20 of the 20 draws. In space
+  not even that makes a ceiling: σ per direction ([above](#in-space)) gets to that of
+  `round` only at 0.06. So isotropic turbulence should not show a ceiling of its own.
+  That needs critical waves, as in `seven`, or an inflow so close to the front that
+  the waves arrive young.
 - **Alfvén waves need 3D.** With k in the plane of B and the normal they do not
   move the front at all. In space they ripple it a fifth as much as fast waves of
   the same amplitude, and half as much at the same energy, which is what
@@ -409,9 +419,9 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   is 0.001 of its amplitude. In 2D the gradient of the trapped waves, which σ sums
   up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
   `strong`, whose waves change on their way in (`outlook.py --run weak strong`),
-  and in 3D, at 16 cells, to 20 to 23% in `weak3d_n16`, 24 to 26% in
-  `strong3d_n16` and 31 to 32% in `steep3d_n16`. No 3D run of turbulence has gone
-  on until a wave breaks.
+  and in 3D to 6 to 15% in `weak3d` and 25 to 29% in `steep3d`. σ itself gets to
+  1.0 to 1.3 times the theory's in `strong` and to 1.1 times in `steep3d`. No 3D
+  run of turbulence has gone on until a wave breaks.
 
 ## Checks
 
@@ -481,6 +491,7 @@ python fronts.py > results.txt    # the tables, and the figure ripple.png
 python check_seven.py             # the seven waves against the model
 python inflow.py ../output/shock_turbulence/weak
 python outlook.py > outlook.txt   # waves in space and of other kinds: 10 minutes on 6 cores
+python outlook.py --clock steep3d fan     # sigma of the trapped waves per direction: half a minute each
 ./run_study.sh half space         # the checks: weak at half the resolution, a small 3D box
 python space.py > space.txt       # the ripple of each kind of wave in that box
 ./run_study.sh strong3d_n16 weak3d_n16    # strong3d at half its resolution: 1.1 to 1.2 h each on 6 cores, 3 GB
@@ -488,7 +499,7 @@ python box.py strong3d_n16 weak3d_n16     # their tables, and a figure in each f
 ./run_study.sh steep3d_n16                # the same waves at rms 0.02, and what the amplitude does to each line:
 python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
 python steep.py steep3d_n16               # that next to the forecast, per ring and in time; without a name: steep3d
-./run_study.sh seven_n16 seven_n16_weak   # what a ceiling looks like at that resolution: 3 minutes each
+./run_study.sh seven_n16 seven_n16_weak   # what is left of a ceiling at that resolution: 3 minutes each
 python fronts.py seven_n16 seven_n16_weak
 python critical.py                        # the lists of critical waves that fan, crowd and round read
 ./run_study.sh fan_n16 fan_weak_n16 round_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
@@ -510,12 +521,14 @@ python trapped.py                         # the damping that their twins have, a
 - `space.py` holds the ripples of the eight waves of `space` against the linear
   theory.
 - `outlook.py` has the linear theory for turbulence that has not run;
-  `--run RUN` holds the trapped waves of a run against it.
+  `--run RUN` holds the trapped waves of a run against it, and `--clock RUN` gives
+  their σ per direction along the front.
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line.
 - `steep.py` has the numbers of `--against` for `steep3d` over `weak3d` per ring and
-  in time, next to the tables of `expectations_steep3d.txt`, and draws them.
+  in time, next to the tables of `expectations_steep3d.txt`, and draws them. It also
+  has how steep the waves are just ahead of the front, from its record.
 - `crowd.py` reads `fan`, `crowd` and `round` wave by wave over their linear twins,
   next to the expectations. It tells the two waves of a line, m and −m, apart by
   their frequencies.

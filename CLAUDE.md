@@ -659,18 +659,19 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   waves, checked on one small 3D run. Alfvén waves with k in the plane of B and
   the normal do not move the front; in space they ripple it half as much as fast
   waves of the same energy. In 3D the first fast waves should break on their way
-  in at an rms of 0.021, and the trapped ones at 0.028 or a little less, so
-  isotropic turbulence should not show a ceiling of its own.
-- `strong3d` is `strong` in space (2000 waves, 800 × 272 × 272 cells), with jobs
-  for wICE and for Hortense in `cluster/` and its expectations in
-  `expectations_3d.txt` and its addendum; `box.py` reads it. It ran here at half that
-  resolution, at rms 0.01 and 10⁻⁴: at both the ripple has 1.01 of the linear one of
-  a captured front, with C = c0 + c1 cos(angle from y) and the c0 and c1 of the plane.
-- `steep3d` is that box at rms 0.02. At half its resolution (`steep3d_n16`) no line
-  levels off, though the trapped waves pass σ = 1: per ring the ripple stays at 0.99 to
-  1.02 of that at 10⁻⁴, as `expectations_steep3d.txt` has it, and they do not steepen.
-  Critical waves with the same σ there do, and their shortest line falls to 0.69
-  (`seven_n16`): σ is a clock only for waves that run the same way.
+  in at an rms of 0.021.
+- `steep3d` and `weak3d` are that turbulence in space (2000 waves, 800 × 272 × 272
+  cells) at rms 0.02 and 10⁻⁴, run on Hortense (`cluster/`). `box.py` reads such runs,
+  `steep.py` puts the one over the other next to `expectations_steep3d.txt`. In both the
+  ripple has 1.00 of the linear one of a captured front, with C = c0 + c1 cos(angle
+  from y) and the c0 and c1 of the plane. `strong3d`, at rms 0.01, has not run.
+- Isotropic turbulence of rms 0.02 shows no ceiling up to t = 1.2: per ring the ripple
+  over the linear one is 0.99 to 1.01 of that at 10⁻⁴, within 0.003 of the forecast, and
+  the trapped waves do not steepen, though their largest σ passes 1. Judge by σ per
+  direction, the rms over the front (`outlook.py --clock`): at t = 0.9 it is 0.32 there,
+  0.92 in `round`, which loses 0.09 of its ripple on the rings 5 to 8, and 2.1 in `fan`,
+  which loses 0.23. A loss of 0.01 is not excluded, and for the 0.92 of `round` the
+  turbulence would need an rms of 0.06.
 - To see what the amplitude does, hold a run line by line against the same waves on the
   same cells at 10⁻⁴ (`box.py --against`): what the scheme does to a linear wave drops out.
 - The strength of the critical waves per direction along the front counts, not that of
@@ -683,7 +684,7 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   waves (`turb_file`), `crowd.py` reads them one by one over their linear twins, by the
   mass in the front: B_y is the worse measure of a front behind which waves steepen.
 - At 16 cells per 0.1 two thirds of that difference is gone (0.045 for 0.131): do not
-  judge a ceiling there.
+  judge a ceiling there, or the lack of one.
 - Give every run a linear twin with the same waves: the scheme damps a wave less among
   many. These 21 have 1.02 times the ripple among 216 that they have by themselves, and
   1.14 times at 16 cells. A forecast of critical waves with a lone wave's damping

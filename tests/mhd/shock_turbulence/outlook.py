@@ -21,6 +21,7 @@ as a run to T needs.
 
     python outlook.py [--time T] > outlook.txt      # 10 minutes on 6 cores for T = 1.2
     python outlook.py --run weak strong             # the trapped waves of runs against this theory
+    python outlook.py --clock steep3d fan           # sigma of the trapped waves of runs in space, per direction
 """
 
 import argparse
@@ -274,15 +275,30 @@ def in_space(m, t, run, lines, q, per):
     row('their largest gradient over that of the theory, t = 0.8 to 1.15', most[0] / most[1])
 
 
+def clock(name):
+    """sigma of the trapped waves at the front, by the linear theory for the waves of a run in space as they start: per direction
+    along the front the largest and the rms over the front, each in the direction where it is largest"""
+    _, sol, waves = F.waves_of(os.path.join(F.OUTDIR, name))
+    lines, t, q, _ = behind(waves, sol, expect.TMAX)
+    s = [field(lines, np.cumsum(trapped(a).steepens(lines, t, q[:, :, :1]), axis=1) * (t[1] - t[0]))[..., 0] for a in AZIMUTHS[3]]
+    at = [int(np.argmin(np.abs(t - x))) for x in (0.3, 0.5, 0.7, 0.9, 1.1, 1.2)]
+    print(f'\n{name + ": sigma of the trapped waves at the front, at t =":68s}' + ' '.join(f'{t[i]:5.2f}' for i in at))
+    for text, v in (('the largest over the front', [x.max(axis=(0, 1)) for x in s]), ('the rms over the front', [x.std(axis=(0, 1)) for x in s])):
+        v = np.array(v)[:, at]
+        print(f'  {text + ", in the direction where it is largest":66s}' + ' '.join(f'{x:5.2f}' for x in v.max(axis=0)))
+        print(f'  {"      which is (degrees from y)":66s}' + ' '.join(f'{AZIMUTHS[3][i]:5d}' for i in v.argmax(axis=0)))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--time', type=float, default=expect.TMAX)
     ap.add_argument('--workers', type=int, default=6)
     ap.add_argument('--run', nargs='+')
+    ap.add_argument('--clock', nargs='+')
     args = ap.parse_args()
-    if args.run:
-        for name in args.run:
-            against(name)
+    if args.run or args.clock:
+        for name in args.run or args.clock:
+            (against if args.run else clock)(name)
     else:
         table(args.time, args.workers)
 

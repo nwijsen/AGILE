@@ -75,11 +75,11 @@ sbatch.
 
 TURBULENCE OF RMS 0.02 AND OF 1E-4, steep3d AND weak3d, ON HORTENSE
 
-2000 fast waves in all directions, and the same ones so weak that they are linear. On the 5 nodes of the runs above, at their speed:
+2000 fast waves in all directions, and the same ones so weak that they are linear. On the 5 nodes of the runs above they took:
 
               time                 core-hours     disk there                      to bring back
-  steep3d     about 30 minutes     320            9 GB                            0.8 GB
-  weak3d      about 30 minutes     310            5 GB                            0.8 GB
+  steep3d     30 minutes           323            9 GB                            0.8 GB
+  weak3d      30 minutes           316            5 GB                            0.8 GB
 
 1. On your own computer, in the clone:
 
@@ -109,8 +109,8 @@ TURBULENCE OF RMS 0.02 AND OF 1E-4, steep3d AND weak3d, ON HORTENSE
     python steep.py
     python box.py steep3d --against weak3d --expect expectations_steep3d.txt
 
-The first prints the share per ring and in time next to the forecast and draws it, the second has every line. 4 minutes each on 6
-cores.
+The first prints the share per ring and in time next to the forecast and draws it, the second has every line. Half a minute each on
+5 cores.
 
 
 TURBULENCE OF RMS 0.01, strong3d

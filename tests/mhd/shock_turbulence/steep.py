@@ -1,9 +1,11 @@
 """steep3d against weak3d, the same waves on the same cells at rms 1e-4, next to what was expected (README.md, "In space").
 
-    python steep.py [steep3d | steep3d_n16]     # 4 minutes on 6 cores for steep3d, half a minute for steep3d_n16
+    python steep.py [steep3d | steep3d_n16]     # half a minute on 5 cores
 
 prints the numbers of box.py --against (box.Against) per ring |m|, by the angle between k_t and y and for all lines together, the
-share in time too, each above what the tables of expectations_steep3d.txt have for the run; then how far the single lines are off.
+share in time too, each above what the tables of expectations_steep3d.txt have for the run; then how far the single lines are off,
+and how steep the waves are just ahead of the front, from its record: box.py takes that from the snapshots, which has the lines too
+that only steepening fills.
 Draws <run>_share.png in the folder of the run: the share per ring in the four windows, with that of the critical waves of fan,
 which share a ceiling, on cells as wide.
 """
@@ -62,6 +64,27 @@ def report(a, got, want):
         row(name, [*rms, np.corrcoef(run[own, j], file[own, j])[0, 1]])
 
 
+def compression(args):
+    """-div v of the line m of a run, D cells ahead of the front at the times of its record: of the plasma, of the waves as they start"""
+    rundir, m = args
+    par, sol, waves, rec = B.load(rundir)
+    ly = float(par['meshlist']['xprobmax2'])
+    kt, x = 2 * np.pi * np.array(m) / ly, (np.arange(5) - 2 - B.D) * rec.dx
+    diff = np.array([1, -8, 0, 8, -1]) / (12 * rec.dx)
+    both = rec.at(rec.component(kt), x), B.Line(waves, sol, m, ly).field(x, rec.t)
+    return [-(q[..., 1] @ diff + 1j * q[:, 2, 2:4] @ kt) for q in both]
+
+
+def arriving(b, pool):
+    """How steep the waves of the run b are just ahead of the front"""
+    c = np.array(pool.map(compression, [(b.rundir, tuple(int(v) for v in m)) for m in b.m], chunksize=1))
+    f = np.zeros((96, 96, *c.shape[1:]), dtype=complex)                 # as B.plane, on a finer grid
+    f[b.m[:, 0], b.m[:, 1]] = c
+    top = (np.fft.ifft2(f, axes=(0, 1)).real * 96**2).max(axis=(0, 1))
+    at, on = [int(np.argmin(np.abs(b.rec.t - t))) for t in np.arange(1, 7) * 0.2], b.rec.t > 0.1
+    print(f'  {b.name:14s}' + ' '.join(f'{top[0, i] / top[1, i]:6.3f}' for i in at) + f'       {top[0, on].max() / top[1, on].max():6.3f}')
+
+
 def figure(name, got, want, path):
     """The share per ring in the four windows: the run, what was expected of it, and the critical waves of fan"""
     plt = B.style()
@@ -91,6 +114,10 @@ def main():
     args = ap.parse_args()
     with multiprocessing.Pool(args.workers) as pool:
         a = B.Against(*(B.Box(os.path.join(F.OUTDIR, name), pool) for name in (args.run, TWIN[args.run])))
+        print(f'\nThe largest compression -div v {B.D} cells ahead of the front, on the lines of the record, over that of the waves as they start\n'
+              f'at t = 0.2 to 1.2 in steps of 0.2, and the largest of all times over the largest of those waves\n')
+        for b in (a.b, a.w):
+            arriving(b, pool)
     want, lines = tables(args.run), [i for _, i in B.groups(a.b)]
     got = {(name, span): np.array([a.of(i, span)[NAMES.index(name)] for i in lines]) for name, span in want}
     report(a, got, want)
