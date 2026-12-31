@@ -4,18 +4,20 @@
 
 prints the numbers of box.py --against (box.Against) per ring |m|, by the angle between k_t and y and for all lines together, the
 share in time too, each above what the tables of expectations_steep3d.txt have for the run; then how far the single lines are off,
-and how steep the waves are just ahead of the front, from its record: box.py takes that from the snapshots, which has the lines too
-that only steepening fills.
+and how steep the waves are just ahead of the front, from its record. That lacks the lines that only steepening fills: the snapshots
+have them, 8 cells ahead of the front in box.py and everywhere ahead of it here, next to the same waves on cells twice as wide.
 Draws <run>_share.png in the folder of the run: the share per ring in the four windows, with that of the critical waves of fan,
 which share a ceiling, on cells as wide.
 """
 
 import argparse
+import glob
 import multiprocessing
 import os
 import re
 
 import numpy as np
+from scipy.ndimage import maximum_filter
 
 import box as B
 import crowd as C
@@ -23,9 +25,12 @@ import fronts as F
 
 TWIN = dict(steep3d='weak3d', steep3d_n16='weak3d_n16')
 CRITICAL = dict(steep3d='fan', steep3d_n16='fan_n16')
+WIDER = dict(steep3d='steep3d_n16')     # the same waves on cells twice as wide
 EXPECTED = os.path.join(F.HERE, 'expectations_steep3d.txt')
 NAMES = 'size', 'share', 'change', 'rest'
 LEAST = 0.015                   # ripple over the rms amplitude at rms 1e-4 of a line that has waves of its own
+AHEAD = 0.05                    # how far ahead of the front the snapshots are read: 8 of the wider cells
+APART = 0.02                    # steep places that are closer than this along every axis count as one
 
 
 def tables(name):
@@ -82,7 +87,54 @@ def arriving(b, pool):
     f[b.m[:, 0], b.m[:, 1]] = c
     top = (np.fft.ifft2(f, axes=(0, 1)).real * 96**2).max(axis=(0, 1))
     at, on = [int(np.argmin(np.abs(b.rec.t - t))) for t in np.arange(1, 7) * 0.2], b.rec.t > 0.1
-    print(f'  {b.name:14s}' + ' '.join(f'{top[0, i] / top[1, i]:6.3f}' for i in at) + f'       {top[0, on].max() / top[1, on].max():6.3f}')
+    over = top[0] / top[1]
+    print(f'  {b.name:14s}' + ' '.join(f'{over[i]:6.3f}' for i in at) + '     ' + ' '.join(f'{f(over[on]):6.3f}' for f in (np.min, np.median, np.max))
+          + f'      {top[0, on].max() / top[1, on].max():6.3f}')
+
+
+def snapshots(name):
+    """{time: path} of the snapshots of a run"""
+    out = {}
+    for path in glob.glob(os.path.join(F.OUTDIR, name, f'{name}_snap[0-9]*.dat')):
+        with open(path, 'rb') as f:
+            out[round(B.pw.dfu.get_header(f)['time'], 3)] = path
+    return out
+
+
+def upstream(name, path):
+    """-div v in a snapshot of the run name, (planes, ny, nz), from its third plane of cells to AHEAD before the front, by central
+    differences of fourth order: of the plasma, and of the waves as they start. And the width of the cells"""
+    _, sol, waves, rec = B.load(os.path.join(F.OUTDIR, name))
+    dfu, dx = B.pw.dfu, rec.dx
+    with open(path, 'rb') as f:
+        head = dfu.get_header(f)
+        _, ixs, offsets, ghost, _ = dfu.get_tree_info(f)
+        n, (_, ny, nz) = np.array(head['block_nx']), head['domain_nx']
+        planes = int((sol.shock_position(head['time']) - AHEAD) / dx + 0.5) + 2
+        v = np.zeros((3, planes, ny, nz), dtype=np.float32)
+        for i, offset, g in zip((ixs - 1) * n, offsets, ghost):
+            if i[0] < planes:
+                w = dfu.strip_ghost(dfu.get_single_block_data(f, offset, dfu.block_shape_with_ghost(head, g), head['size_real']), head, g)
+                w = w[:planes - i[0]]
+                v[:, i[0]:i[0] + n[0], i[1]:i[1] + n[1], i[2]:i[2] + n[2]] = np.moveaxis(w[..., 1:4] / w[..., :1], -1, 0)     # rho, m1 to m3
+    kt, a = waves.lines((np.arange(planes) + 0.5) * dx, head['time'])
+    m, start = np.round(kt * (ny * dx, nz * dx)).astype(int), np.zeros(v.shape, dtype=np.complex64)
+    start[:, :, m[:, 0], m[:, 1]] = (a[..., 1:4] * np.exp(1j * np.pi * dx * kt.sum(axis=1))[:, None, None]).T
+    start = np.fft.ifft2(start, axes=(2, 3)).real * ny * nz
+    diff = np.array([1, -8, 0, 8, -1]) / (12 * dx)
+    return *(-sum(c * (u[0, j:planes - 4 + j] + np.roll(u[1, 2:-2], 2 - j, axis=1) + np.roll(u[2, 2:-2], 2 - j, axis=2)) for j, c in enumerate(diff))
+             for u in (v, start)), dx
+
+
+def steepest(args):
+    """How steep the waves of a run are ahead of the front at a time t, with a snapshot of it and one of the same waves on wider cells"""
+    (c, start, dx), (wide, _, twice) = upstream(*args[1]), upstream(*args[2])
+    top, near = (maximum_filter(q, 2 * round(APART / d) + 1, mode=('nearest', 'wrap', 'wrap')) for q, d in ((c, dx), (wide, twice)))
+    i, j, k = np.nonzero((c == top) & (c > 2 * np.sqrt(np.mean(c**2))))
+    i, j, k = (q[(i > 0) & (i < len(c) - 1)] for q in (i, j, k))
+    ratio, first = c[i, j, k] / near[np.clip(i // 2 - 1, 0, len(wide) - 1), j // 2, k // 2], np.argmax(c[i, j, k])
+    return (f'  {args[0]:4.2f}  {c.max():7.3f}  {c.max() / start.max():7.3f}  {ratio[first]:7.3f}   {len(i):6d}   {np.median(ratio):7.3f}    '
+            + ' '.join(f'{x:5.3f}' for x in np.sort(ratio)[::-1][:4]))
 
 
 def figure(name, got, want, path):
@@ -115,9 +167,18 @@ def main():
     with multiprocessing.Pool(args.workers) as pool:
         a = B.Against(*(B.Box(os.path.join(F.OUTDIR, name), pool) for name in (args.run, TWIN[args.run])))
         print(f'\nThe largest compression -div v {B.D} cells ahead of the front, on the lines of the record, over that of the waves as they start\n'
-              f'at t = 0.2 to 1.2 in steps of 0.2, and the largest of all times over the largest of those waves\n')
+              'at t = 0.2 to 1.2 in steps of 0.2; the smallest, the median and the largest of this over all times after 0.1; and the largest of\n'
+              'all times over the largest of those waves\n')
         for b in (a.b, a.w):
             arriving(b, pool)
+        fine, wide = snapshots(args.run), snapshots(WIDER.get(args.run, ''))
+        both = sorted(set(fine) & set(wide))
+        if both:
+            print(f'\nAnywhere from the inflow to {AHEAD} before the front, from the snapshots: the largest compression, over that of the waves as they start,\n'
+                  f'and over that at the same place in {WIDER[args.run]}, on cells twice as wide: 2 where a wave has broken, as it is as many cells wide in\n'
+                  'both. The last also for all places above twice the rms: how many, median, and the four largest\n\n'
+                  '     t  largest     start    wider   places    median    largest')
+            print('\n'.join(pool.map(steepest, [(t, (args.run, fine[t]), (WIDER[args.run], wide[t])) for t in both])))
     want, lines = tables(args.run), [i for _, i in B.groups(a.b)]
     got = {(name, span): np.array([a.of(i, span)[NAMES.index(name)] for i in lines]) for name, span in want}
     report(a, got, want)

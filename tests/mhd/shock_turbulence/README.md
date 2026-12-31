@@ -223,9 +223,13 @@ that of a captured front for what arrives, over the same at 10⁻⁴, at t = 0.6
   t = 0.2 to 0.4, 0.4 to 0.6, 0.6 to 0.8 and 0.8 to 1.05, and each |k_t| 0.988 to
   1.017, within 0.007 of the expected. At t = 1.05 to 1.15 the lines 5 to 8 together
   have 0.975 (expected: 0.979).
-- **The trapped waves do not steepen,** though σ gets to 1.10 at 0.02 behind the front
-  by t = 1.15 (theory: 1.00). Their largest gradient is 0.99 of that of the linear
-  theory, against 1.00 in `weak3d` (`outlook.py --run`).
+- **The trapped waves hardly steepen,** though σ gets to 1.10 at 0.02 behind the front
+  by t = 1.15 (theory: 1.00). On the 110 lines of the waves their largest gradient is
+  0.99 of that of the linear theory, against 1.00 in `weak3d` and 0.62 in `fan`, whose
+  waves break (`outlook.py --run`). The lines that only steepening fills, which the
+  snapshots have, bring it to 1.06 to 1.28 times that at t = 0.6 and to 1.02 to 1.10
+  times at t = 1.2, from 0.02 to 0.1 behind the front. They add less as σ grows, 10 to
+  20% and then 5 to 10%, like the waves that arrive, which are less steep by then.
 - **16 cells could not have told.** `steep3d_n16` has the same to 0.010, but much of a
   ceiling is gone there: on the lines 5 to 8 `fan_n16` keeps 0.87, `fan` 0.77.
 - **The amplitude moves single lines,** up and down: 107 of the 110 have 0.81 to 1.28
@@ -236,12 +240,19 @@ that of a captured front for what arrives, over the same at 10⁻⁴, at t = 0.6
   arrives (expected: 0.985), in `weak3d` 0.993 (0.992). So before what arrives is
   divided out the ripple is 0.967 to 1.001 of that at 10⁻⁴ by |k_t|, and up to 0.023
   below the expected, on the lines 7 and 8, where 0.03 was written down.
-- **No wave breaks on its way in, as far as the record of the front shows:** 8 cells
-  ahead of it the largest compression is 0.97 to 1.06 times that of the waves as they
-  start, at t = 0.2 to 1.2 in steps of 0.2 (`weak3d`: 0.99 to 1.01). The record lacks
-  the lines that only steepening fills. At 16 cells the snapshots, which have them,
-  give 1.05 to 1.35 where the record gives 1.00 to 1.13; those of `steep3d` are still
-  on Hortense.
+- **At t = 0.6 and 1.2 no wave has broken on its way in, but one is close.** In these two
+  snapshots the largest compression 8 cells ahead of the front is 1.36 and 1.07 times
+  that of the waves as they start (expected: 1.37 and 1.07, or up to 0.05 less), its rms
+  1.01 and 1.00 times (1.06 and 1.01, or up to 0.05 less). The largest anywhere ahead of
+  the front is 1.32 and 1.05 times that of those waves, and 1.07 and 0.99 times that of
+  the same place at 16 cells. A wave that has broken is as many cells wide at both
+  resolutions, so twice as steep at 32. Of the 158 places above twice the rms at t = 0.6
+  one has 1.63, where the theory has σ = 0.77, and the others 1.46 at most (`steep.py`).
+- **For the time in between there is only the record of the front,** and σ on the way in
+  is largest then, 0.9 at t = 0.9, against 0.81 and 0.48 at most in the snapshots
+  (`outlook.py --clock`). The record lacks the lines that only steepening fills: it gives
+  1.06 and 1.03 where the snapshots give 1.36 and 1.07. Over all its times it has 0.84 to
+  1.38, 1.06 in the median, and the most at t = 0.62 (`weak3d`: 0.945 to 1.028).
 - **How the front is read matters little:** with 3 or 8 cells left out behind it, twice
   the stretch there, or B_y instead of the mass, each |k_t| changes by 0.006 at most.
   With the weaker damping that the twins of the critical waves ask for, the forecast
@@ -333,6 +344,9 @@ t = 0.6 to 1.1, by |k_t|L/2π, and what was expected of them before any of the r
 - **The shares fall from the start on:** on the rings 5 to 8 they are 0.94 0.86 0.80
   0.75 in `fan`, 0.87 0.77 0.75 0.69 in `crowd` and 0.97 0.94 0.93 0.88 in `round`, for
   t = 0.2 to 0.4, 0.4 to 0.6, 0.6 to 0.8 and 0.8 to 1.05.
+- **Waves of `crowd` and a few of `fan` break before they reach the front,** as was
+  written down: σ on the way in gets to 1.18 in `fan`, 1.95 in `crowd` and 0.59 in
+  `round`, at t = 0.6 (`outlook.py --clock`). The share is over what arrives.
 - **The forecast holds** to 0.003 on the rings 2 to 4. On the rings 5 to 8 the runs
   are below it, as it said: `fan` by 0.021 and `crowd` by 0.012, where up to 0.05 was
   written down, and `round` by 0.023, where it was 0.01 to 0.02. Wave by wave, where
@@ -420,8 +434,9 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
   `strong`, whose waves change on their way in (`outlook.py --run weak strong`),
   and in 3D to 6 to 15% in `weak3d` and 25 to 29% in `steep3d`. σ itself gets to
-  1.0 to 1.3 times the theory's in `strong` and to 1.1 times in `steep3d`. No 3D
-  run of turbulence has gone on until a wave breaks.
+  1.0 to 1.3 times the theory's in `strong` and to 1.1 times in `steep3d`. On the
+  way in no wave has broken in the two snapshots of `steep3d`, at rms 0.02, but one
+  is close ([above](#in-space)).
 
 ## Checks
 
@@ -522,13 +537,14 @@ python trapped.py                         # the damping that their twins have, a
   theory.
 - `outlook.py` has the linear theory for turbulence that has not run;
   `--run RUN` holds the trapped waves of a run against it, and `--clock RUN` gives
-  their σ per direction along the front.
+  their σ per direction along the front, and that of the waves on their way in.
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line.
 - `steep.py` has the numbers of `--against` for `steep3d` over `weak3d` per ring and
   in time, next to the tables of `expectations_steep3d.txt`, and draws them. It also
-  has how steep the waves are just ahead of the front, from its record.
+  has how steep the waves are on their way in: just ahead of the front from its record,
+  and everywhere from the snapshots, next to the same places at 16 cells.
 - `crowd.py` reads `fan`, `crowd` and `round` wave by wave over their linear twins,
   next to the expectations. It tells the two waves of a line, m and −m, apart by
   their frequencies.

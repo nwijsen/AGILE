@@ -659,15 +659,16 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   waves, checked on one small 3D run. Alfvén waves with k in the plane of B and
   the normal do not move the front; in space they ripple it half as much as fast
   waves of the same energy. In 3D the first fast waves should break on their way
-  in at an rms of 0.021.
+  in at an rms of 0.021; at 0.02 one is close to it.
 - `steep3d` and `weak3d` are that turbulence in space (2000 waves, 800 × 272 × 272
   cells) at rms 0.02 and 10⁻⁴, run on Hortense (`cluster/`). `box.py` reads such runs,
-  `steep.py` puts the one over the other next to `expectations_steep3d.txt`. In both the
-  ripple has 1.00 of the linear one of a captured front, with C = c0 + c1 cos(angle
+  `steep.py` puts the one over the other next to `expectations_steep3d.txt`, and the
+  snapshots over those at 16 cells, place by place: 2 where a wave has broken. In both
+  the ripple has 1.00 of the linear one of a captured front, with C = c0 + c1 cos(angle
   from y) and the c0 and c1 of the plane. `strong3d`, at rms 0.01, has not run.
 - Isotropic turbulence of rms 0.02 shows no ceiling up to t = 1.2: per ring the ripple
   over the linear one is 0.99 to 1.01 of that at 10⁻⁴, within 0.003 of the forecast, and
-  the trapped waves do not steepen, though their largest σ passes 1. Judge by σ per
+  the trapped waves hardly steepen, though their largest σ passes 1. Judge by σ per
   direction, the rms over the front (`outlook.py --clock`): at t = 0.9 it is 0.32 there,
   0.92 in `round`, which loses 0.09 of its ripple on the rings 5 to 8, and 2.1 in `fan`,
   which loses 0.23. A loss of 0.01 is not excluded, and for the 0.92 of `round` the

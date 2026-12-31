@@ -103,7 +103,11 @@ TURBULENCE OF RMS 0.02 AND OF 1E-4, steep3d AND weak3d, ON HORTENSE
     rsync -av --exclude='*[0-9].dat' HORTENSE:FOLDER/AGILE/tests/mhd/output/shock_turbulence/cluster/ tests/mhd/output/shock_turbulence/
 
    This leaves the snapshots of steep3d at t = 0.6 and 1.2 (2.1 GB each) and the last states (4.3 GB each) there, and skips the
-   runs that are here already. Then
+   runs that are here already. For how steep the waves get on their way in, bring the two snapshots too:
+
+    rsync -av --include='steep3d_snap*' --exclude='*' HORTENSE:FOLDER/AGILE/tests/mhd/output/shock_turbulence/cluster/steep3d/ tests/mhd/output/shock_turbulence/steep3d/
+
+   Then
 
     cd tests/mhd/shock_turbulence
     python steep.py
