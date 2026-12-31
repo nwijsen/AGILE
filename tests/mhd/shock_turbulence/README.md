@@ -282,6 +282,7 @@ written before any of them ran: the share of the 21 waves of `fan` at t = 0.6 to
 | | `fan`: 2 to 4 | 5 to 8 | `crowd`: 2 to 4 | 5 to 8 | `round`: 2 to 4 | 5 to 8 |
 |---|---|---|---|---|---|---|
 | expected | 0.89 | 0.79 | 0.84 | 0.71 | 0.98 | 0.92 |
+| expected with less damping, see below | 0.89 | 0.77 | 0.84 | 0.69 | 0.98 | 0.91 |
 | if only the strength around its direction counted | | | 0.89 | 0.81 | 0.99 | 0.96 |
 | if that of all waves together counted | | | 0.68 | 0.66 | 0.89 | 0.81 |
 
@@ -301,10 +302,34 @@ are the lists that the runs read (`turb_file` of shock_wall). The front records 
 
 `fan_n16`, `round_n16` and their twins have the same waves at 16 cells per 0.1, but
 for the two towards (6, ±6): their wavelength of 0.099 is 15.8 cells there. The
-scheme's damping should take most of the ceiling away: by
-[`expectations_crowd_n16.txt`](expectations_crowd_n16.txt) the 21 waves keep 0.94 on
-both groups of rings in `fan_n16`, and 1.00 and 0.97 in `round_n16`. So these runs
-test the forecast at a second resolution rather than the question.
+scheme's damping takes much of the ceiling away at that resolution, so these runs
+test the forecast ([`expectations_crowd_n16.txt`](expectations_crowd_n16.txt))
+rather than the question. Share at t = 0.6 to 1.1:
+
+| | `fan_n16`: 2 to 4 | 5 to 8 | `round_n16`, those of `fan`: 2 to 4 | 5 to 8 | `round_n16`, all: 2 to 4 | 5 to 8 |
+|---|---|---|---|---|---|---|
+| AGILE | 0.93 | 0.87 | 0.98 | 0.91 | 0.96 | 0.93 |
+| expected | 0.94 | 0.94 | 1.00 | 0.97 | 0.98 | 0.99 |
+| with the damping that the twins have | 0.93 | 0.90 | 0.99 | 0.96 | 0.98 | 0.98 |
+
+- **The waves keep less than expected,** on the rings 5 to 8 by 0.075 in `fan_n16`
+  and by 0.059 in `round_n16`, where 0.04 and 0.02 were written down as the most.
+  Those of `fan` keep 0.05 and 0.04 more in `round_n16` than in `fan_n16`, for
+  which 0.06 and 0.03 were expected.
+- **Among many waves the scheme damps less than a lone wave loses.** The forecast
+  damps the waves that stay behind the front as a lone one is damped in a periodic
+  box. The ripple of the linear twins, over which the share is taken, asks for 0.52
+  (`fan_weak_n16`) and 0.54 (`round_weak_n16`) of that (`trapped.py`). The last row
+  is the forecast for 0.55, still 0.039 and 0.046 above AGILE on the rings 5 to 8.
+- **What is left has no explanation yet.** It is not the reading of the front:
+  from B_y instead of the mass the shares are 0.86 and 0.92. Nor is it the flux:
+  further than 3 cells from the front no part of it is HLL's.
+
+[`expectations_crowd_addendum.txt`](expectations_crowd_addendum.txt) has the
+forecast at 32 cells for that damping, written before any of the runs there was
+read. In the plane it was tried at that resolution: the seven waves (phases chosen)
+at rms 0.01 over 10⁻⁴, on 800 × 272 cells, keep 0.703 of their linear ripple on the
+lines 5 to 8, where it has 0.710, and 0.726 with a lone wave's damping.
 
 ## The linear theory for other turbulence
 
@@ -427,6 +452,7 @@ python fronts.py seven_n16 seven_n16_weak
 python critical.py                        # the lists of critical waves that fan, crowd and round read
 ./run_study.sh fan_n16 fan_weak_n16 round_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
 python crowd.py                           # what the waves of the runs that have ended keep of their linear ripple; crowd.png
+python trapped.py                         # the damping that their twins have, and the runs next to the forecast for it
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
@@ -450,6 +476,8 @@ python crowd.py                           # what the waves of the runs that have
 - `crowd.py` reads `fan`, `crowd` and `round` wave by wave over their linear twins,
   next to the expectations. It tells the two waves of a line, m and −m, apart by
   their frequencies.
+- `trapped.py` has how strongly the scheme damps the waves behind the front of the
+  linear twins, and the tables of `crowd.py` next to the forecast of the addendum.
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
   per 0.1, `fan`, `crowd`, `round` and their twins and `strong3d`, and the test
   that goes before them: the turbulence on that machine against the same runs on a

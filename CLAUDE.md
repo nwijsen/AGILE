@@ -673,6 +673,17 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   (`seven_n16`): σ is a clock only for waves that run the same way.
 - To see what the amplitude does, hold a run line by line against the same waves on the
   same cells at 10⁻⁴ (`box.py --against`): what the scheme does to a linear wave drops out.
+- `fan`, `crowd` and `round` ask whether the strength of the critical waves per
+  direction counts or that of all together: 21 of them within 16° of +y by themselves,
+  among 195 others in all directions as strong as they, and among these with all waves
+  weaker (`critical.py`, `turb_file`). They run on Hortense at 32 cells per 0.1
+  (`cluster/`); `crowd.py` reads them wave by wave over their linear twins, next to
+  `expectations_crowd.txt` and its addendum. At 16 cells the 21 waves keep 0.87 of their
+  linear ripple in `fan_n16` and 0.91 in `round_n16` (rings 5 to 8), 0.075 and 0.059
+  less than forecast.
+- Among many waves the scheme damps those that stay behind the front 0.5 to 0.6 times as
+  fast as a lone one in a periodic box (16 cells, from the linear twins by `trapped.py`).
+  A forecast of critical waves with a lone wave's damping gives them too large a share.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
   runs, in 3D and on a GPU in 2D too, and times the box.
