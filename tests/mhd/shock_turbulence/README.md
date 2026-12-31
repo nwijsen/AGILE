@@ -273,63 +273,89 @@ and on the grid of `strong3d`:
 
 If the strength per direction counts, the waves of `fan` keep the same share of
 their linear ripple in `crowd`, and more in `round`. If that of all waves together
-counts, `round` is as `fan`, and `crowd` is lower.
+counts, `round` is as `fan`, and `crowd` is lower. What the 21 waves of `fan` keep at
+t = 0.6 to 1.1, by |k_t|L/2π, and what was expected of them before any of the runs
+([`expectations_crowd.txt`](expectations_crowd.txt)):
 
-[`expectations_crowd.txt`](expectations_crowd.txt) has what they should show,
-written before any of them ran: the share of the 21 waves of `fan` at t = 0.6 to
-1.1, by |k_t|L/2π.
+| | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 2 to 4 | 5 to 8 |
+|---|---|---|---|---|---|---|---|---|---|
+| `fan` | 1.00 | 0.93 | 0.79 | 0.83 | 0.83 | 0.70 | 0.66 | 0.891 | 0.767 |
+| expected | 1.00 | 0.94 | 0.80 | 0.84 | 0.84 | 0.72 | 0.71 | 0.894 | 0.787 |
+| `crowd` | 0.99 | 0.84 | 0.75 | 0.78 | 0.76 | 0.56 | 0.66 | 0.845 | 0.697 |
+| expected | 0.99 | 0.83 | 0.75 | 0.77 | 0.76 | 0.58 | 0.70 | 0.844 | 0.709 |
+| `round` | 1.03 | 1.01 | 0.94 | 0.92 | 0.95 | 0.87 | 0.86 | 0.980 | 0.898 |
+| expected | 1.03 | 1.00 | 0.95 | 0.93 | 0.97 | 0.89 | 0.90 | 0.983 | 0.921 |
 
-| | `fan`: 2 to 4 | 5 to 8 | `crowd`: 2 to 4 | 5 to 8 | `round`: 2 to 4 | 5 to 8 |
-|---|---|---|---|---|---|---|
-| expected | 0.89 | 0.79 | 0.84 | 0.71 | 0.98 | 0.92 |
-| expected with less damping, see below | 0.89 | 0.77 | 0.84 | 0.69 | 0.98 | 0.91 |
-| if only the strength around its direction counted | | | 0.89 | 0.81 | 0.99 | 0.96 |
-| if that of all waves together counted | | | 0.68 | 0.66 | 0.89 | 0.81 |
+**It is the strength per direction:**
 
-The last two rows are from a coarser grid, on which the first has 0.81, 0.73 and
-0.93 for 5 to 8 and the same for 2 to 4. With other phases `fan` changes by 0.05
-and 0.04, `round` by 0.02 (rms over six seeds), and `round` less `fan` by 0.03 and
-0.04.
+- **Spread over all directions, waves hold the front down much less.** Those of
+  `round` are together as strong as those of `fan`, but the 21 keep 0.089 and 0.131
+  more of their ripple (expected: 0.089 and 0.133), 20 of them more than in `fan`.
+- **Ten times the energy in other directions takes only 0.045 and 0.070 away**
+  (expected: 0.050 and 0.079). If it all counted it would be 0.21 and 0.15.
+- **Between the two answers** `round` is 0.90 and 0.74 of the way from the strength of
+  all together to that per direction, and `crowd` 0.78 and 0.53 (expected: 0.9 and
+  0.8, and 0.8 and 0.5). So for the short waves those outside the fan still count, in
+  `crowd` for half, and mostly those next to it: in the forecast the waves between 16
+  and 32° from +y make 0.6 of what `crowd` loses against `fan`. The two answers are
+  what a fan of 0.303 and of 3.3 times the amplitude would keep, 0.990 and 0.944, and
+  0.682 and 0.617: from the program of the forecast, with the damping of its addendum
+  (below), run after AGILE's.
+- **All directions are held down alike.** All 216 waves of `crowd` keep 0.834 and
+  0.720, those of `round` 0.964 and 0.914. By 30° of azimuth, all rings together, it
+  is 0.707 to 0.811 and 0.915 to 0.948.
+- **The shares fall from the start on:** on the rings 5 to 8 they are 0.94 0.86 0.80
+  0.75 in `fan`, 0.87 0.77 0.75 0.69 in `crowd` and 0.97 0.94 0.93 0.88 in `round`, for
+  t = 0.2 to 0.4, 0.4 to 0.6, 0.6 to 0.8 and 0.8 to 1.05.
+- **The forecast holds** to 0.003 on the rings 2 to 4. On the rings 5 to 8 the runs
+  are below it, as it said: `fan` by 0.021 and `crowd` by 0.012, where up to 0.05 was
+  written down, and `round` by 0.023, where it was 0.01 to 0.02. Wave by wave, where
+  the 21 have shares from 0.35 to 1.09, it is off by 0.044, 0.030 and 0.029 (rms), and
+  about the shift of their ring by 0.027, 0.022 and 0.016 (written down: 0.05, 0.05
+  and 0.02).
+- **Read from B_y instead of the mass** the shares on the rings 5 to 8 are lower, 0.714
+  in `fan`, 0.609 in `crowd` and 0.866 in `round`, 0.05 to 0.10 below the forecast, and
+  the runs differ by more: `round` less `fan` 0.152, `crowd` less `fan` −0.105. The mass
+  is the better one. Three cells behind the front the waves that are fitted further back
+  are off by what would move it by 0.07 of its ripple in `fan`, 0.14 in `crowd` and 0.06
+  in their twins for the density, but by 0.18, 0.26 and 0.07 for B_y. With 3 to 8 cells
+  left out of the fit the shares by the mass change by 0.015 at most.
+
+`crowd.py` prints the shares per ring, by azimuth, in time and wave by wave, and draws
+`crowd.png`.
 
 `critical.py` makes the waves: one towards every line (m_y, m_z) of the box with
 1.5 ≤ |m| < 8.5, |m| = |k_t|L/2π, at the critical angle of its own azimuth, so
 that each leaves a fast wave behind the front that stays there. The amplitude goes
 as |m|^(−5/6), which summed over a ring of |m| is the spectrum of `seven`, and the
-phases are the first that numpy's `default_rng(3)` gives: not chosen.
+phases are the first that numpy's `default_rng(3)` gives: not chosen. By the
+forecast other phases change `fan` by 0.05 and 0.04 and `round` less `fan` by 0.03
+and 0.04 (rms over six seeds). Of the six this one has the smallest difference
+between the two on the rings 2 to 4, and the second smallest on 5 to 8.
 [`critical_fan.txt`](critical_fan.txt) and [`critical_all.txt`](critical_all.txt)
 are the lists that the runs read (`turb_file` of shock_wall). The front records all
 220 lines with |m| ≤ 12 (`front_lines`), also those that get no wave.
 
-`fan_n16`, `round_n16` and their twins have the same waves at 16 cells per 0.1, but
-for the two towards (6, ±6): their wavelength of 0.099 is 15.8 cells there. The
-scheme's damping takes much of the ceiling away at that resolution, so these runs
-test the forecast ([`expectations_crowd_n16.txt`](expectations_crowd_n16.txt))
-rather than the question. Share at t = 0.6 to 1.1:
-
-| | `fan_n16`: 2 to 4 | 5 to 8 | `round_n16`, those of `fan`: 2 to 4 | 5 to 8 | `round_n16`, all: 2 to 4 | 5 to 8 |
-|---|---|---|---|---|---|---|
-| AGILE | 0.93 | 0.87 | 0.98 | 0.91 | 0.96 | 0.93 |
-| expected | 0.94 | 0.94 | 1.00 | 0.97 | 0.98 | 0.99 |
-| with the damping that the twins have | 0.93 | 0.90 | 0.99 | 0.96 | 0.98 | 0.98 |
-
-- **The waves keep less than expected,** on the rings 5 to 8 by 0.075 in `fan_n16`
-  and by 0.059 in `round_n16`, where 0.04 and 0.02 were written down as the most.
-  Those of `fan` keep 0.05 and 0.04 more in `round_n16` than in `fan_n16`, for
-  which 0.06 and 0.03 were expected.
-- **Among many waves the scheme damps less than a lone wave loses.** The forecast
-  damps the waves that stay behind the front as a lone one is damped in a periodic
-  box. The ripple of the linear twins, over which the share is taken, asks for 0.52
-  (`fan_weak_n16`) and 0.54 (`round_weak_n16`) of that (`trapped.py`). The last row
-  is the forecast for 0.55, still 0.039 and 0.046 above AGILE on the rings 5 to 8.
-- **What is left has no explanation yet.** It is not the reading of the front:
-  from B_y instead of the mass the shares are 0.86 and 0.92. Nor is it the flux:
-  further than 3 cells from the front no part of it is HLL's.
-
-[`expectations_crowd_addendum.txt`](expectations_crowd_addendum.txt) has the
-forecast at 32 cells for that damping, written before any of the runs there was
-read. In the plane it was tried at that resolution: the seven waves (phases chosen)
-at rms 0.01 over 10⁻⁴, on 800 × 272 cells, keep 0.703 of their linear ripple on the
-lines 5 to 8, where it has 0.710, and 0.726 with a lone wave's damping.
+- **At 16 cells per 0.1 two thirds of the difference on the short waves is gone.**
+  `fan_n16`, `round_n16` and their twins have the same waves, but for the two
+  towards (6, ±6): their wavelength of 0.099 is 15.8 cells there. The 21 waves keep
+  0.928 and 0.865 in `fan_n16`, 0.976 and 0.909 in `round_n16`. The forecast
+  ([`expectations_crowd_n16.txt`](expectations_crowd_n16.txt)) was further off
+  there: 0.075 and 0.059 too high on the rings 5 to 8, where 0.04 and 0.02 were
+  written down as the most.
+- **Among many waves the scheme damps less than a lone wave loses.** On the rings 5
+  to 8 the 21 waves have 1.02 times the ripple in `round_weak` that they have in
+  `fan_weak`, and at 16 cells 1.14 times. The forecast damps the waves that stay
+  behind the front as a lone one is damped in a periodic box. The linear twins at 16
+  cells ask for 0.52 and 0.54 of that (`trapped.py`), and a second forecast for 32
+  cells, with 0.55 of it, was written down before the runs there were read
+  ([`expectations_crowd_addendum.txt`](expectations_crowd_addendum.txt)): 0.770,
+  0.692 and 0.913 for the 21 waves of `fan`, `crowd` and `round` on the rings 5 to 8.
+  The runs are within 0.015 of it, and wave by wave to 0.02 to 0.03 (rms). Its other
+  number is not borne out: the twins should have had 1.034 times the ripple of the
+  linear theory of a captured front, and have 1.015 and 0.997. By direction it goes
+  from 1.02 towards +y to 0.97 towards −y, which the damping does not do: that theory
+  is off by as much as the damping changes there.
 
 ## The linear theory for other turbulence
 
@@ -370,8 +396,8 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
   up, is that of the theory to 3 to 7% (rms) in `weak` and to 22 to 30% in
   `strong`, whose waves change on their way in (`outlook.py --run weak strong`),
   and in 3D, at 16 cells, to 20 to 23% in `weak3d_n16`, 24 to 26% in
-  `strong3d_n16` and 31 to 32% in `steep3d_n16`. No 3D run has gone on until a
-  wave breaks.
+  `strong3d_n16` and 31 to 32% in `steep3d_n16`. No 3D run of turbulence has gone
+  on until a wave breaks.
 
 ## Checks
 

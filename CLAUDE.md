@@ -673,19 +673,23 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   (`seven_n16`): σ is a clock only for waves that run the same way.
 - To see what the amplitude does, hold a run line by line against the same waves on the
   same cells at 10⁻⁴ (`box.py --against`): what the scheme does to a linear wave drops out.
-- `fan`, `crowd` and `round` ask whether the strength of the critical waves per
-  direction counts or that of all together: 21 of them within 16° of +y by themselves,
-  among 195 others in all directions as strong as they, and among these with all waves
-  weaker (`critical.py`, `turb_file`). They run on Hortense at 32 cells per 0.1
-  (`cluster/`); `crowd.py` reads them wave by wave over their linear twins, next to
-  `expectations_crowd.txt` and its addendum. At 16 cells the 21 waves keep 0.87 of their
-  linear ripple in `fan_n16` and 0.91 in `round_n16` (rings 5 to 8), 0.075 and 0.059
-  less than forecast.
-- Among many waves the scheme damps those that stay behind the front 0.5 to 0.6 times as
-  fast as a lone one in a periodic box (16 cells, from the linear twins by `trapped.py`).
-  A forecast of critical waves with a lone wave's damping gives them too large a share.
+- The strength of the critical waves per direction along the front counts, not that of
+  all together: `fan`, `crowd` and `round`, run on Hortense at 32 cells per 0.1. On the
+  rings 5 to 8 the 21 waves within 16° of +y keep 0.77 of their linear ripple by
+  themselves at rms 0.01, 0.90 among 195 others in all directions when all together are
+  at 0.01, and 0.70 when each other one is as strong as they, which is ten times their
+  energy and would leave 0.62 if it all counted. The forecast (`expectations_crowd.txt`)
+  was within 0.023, and wave by wave within 0.03 to 0.04 (rms). `critical.py` makes the
+  waves (`turb_file`), `crowd.py` reads them one by one over their linear twins, by the
+  mass in the front: B_y is the worse measure of a front behind which waves steepen.
+- At 16 cells per 0.1 two thirds of that difference is gone (0.045 for 0.131): do not
+  judge a ceiling there.
+- Give every run a linear twin with the same waves: the scheme damps a wave less among
+  many. These 21 have 1.02 times the ripple among 216 that they have by themselves, and
+  1.14 times at 16 cells. A forecast of critical waves with a lone wave's damping
+  (`wave_damping`) gives them too large a share (`trapped.py`).
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
-  (`wice_test.slurm`, `hortense_test.pbs`): it holds the turbulence against CPU
+  (`wice_test.slurm`, `hortense_test.slurm`): it holds the turbulence against CPU
   runs, in 3D and on a GPU in 2D too, and times the box.
 
 ## Fast-wave damping (`tests/mhd/wave_damping`)

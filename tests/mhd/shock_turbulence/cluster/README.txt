@@ -20,11 +20,10 @@ Both on 5 nodes of 128 cores, 5 blocks for each process:
 
               time                 core-hours     disk there                      to bring back
   the test    about 10 minutes     100            0.1 GB
-  a run       about 45 minutes     500            6 GB, fan and crowd 10 GB       1.6 GB
-  all five                         2500           38 GB                           8.2 GB
+  a run       29 to 35 minutes     310 to 370     6 GB, fan and crowd 10 GB       1.6 GB
+  all five                         1630           38 GB                           8.2 GB
 
-The times are from the speed of wice6 there, 3.3e5 cells per process, second and stage, with three stages in each of about 3200
-steps. The test says how long crowd will take.
+These are the times that the runs took: 4.9e5 cells per process, second and stage, with three stages in each of 3072 to 3639 steps.
 
 1. On your own computer, in the clone:
 
