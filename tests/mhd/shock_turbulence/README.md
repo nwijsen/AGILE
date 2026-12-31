@@ -300,7 +300,11 @@ are the lists that the runs read (`turb_file` of shock_wall). The front records 
 220 lines with |m| ≤ 12 (`front_lines`), also those that get no wave.
 
 `fan_n16`, `round_n16` and their twins have the same waves at 16 cells per 0.1, but
-for the two towards (6, ±6): their wavelength of 0.099 is 15.8 cells there.
+for the two towards (6, ±6): their wavelength of 0.099 is 15.8 cells there. The
+scheme's damping should take most of the ceiling away: by
+[`expectations_crowd_n16.txt`](expectations_crowd_n16.txt) the 21 waves keep 0.94 on
+both groups of rings in `fan_n16`, and 1.00 and 0.97 in `round_n16`. So these runs
+test the forecast at a second resolution rather than the question.
 
 ## The linear theory for other turbulence
 
@@ -421,7 +425,7 @@ python box.py steep3d_n16 --against weak3d_n16 --expect expectations_steep3d.txt
 ./run_study.sh seven_n16 seven_n16_weak   # what a ceiling looks like at that resolution: 3 minutes each
 python fronts.py seven_n16 seven_n16_weak
 python critical.py                        # the lists of critical waves that fan, crowd and round read
-./run_study.sh fan_n16 round_n16 fan_weak_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
+./run_study.sh fan_n16 fan_weak_n16 round_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
 python crowd.py                           # what the waves of the runs that have ended keep of their linear ripple; crowd.png
 ```
 
