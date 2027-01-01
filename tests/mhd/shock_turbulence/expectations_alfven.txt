@@ -1,0 +1,95 @@
+Expectations for Alfven waves as strong as in the solar wind in front of the shock (README.md, "Alfven waves"): alfven10 and
+alfven20 with their linear twin alfven_weak, the box at 32 cells per 0.1 on Hortense, and alfven20_n16, a rehearsal here at 16.
+Written 2027-01-01 03:12, before any of them has run. Seen before: all runs of shock_wave_pilot, and here those of fast waves; of these
+waves none. Analysis: alfven.py (git blob 5867ecda2bb82639b9e3c3e16df6a8c8b26fbdf5) with box.py
+(6b9c6e1576fbbdb6d9bf8da2bbcd69009ad11fdd); par files: make_runs.py (6494396eb7fcc196dba7b95390eccc6319ef9935).
+expectations_alfven.json has the numbers that alfven.py prints next to those of a run ("as read" in 4). The programs behind them,
+and what they print, are in ../output/shock_turbulence/expect3d/alfven/.
+
+theta_Bn = 45, M_A = 3, L = 0.85 along y and z, the front from x = 1.9 to 0.19 at t = 1.2; 800 x 272 x 272 cells. 2000 Alfven
+waves (turb_mix = 0, 1, 0, 0) with the |k|, the directions and the phases of the fast waves of steep3d. turb_amp, the rms of
+|dv|/v_ph, is 1.7305 times the rms delta B/B: 0.17305, 0.34609 and 1.7305e-4 for 0.1, 0.2 and 1e-4. Half of the waves run along
++B, towards the front, and half against it. Neither the seed nor the phases were chosen. No pass or fail: what comes out is given
+as deviations from the numbers below.
+
+THE QUESTION. Does the linear theory still give the ripple of the front? For the waves as they are sent, and for what arrives: two
+questions that are kept apart, because the waves change on their way in. They collide with each other, and their pressure makes
+compressions, which ripple the front too.
+
+1. HOW THE RUNS ARE READ (alfven.py). Per line (k_y, k_z) and per unit of rms delta B/B, against alfven_weak, the same waves on the
+same cells at 1e-4, so that what the scheme does to a linear wave drops out. Rms over t = 0.6 to 1.1, over the ripple of the twin:
+  as they are sent    size    the ripple
+                      off     the ripple less that of the twin, as displacements in time
+  for what arrives    share   the ripple over the linear one for what arrives, over the same of the twin
+                      rest    off without the change of the linear ripple for what arrives
+  between the two     came    the change of the linear ripple for what arrives
+                      press   the linear ripple of the fast and slow waves in what arrives
+
+2. THE LINEAR THEORY. Rms angle between the front and its mean plane, degrees (steep3d had 1.09 by the same measure):
+  |m|             1      2      3      4      5      6      7      8     all
+  alfven10     1.02   1.00   0.72   0.69   0.45   0.44   0.32   0.21    1.89
+  alfven20     2.04   2.01   1.44   1.38   0.89   0.88   0.63   0.41    3.78
+alfven_weak should have it to 0.01, with 0.03 of the ripple left, as weak3d has that of its fast waves.
+
+3. THE NONLINEAR EQUATIONS, with the front as a surface (front3d), on 12 cells per 0.1 along the front and 24 behind it.
+
+  alfven10, |m|                   1      2      3      4      5      6      7      8  1 to 8    all     all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+    size                      0.963  0.960  1.023  1.071  1.131  1.085  1.079  1.182   1.009  1.012               1.023   1.028   1.029   1.001
+    off                       0.141  0.315  0.508  0.481  0.601  0.551  0.549  0.702   0.390  0.398               0.302   0.353   0.459   0.359
+    share                     0.962  0.990  1.016  1.039  1.044  1.036  1.032  1.055   1.001  1.003               1.013   1.010   1.012   0.998
+    rest                      0.130  0.169  0.314  0.267  0.319  0.279  0.326  0.421   0.227  0.233               0.168   0.183   0.236   0.220
+    came                      0.079  0.242  0.376  0.396  0.503  0.481  0.466  0.592   0.311  0.317               0.264   0.306   0.381   0.281
+    press                     0.084  0.232  0.353  0.358  0.461  0.417  0.385  0.499   0.284  0.289               0.235   0.281   0.347   0.257
+
+  alfven20, |m|                   1      2      3      4      5      6      7      8  1 to 8    all     all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+    size                      0.931  0.984  1.158  1.176  1.271  1.298  1.271  1.546   1.076  1.091               1.083   1.107   1.159   1.050
+    off                       0.272  0.576  0.885  0.873  0.999  1.068  1.120  1.382   0.710  0.733               0.586   0.661   0.846   0.662
+    share                     0.949  1.017  1.059  1.071  1.020  1.077  1.080  1.072   1.023  1.028               1.040   1.036   1.052   1.014
+    rest                      0.235  0.323  0.556  0.509  0.611  0.618  0.681  0.913   0.435  0.455               0.340   0.371   0.473   0.427
+    came                      0.158  0.441  0.676  0.741  0.917  0.949  0.948  1.224   0.583  0.600               0.510   0.576   0.717   0.537
+    press                     0.147  0.409  0.616  0.629  0.824  0.764  0.748  1.017   0.508  0.523               0.425   0.510   0.624   0.468
+
+  rms over the plane of the front          dB/B    |B|/B  B along the mean field   density   pressure   mean |B|/B - 1   tilt   largest angle
+    alfven10, as it arrives              0.1053   0.0082                  0.0080    0.0099     0.0166           0.0054   1.92   6.8
+              the waves as they start    0.1045   0.0056                       0         0          0           0.0054
+    alfven20, as it arrives              0.2064   0.0294                  0.0285    0.0356     0.0594           0.0205   4.16   16.6
+              the waves as they start    0.2090   0.0215                       0         0          0           0.0214
+
+AS THEY ARE SENT: the front is as rough as the linear theory says, to 1% at 0.1 and 8% at 0.2, but it has another shape. Line by line
+the ripple is off by 0.39 and 0.71 of it, nearly in proportion to the amplitude, and the more the shorter the line.
+FOR WHAT ARRIVES the linear theory is closer, 1.00 and 1.02 with 0.23 and 0.44 left. Most of what the waves change on their way in
+comes from the fast and slow waves that they make there: density 1.0 and 3.6% rms. What is left is made at the front itself. It is
+not that the front meets the waves where it is and not in its mean plane: with the plasma there it is 0.43 instead of 0.44.
+
+On 8 and 16 cells per 0.1 the ripple of alfven20 is off the above by 0.008 of the linear one on the rings 1 to 8 (0.037 on the last),
+and without the damping of AGILE's scheme, which is taken from fast waves, by 0.05. For another draw of 2000 waves, with delta B even
+over the directions, off is 0.43 at 0.1 and 0.73 at 0.2.
+
+4. AS READ. The front of alfven20 is up to 4.7 cells off its mean plane, more than box.py is made for, so alfven.py reads it column by
+column. On a record of the front as AGILE would write it for the solutions of 3, smeared over a tanh of 0.75 cells, it is off by
+0.08 of the ripple (rings 1 to 8; box.py 0.16), and box.py for alfven10 by 0.08. These are the numbers that alfven.py prints:
+
+  rings 1 to 8 together       size    off  share   rest   came  press     tilt
+    alfven10                 1.008  0.405  0.999  0.252  0.311  0.295     1.92
+    alfven20                 1.100  0.732  1.043  0.463  0.584  0.528     4.24
+    alfven20_n16             1.106  0.712  1.059  0.455  0.555  0.518     4.12
+
+5. OTHER WAVES at delta B/B = 0.2, on 8 and 16 cells per 0.1, rings 1 to 8. The waves of alfven20, and the same with all of them turned
+to run one way along B, which do not collide:
+
+                                       linear tilt    tilt   |B|/B  density     size    off  share   rest  press
+    half each way (alfven20)                  3.80    4.16   0.029    0.036    1.076  0.711  1.023  0.435  0.511
+    all towards the front                     1.80    2.11   0.012    0.022    1.149  0.628  1.001  0.452  0.612
+    all away from it, carried to it           4.65    4.74   0.015    0.024    1.007  0.395  1.012  0.281  0.219
+
+DOES |B| MATTER? Waves that run one way can have a constant |B|: then they are an exact solution at any strength and make no
+compressions. Fields made so from those of the last two rows, with |B| = 1.02 of the mean field and an rms of 0.002 in it when they
+start, next to plain sums of waves with the same k. Ripple less the linear one of their Alfven waves, over it:
+
+                                              plain sum                     |B| nearly constant
+                                       |B|/B  density    off              |B|/B  density    off
+    all towards the front              0.012    0.021  0.615              0.002    0.005  0.491
+    all away from it                   0.015    0.024  0.396              0.002    0.004  0.337
+
+So a constant |B| would take away a fifth and a seventh of what the linear theory misses. The rest belongs to Alfven waves of this
+strength as such.
