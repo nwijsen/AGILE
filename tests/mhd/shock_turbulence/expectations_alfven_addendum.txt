@@ -1,0 +1,44 @@
+Addendum to expectations_alfven.txt (README.md, "Alfven waves"), written 2027-01-01 05:19, after the rehearsal alfven20_n16 and its twin
+alfven_weak_n16 have been read and before alfven10, alfven20 and alfven_weak have run. That file stays as it is, and so does what it
+expects over the ripple of the twin. What changes is how far the front tilts.
+Analysis: alfven.py (git blob 5867ecda2bb82639b9e3c3e16df6a8c8b26fbdf5) with box.py (6b9c6e1576fbbdb6d9bf8da2bbcd69009ad11fdd).
+Programs: rehearsal.py and captured.py in ../output/shock_turbulence/expect3d/alfven/.
+
+1. THE REHEARSAL, delta B/B = 0.2 at 16 cells per 0.1. Over the ripple of the twin, t = 0.6 to 1.1:
+
+  |m|                          1      2      3      4      5      6      7      8 1 to 8    all    all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+  size                     0.930  0.993  1.198  1.242  1.372  1.442  1.475  1.722  1.122  1.143               1.151   1.162   1.209   1.102
+     expected              0.935  0.988  1.196  1.243  1.415  1.468  1.474  1.749  1.106  1.119               1.141   1.146   1.192   1.076
+  off                      0.262  0.574  0.866  0.892  1.064  1.157  1.289  1.577  0.736  0.769               0.656   0.708   0.880   0.701
+     expected              0.266  0.567  0.891  0.899  1.111  1.167  1.280  1.574  0.712  0.732               0.622   0.669   0.851   0.658
+  share                    0.937  1.020  1.103  1.132  1.125  1.206  1.306  1.279  1.070  1.085               1.110   1.100   1.112   1.069
+     expected              0.946  1.017  1.095  1.128  1.155  1.216  1.271  1.253  1.059  1.067               1.102   1.085   1.095   1.052
+  rest                     0.230  0.316  0.561  0.565  0.703  0.783  0.933  1.235  0.486  0.524               0.469   0.474   0.556   0.492
+     expected              0.235  0.317  0.562  0.560  0.700  0.749  0.877  1.148  0.455  0.476               0.421   0.414   0.509   0.439
+  came                     0.168  0.427  0.645  0.708  0.849  0.868  0.860  0.982  0.549  0.558               0.472   0.530   0.663   0.503
+     expected              0.159  0.428  0.681  0.744  0.931  0.941  0.933  1.114  0.555  0.562               0.487   0.541   0.681   0.500
+  press                    0.156  0.400  0.600  0.595  0.768  0.692  0.661  0.801  0.481  0.489               0.385   0.468   0.580   0.440
+     expected              0.157  0.417  0.654  0.664  0.909  0.827  0.794  1.022  0.518  0.525               0.423   0.508   0.630   0.469
+
+Line by line, what the amplitude changes (off) in the run and in the forecast has a correlation of 0.95 on the rings 1 to 8 (0.97 0.99
+0.98 0.95 0.93 0.93 0.89 0.85 ring by ring), and the two differ by 0.24 of the linear ripple, where off is 0.74.
+Ahead of the front, expected in brackets: delta B/B 0.1987 (0.1988), |B|/B 0.0276 (0.0273), density 0.0326 (0.0322), pressure 0.0545
+(0.0537).
+
+2. THE TILT is 4.53 degrees (expected 4.12) and that of the twin, at the same strength, 3.97 (3.68). The front of the forecast is
+sharp, and that of a run is captured: the twin has 1.076 of the linear ripple of a sharp front for what arrives. box.py, with the error
+of a captured front from runs with fast waves, has 1.039 of that, and 1.035 is left (fast waves, weak3d_n16: 1.014). With Alfven waves
+the error is nearly twice as large, c0 = -0.60 - 0.33i, c1 = -0.14 + 0.01i, c2 = 0.14 + 0.06i (box.py --fit; fast waves: -0.33 - 0.15i,
+-0.07 - 0.05i, 0.02 + 0.01i), and then the twin has the linear ripple to 0.01, with 0.08 of it left.
+
+3. AT 32 CELLS that error gives 1.034 of the linear ripple of a sharp front, 1.013 of that which box.py has for a captured one. So
+alfven_weak should be 0.013 above box.py, not to 0.01 on it, with about 0.05 of the ripple left instead of 0.03. In degrees, as
+alfven.py prints them:
+                                     in the file     now
+    alfven10                            1.92        1.98
+    its twin, at delta B/B = 0.1        1.90        1.96
+    alfven20                            4.24        4.4
+    its twin, at delta B/B = 0.2        3.79        3.91
+
+Over the twin the numbers of the file stand. The rehearsal is off its own by 0.016, 0.024, 0.011, 0.031, -0.006 and -0.037 (size, off,
+share, rest, came, press, rings 1 to 8 together); with cells half as wide it should be less.
