@@ -1,0 +1,115 @@
+Expectations for alfven20_away and its linear twin alfven_away_weak (README.md, "Alfven waves"): the waves of alfven20, rms delta B/B = 0.2,
+all turned to run away from the front, in the box at 32 cells per 0.1 on Hortense. Written 2027-01-01 10:39, before either has run. Seen
+before: what expectations_alfven.txt and its addendum name, the rehearsal alfven20_n16 among it. alfven10, alfven20 and alfven_weak have
+been submitted, and nothing of them has been seen. Both files stay as they are.
+Waves: alfven_away.txt (git blob 6c5c712045626b58a8255ec66beeb10ca702b8da), by away.py (1748d55c822050c5f57a4882094d12e206969583).
+Par files: make_runs.py (78dde5a178ebd55a0fd15650bd18d2e751888603).
+Analysis: alfven.py (734dd995ec6c750c69de3c700bba38cf7154b4f4) with box.py (6b9c6e1576fbbdb6d9bf8da2bbcd69009ad11fdd), and
+outlook.py (cb4ce61c9562191a7d45cfe40ad0e3091a012857). alfven.py is not the one that the other two files cite: it also has the
+split of 4, and where box.py is more than 3 cells off the front it starts from the density. What it reads from the rehearsal is the same
+to the last bit. expectations_alfven_away.json has the numbers that it prints next to those of the run ("as read" in 3). The programs
+behind them, and what they print, are in ../output/shock_turbulence/expect3d/alfven/.
+
+THE WAVES. An Alfven wave runs along B the way that its k points. In alfven20 994 of the 2000 have k towards the front, with half of the
+delta B^2, and run against the others. Here those have -k; |k|, amplitude and phase stay. So none meets another that runs the other way,
+and all come to the front at 2.57 along x, in its frame, where those that run towards it come at 4.15. A wave that runs the other way
+ripples the front differently, hence the twin of its own. No pass or fail: what comes out is given as deviations from the numbers below.
+
+THE QUESTION. How much of what the linear theory misses in alfven20 comes from the way in, where its waves collide, and how much is made
+at the front?
+
+1. THE LINEAR THEORY. Rms angle between the front and its mean plane, degrees, for a sharp front:
+  |m|                 1      2      3      4      5      6      7      8     all
+  alfven20         2.04   2.01   1.44   1.38   0.89   0.88   0.63   0.41    3.78
+  alfven20_away    1.98   2.68   1.87   1.89   1.19   1.10   0.78   0.51    4.65
+Waves that run away ripple the front more than those that run towards it: in alfven20 the two halves make 3.55 and 1.38 by themselves.
+
+2. THE NONLINEAR EQUATIONS, with the front as a surface (front3d), on 12 cells per 0.1 along the front and 24 behind it, as for alfven20.
+Rms over t = 0.6 to 1.1, over the ripple of the twin. For the waves as they are sent: size, the ripple; off, the ripple less the linear
+one. For what arrives: share, the ripple over the linear one; rest, what is left of off. Between the two: came, the change of the linear
+ripple for what arrives, and press, the linear ripple of the fast and slow waves in it.
+
+  |m|                   1      2      3      4      5      6      7      8  1 to 8    all     all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+    size             1.037  0.955  0.986  0.969  1.062  1.106  1.177  1.356   1.006  1.016                1.029   1.035   1.027   1.003
+    off              0.188  0.196  0.371  0.468  0.632  0.621  0.774  1.001   0.394  0.420                0.355   0.400   0.413   0.416
+    share            1.032  0.980  0.997  0.992  1.077  1.053  1.077  1.143   1.012  1.018                1.024   1.026   1.017   1.014
+    rest             0.151  0.138  0.250  0.363  0.414  0.427  0.547  0.723   0.281  0.303                0.234   0.270   0.308   0.289
+    came             0.113  0.134  0.243  0.293  0.434  0.435  0.528  0.666   0.262  0.278                0.234   0.285   0.272   0.283
+    press            0.101  0.127  0.214  0.244  0.343  0.352  0.434  0.504   0.218  0.230                0.221   0.245   0.234   0.230
+
+  rms over the plane of the front          dB/B    |B|/B  B along the mean field   density   pressure   mean |B|/B - 1   tilt   largest angle
+    as it arrives                        0.1988   0.0152                  0.0210    0.0242     0.0401           0.0197   4.74   20.5
+    the waves as they start              0.1993   0.0191                       0         0          0           0.0195
+
+AS THEY ARE SENT: the front is as rough as the linear theory says, to 1%, and off it by 0.39 of the ripple, where alfven20 is off by 0.71.
+FOR WHAT ARRIVES: 1.01, with 0.28 left (alfven20: 1.02 and 0.44). On 8 and 16 cells per 0.1 the ripple is off this by 0.009 of it (0.047
+on the last ring).
+
+3. AS READ. The front is up to 5.8 cells off its mean plane at t = 0.6 to 1.1, and 6.8 before, where what arrives is read 8 cells ahead
+of it. alfven.py reads the front column by column. On a record as AGILE would write it for the solution of 2, smeared over a tanh of 0.75
+cells, it is off by 0.07 of the ripple (rings 1 to 8). These numbers it prints:
+
+  |m|                   1      2      3      4      5      6      7      8  1 to 8    all     all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+    size             1.039  0.959  1.001  0.998  1.127  1.168  1.244  1.436   1.027  1.038                1.060   1.060   1.055   1.023
+    off              0.189  0.197  0.379  0.476  0.651  0.657  0.817  1.077   0.406  0.435                0.379   0.418   0.431   0.429
+    share            1.034  0.984  1.009  1.022  1.140  1.107  1.132  1.200   1.031  1.038                1.053   1.048   1.042   1.034
+    rest             0.151  0.142  0.258  0.370  0.445  0.458  0.595  0.801   0.294  0.324                0.266   0.297   0.331   0.309
+    came             0.114  0.134  0.245  0.293  0.441  0.446  0.543  0.676   0.264  0.281                0.237   0.289   0.277   0.285
+    press            0.100  0.130  0.222  0.251  0.365  0.385  0.481  0.552   0.230  0.244                0.233   0.258   0.249   0.243
+
+THE TILT. The front of a run is captured, not sharp. The error that alfven_weak_n16 asks for, one for its waves that run away and one for
+the others (captured2.py), gives 1.036 of the linear ripple of a sharp front on these cells. In degrees, as alfven.py prints them:
+                                     sharp     captured
+    alfven20_away                     4.83        5.0
+    its twin, at delta B/B = 0.2      4.65        4.82
+    alfven20                          4.24        4.4         (the addendum)
+    its twin, at delta B/B = 0.2      3.79        3.91
+box.py has 1.023 of it, with the error of fast waves. So alfven_away_weak should be 0.013 above box.py, with about 0.05 of the ripple left.
+
+4. THE WAY IN AND THE FRONT. off is the sum of two displacements, line by line and in time: came, which the waves bring from their way
+in, and rest, which is made at the front. Their parts along off add up to it: (off^2 + came^2 - rest^2)/(2 off) and
+(off^2 + rest^2 - came^2)/(2 off). As read, over the ripple of the twin:
+
+  |m|                   1      2      3      4      5      6      7      8  1 to 8    all     all, t = 0.2-0.4 0.4-0.6 0.6-0.8 0.8-1.05
+  alfven20
+    off              0.275  0.577  0.896  0.898  1.045  1.132  1.210  1.505   0.732  0.758                0.613   0.685   0.871   0.686
+    the way in       0.077  0.357  0.520  0.591  0.730  0.759  0.731  0.901   0.452  0.459                0.401   0.462   0.582   0.400
+    the front        0.198  0.220  0.376  0.307  0.315  0.373  0.479  0.604   0.279  0.299                0.212   0.223   0.290   0.286
+  alfven20_away
+    off              0.189  0.197  0.379  0.476  0.651  0.657  0.817  1.077   0.406  0.435                0.379   0.418   0.431   0.429
+    the way in       0.069  0.093  0.181  0.185  0.322  0.320  0.372  0.453   0.182  0.187                0.170   0.204   0.178   0.198
+    the front        0.120  0.104  0.198  0.292  0.328  0.337  0.445  0.624   0.224  0.247                0.209   0.215   0.253   0.231
+
+The twins differ, so the two are compared as rms angles, degrees, over all lines, with the captured twins of 3:
+                                         off  the way in   the front
+    alfven20                            2.96        1.79        1.17
+    alfven20_away                       2.09        0.90        1.19
+    the first less the second           0.87        0.89       -0.02
+
+So all that alfven20 misses more should come from the way in, and as much should be made at the front in both. In the rehearsal the two
+were 0.41 and 0.32 of the ripple of the twin on the rings 1 to 8, where 0.43 and 0.29 were expected.
+
+5. THE AGE OF THE TRAPPED WAVES, which steepen behind the front: sigma at the front by the linear theory for the waves as they start,
+per direction along the front (outlook.py --clock).
+
+  at t =                                                     0.30  0.50  0.60  0.70  0.90  1.10  1.20
+    alfven10        the largest over the front               1.02  1.47  1.59  2.14  2.47  2.93  3.10    in the direction
+                    the rms over it                          0.32  0.52  0.57  0.62  0.67  0.80  0.86    where it is largest:
+    alfven20        the largest                              2.03  2.93  3.18  4.27  4.94  5.86  6.20    198 degrees from y,
+                    the rms                                  0.63  1.05  1.14  1.25  1.34  1.61  1.72    close to -y, at
+    alfven20_away   the largest                              2.39  3.55  4.21  4.61  5.14  6.39  6.94    most times
+                    the rms                                  0.79  1.12  1.34  1.49  1.76  2.06  2.25
+
+  the rms at t = 0.9, towards (degrees from y)      0    30    60    90   120   150   180   210   240   270   300   330
+    alfven10                                     0.29  0.33  0.30  0.34  0.28  0.48  0.50  0.62  0.27  0.34  0.30  0.27
+    alfven20                                     0.57  0.66  0.61  0.68  0.57  0.96  0.99  1.24  0.55  0.68  0.60  0.53
+    alfven20_away                                0.34  0.38  0.43  0.67  0.65  1.41  1.31  1.61  0.72  0.62  0.45  0.38
+
+By this clock alfven20 and alfven20_away are between round (0.92), which lost 0.09 of its ripple on the rings 5 to 8, and fan (2.1),
+which lost 0.23. The nonlinear equations have no such loss on those rings. The share of the ripples that run within 45 degrees of -y,
+where the waves are oldest, next to that of all, as read:
+                   |m| = 1 to 8          3 to 8          5 to 8
+                      -y    all       -y    all       -y    all
+    alfven10       1.015  1.001    1.059  1.035    1.088  1.050
+    alfven20       1.074  1.047    1.146  1.102    1.152  1.121
+    alfven20_away  0.979  1.031    1.005  1.057    1.132  1.133

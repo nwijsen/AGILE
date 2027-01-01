@@ -1,9 +1,9 @@
-"""Alfven waves as strong as in the solar wind: alfven10 and alfven20 against alfven_weak, the same waves on the same cells at
-delta B/B = 1e-4 (README.md, "Alfven waves").
+"""Alfven waves as strong as in the solar wind: alfven10, alfven20 and alfven20_away, each against its twin, the same waves on the same
+cells at delta B/B = 1e-4 (README.md, "Alfven waves").
 
-    python alfven.py [alfven10 alfven20]        # two minutes on 5 cores the first time
+    python alfven.py [RUN ...]        # those of the three that have ended and are here: three minutes on 5 cores the first time
 
-prints, next to what expectations_alfven.json has for the run:
+prints, next to what expectations_alfven.json and expectations_alfven_away.json have for the run:
 
   what arrives 8 cells ahead of the front (box.D), rms over its plane and over t = 0.6 to 1.1: delta B/B, |B|, B along the mean
   field, the density and the pressure; and the same of the waves as they start;
@@ -21,8 +21,11 @@ prints, next to what expectations_alfven.json has for the run:
     came    the change of the linear ripple for what arrives: of off the part that the waves have from their way to the front
     press   the linear ripple of the fast and slow waves in what arrives: what the pressure of the Alfven waves has made of them
 
-and draws <run>/<run>.png. box.py has the linear ripple, and reads that of the runs, but for alfven20, whose front is up to 5 cells off
-its plane: there it is read column by column (columns). What is read is kept in <run>/alfven.npz.
+  and for alfven20, whose waves run both ways along B, next to alfven20_away, the same waves all turned to run away from the front:
+  how much of off comes from the way in, and how much is made at the front (split), over the ripple of the twin and as rms angles;
+
+and draws <run>/<run>.png. box.py has the linear ripple, and reads that of the runs, but for those at delta B/B = 0.2, whose fronts are up
+to 5 and 6 cells off their planes: there it is read column by column (columns). What is read is kept in <run>/alfven.npz.
 """
 
 import argparse
@@ -37,10 +40,13 @@ import box as B
 import fronts as F
 from fronts import em
 
-TWIN = dict(alfven10='alfven_weak', alfven20='alfven_weak', alfven20_n16='alfven_weak_n16')
+TWIN = dict(alfven10='alfven_weak', alfven20='alfven_weak', alfven20_away='alfven_away_weak', alfven20_n16='alfven_weak_n16')
+RUNS = 'alfven10', 'alfven20', 'alfven20_away'
+PAIR = 'alfven20', 'alfven20_away'
 STRONG = 0.25                   # rms amplitude from which the ripple is read by columns:
 NEAR, FAR = 2, 1 / 32           # cells that the front takes to each side, and how far from it the plasma is taken as a straight line
-EXPECTED = os.path.join(F.HERE, 'expectations_alfven.json')
+LOST = 3                        # cells that box.py may be off the step of the density in a column
+EXPECTED = [os.path.join(F.HERE, f'expectations_alfven{name}.json') for name in ('', '_away')]
 STATE = ('delta B/B', '|B|/B', 'B along the mean field', 'density', 'pressure')
 NAMES = ('size', 'off', 'share', 'rest', 'came', 'press')
 GRID = 48                       # points along y and z for what arrives
@@ -70,9 +76,9 @@ def kinds(args):
 def columns(args):
     """The displacement of the front of a strong run at some of its records, in its lines: where in each column (y, z) the mass is that
     of the plasma ahead of it up to there and of that behind it from there on, both as straight lines through the cells from NEAR to
-    FAR away. guess: the lines as box.py has them"""
+    FAR away. guess: the lines as box.py has them, from which the search starts, but for the columns in which that is LOST"""
     rundir, records, m, guess = args
-    par, _, _, rec = B.load(rundir)
+    par, sol, _, rec = B.load(rundir)
     far = int(round(FAR / rec.dx))
     x = np.arange(NEAR, far) + 0.5
     ahead, behind = (np.linalg.pinv(np.stack([np.ones(len(x)), v], axis=1)) for v in (-x, x))
@@ -84,6 +90,8 @@ def columns(args):
         rho = np.moveaxis(B.plane(lines, f[1::2] + 1j * f[2::2]) + f[0], -1, 0)
         start = rec.xn[i, 0] - 0.5 * rec.dx
         s = (B.plane(m, z[:, None])[..., 0] - start) / rec.dx           # in cells from the start of the record
+        step = (rho > 0.5 * (sol.rho1 + sol.rho2)).argmax(axis=0) + 0.5
+        s = np.where(np.abs(s - step) <= LOST, s, step)
         for _ in range(6):
             face = np.round(s).astype(int)
             r = np.take_along_axis(rho, np.clip(face + np.arange(-far, far)[:, None, None], 0, len(rho) - 1), axis=0)
@@ -114,6 +122,15 @@ class Run:
         v = np.load(kept)
         self.t, self.m, self.k, self.z, self.cap, self.press, self.ahead = (v[key] for key in ('t', 'm', 'k', 'z', 'cap', 'press', 'ahead'))
         self.amp, self.dx = float(v['amp']), float(v['dx'])
+
+
+def ended(name):
+    """Whether a run is here, from its start to its end"""
+    path = os.path.join(F.OUTDIR, name, 'run.out')
+    if not os.path.exists(path):
+        return False
+    with open(path, errors='replace') as f:
+        return 'Finished AGILE' in f.read()
 
 
 def strong(b, pool):
@@ -151,6 +168,13 @@ def numbers(r, w, lines, span=F.SPAN):
                                                          rms(a[0] - a[1] - b[0] + b[1]) / z0, rms(a[1] - b[1]) / z0, rms(r.press[:, :n]) / z0]
 
 
+def split(v):
+    """off, of the numbers v (NAMES), and what it is the sum of: what comes from the way in and what is made at the front. Off is the
+    sum of two displacements, those that came and rest have the size of, and these are the parts of the two along it"""
+    off, rest, came = (v[NAMES.index(name)] for name in ('off', 'rest', 'came'))
+    return off, (off**2 + came**2 - rest**2) / (2 * off), (off**2 + rest**2 - came**2) / (2 * off)
+
+
 def tilt(r, w):
     """The rms angle (degrees) of the front of a run, and of that of its twin at the strength of the run"""
     return [math.degrees(math.atan(r.amp * np.linalg.norm(v.k * F.size(v.t, v.z)) / math.sqrt(2))) for v in (r, w)]
@@ -169,19 +193,46 @@ def got(r, w):
                 time=[numbers(r, w, g['all'], span) for span in F.WINDOWS])
 
 
+def head(v):
+    """The first line of a table per ring and in time"""
+    return '  |m|                    ' + ''.join(f'{k:>7s}' for k in v['ripple']) + '    all, t = ' + ' '.join(f'{lo:g}-{hi:g}' for lo, hi in F.WINDOWS)
+
+
 def report(r, v, want):
     """The tables of a run"""
     print(f'\n{r.name}: {B.D} cells ahead of the front, t = {F.SPAN[0]} to {F.SPAN[1]}, rms over the plane\n\n'
           '                              as it arrives  expected     waves as they start')
     for j, name in enumerate((*STATE, 'mean of |B|/B - 1')):
         print(f'  {name:26s}  {v["ahead"][0][j]:9.4f}     ' + (f'{want["ahead"][0][j]:9.4f}' if want else 9 * ' ') + f'     {v["ahead"][1][j]:9.4f}')
-    print('\n  rms tilt of the front ' + ', '.join(f'{label}{d["tilt"][0]:.2f} (twin: {d["tilt"][1]:.2f})' for label, d in (('', v), ('expected ', want)) if d)
-          + ' degrees\n\n  The ripple, over that of the twin\n  |m|                    ' + ''.join(f'{k:>7s}' for k in v['ripple'])
-          + '    all, t = ' + ' '.join(f'{lo:g}-{hi:g}' for lo, hi in F.WINDOWS))
+    tilts = [('', v['tilt'])] + [(label, want[key]) for label, key in (('expected ', 'tilt'), ('with the error of a captured front ', 'captured')) if want and key in want]
+    print('\n  rms tilt of the front ' + ', '.join(f'{label}{a:.2f} (twin: {b:.2f})' for label, (a, b) in tilts) + ' degrees\n\n  The ripple, over that of the twin\n' + head(v))
     for j, name in enumerate(NAMES):
         for label, d in ((name, v), ('   expected', want)):
             if d:
                 print(f'  {label:23s}' + ''.join(f'{x[j]:7.3f}' for x in d['ripple'].values()) + '             ' + ' '.join(f'{x[j]:7.3f}' for x in d['time']))
+
+
+def compare(got, want):
+    """The tables of split for the two runs of PAIR, as far as they are in got: over the ripple of the twin; and, as their twins differ,
+    as angles, with the first run less the second"""
+    parts = ('off', 'the way in', 'the front')
+    print(f'\nThe ripple less the linear one (off) is the sum of what comes from the way in and of what is made at the front.\nOver the ripple of the twin\n{head(next(iter(got.values())))}')
+    for name in PAIR:
+        if name in got:
+            print(f'  {name}')
+            rows = [(label, np.array([split(x) for x in (*d[name]['ripple'].values(), *d[name]['time'])]).T) for label, d in (('', got), ('expected', want)) if name in d]
+            for j, part in enumerate(parts):
+                for label, v in rows:
+                    print(f'    {"   " + label if label else part:21s}' + ''.join(f'{x:7.3f}' for x in v[j][:-len(F.WINDOWS)]) + '             ' + ' '.join(f'{x:7.3f}' for x in v[j][-len(F.WINDOWS):]))
+    angles = []
+    for d, tilts in ((got, ('tilt',)), (want, ('captured', 'tilt'))):       # the ripple of the twin, as the rms angle that it gives, times these
+        angles.append({name: np.array(split(d[name]['ripple']['all'])) * next(d[name][key] for key in tilts if key in d[name])[1] for name in PAIR if name in d})
+        if len(angles[-1]) == len(PAIR):
+            angles[-1]['the first less the second'] = angles[-1][PAIR[0]] - angles[-1][PAIR[1]]
+    print('\nAs rms angles of the front, degrees, all lines\n' + 66 * ' ' + 'expected\n' + 30 * ' ' + 2 * ''.join(f'{part:>12s}' for part in parts))
+    for name in (*PAIR, 'the first less the second'):
+        if name in angles[0]:
+            print(f'  {name:28s}' + ''.join(f'{x:12.2f}' for d in angles if name in d for x in d[name]))
 
 
 def figure(r, w, v, want, path, when=1.0):
@@ -210,20 +261,32 @@ def figure(r, w, v, want, path, when=1.0):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('run', nargs='*', default=['alfven10', 'alfven20'])
+    ap.add_argument('run', nargs='*', help=', '.join(TWIN))
     ap.add_argument('--workers', type=int, default=5)
     args = ap.parse_args()
     want = {}
-    if os.path.exists(EXPECTED):
-        with open(EXPECTED) as f:
-            want = json.load(f)
+    for path in EXPECTED:
+        if os.path.exists(path):
+            with open(path) as f:
+                want.update(json.load(f))
+    for name, pair in want.pop('captured', {}).items():
+        want[name]['captured'] = pair
+    names = []
+    for name in args.run or RUNS:
+        missing = [n for n in (name, TWIN[name]) if not ended(n)]
+        if missing:
+            print(f'{name} is left out: ' + ' and '.join(missing) + (' are' if len(missing) > 1 else ' is') + ' not here or not at the end')
+        else:
+            names.append(name)
     with multiprocessing.get_context('fork').Pool(args.workers) as pool:
-        runs = {name: Run(name, pool) for name in dict.fromkeys([*args.run, *(TWIN[name] for name in args.run)])}
-    for name in args.run:
+        runs = {name: Run(name, pool) for name in dict.fromkeys([*names, *(TWIN[name] for name in names)])}
+    out = {name: got(runs[name], runs[TWIN[name]]) for name in names}
+    for name, v in out.items():
         r, w = runs[name], runs[TWIN[name]]
-        v = got(r, w)
         report(r, v, want.get(name))
         figure(r, w, v, want.get(name), os.path.join(r.dir, f'{name}.png'))
+    if set(PAIR) & set(out):
+        compare(out, want)
 
 
 if __name__ == '__main__':

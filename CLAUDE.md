@@ -697,9 +697,14 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   the linear one for the waves as they are sent, and over that for what arrives. At 16 cells
   (`alfven20_n16`) it came out as forecast, to 0.03 of the ripple: 1.12 of the linear one and
   off it by 0.74 as they are sent, 1.07 and 0.49 for what arrives.
-- `box.py` is off by 0.16 of a ripple of 5 cells, so `alfven.py` reads such a front column by
-  column. Try a new reading on a record of AGILE too, not only on a made-up one: just behind a
-  captured front the density scatters by 2 to 3% of the jump.
+- `alfven20_away` has the waves of `alfven20`, all turned to run away from the front
+  (`away.py`), so that they do not collide on their way in: next to `alfven20` it tells what
+  comes from the way in from what is made at the front. A wave that runs the other way ripples
+  the front differently, so it has a weak twin of its own, `alfven_away_weak`.
+- `box.py` is off by 0.16 of a ripple of 5 cells, and can lose a front that is 6 cells off its
+  plane, so `alfven.py` reads such fronts column by column. Try a new reading on a record of
+  AGILE too, not only on a made-up one: just behind a captured front the density scatters by 2
+  to 3% of the jump.
 - k_t|ζ| in the tables is an rms over amplitudes, √2 times the rms slope of the front.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.slurm`): it holds the turbulence against CPU

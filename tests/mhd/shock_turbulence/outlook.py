@@ -21,7 +21,7 @@ as a run to T needs.
 
     python outlook.py [--time T] > outlook.txt      # 10 minutes on 6 cores for T = 1.2
     python outlook.py --run weak strong             # the trapped waves of runs against this theory
-    python outlook.py --clock steep3d fan           # sigma of the trapped waves of runs in space, per direction, and of those that arrive
+    python outlook.py --clock steep3d fan           # sigma of the trapped waves of runs in space, per direction, and of fast ones that arrive
 """
 
 import argparse
@@ -277,7 +277,8 @@ def in_space(m, t, run, lines, q, per):
 
 def clock(name):
     """sigma of the trapped waves at the front, by the linear theory for the waves of a run in space as they start: per direction
-    along the front the largest and the rms over the front, each in the direction where it is largest. And of those that arrive"""
+    along the front the largest and the rms over the front, each in the direction where it is largest, and at t = 0.9 the rms in
+    twelve directions. And of the waves that arrive, if they are fast ones"""
     _, sol, waves = F.waves_of(os.path.join(F.OUTDIR, name))
     lines, t, q, _ = behind(waves, sol, expect.TMAX)
     s = [field(lines, np.cumsum(trapped(a).steepens(lines, t, q[:, :, :1]), axis=1) * (t[1] - t[0]))[..., 0] for a in AZIMUTHS[3]]
@@ -287,8 +288,11 @@ def clock(name):
         v = np.array(v)[:, at]
         print(f'  {text + ", in the direction where it is largest":66s}' + ' '.join(f'{x:5.2f}' for x in v.max(axis=0)))
         print(f'  {"      which is (degrees from y)":66s}' + ' '.join(f'{AZIMUTHS[3][i]:5d}' for i in v.argmax(axis=0)))
-    way = arriving(waves, sol, t[at], even(2500, 3)).max(axis=1)
-    print(f'  {"of the waves that arrive, the largest over the front":66s}' + ' '.join(f'{x:5.2f}' for x in way))
+    some, v = range(0, len(AZIMUTHS[3]), 5), v[:, 4]            # v: the rms of above, at t = 0.9
+    print(f'  the rms at t = 0.9 towards (degrees from y)  ' + ' '.join(f'{AZIMUTHS[3][i]:5d}' for i in some) + '\n' + 47 * ' ' + ' '.join(f'{v[i]:5.2f}' for i in some))
+    if getattr(waves, 'family', ['fast'])[0] == 'fast':
+        way = arriving(waves, sol, t[at], even(2500, 3)).max(axis=1)
+        print(f'  {"of the waves that arrive, the largest over the front":66s}' + ' '.join(f'{x:5.2f}' for x in way))
 
 
 def main():

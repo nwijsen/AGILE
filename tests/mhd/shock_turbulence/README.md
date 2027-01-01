@@ -400,7 +400,7 @@ are the lists that the runs read (`turb_file` of shock_wall). The front records 
 ## Alfvén waves
 
 The solar wind is mostly Alfvénic, with δB/B of 0.1 and more. Does the linear theory
-still give the ripple at that strength? Three runs in the box and on the grid of
+still give the ripple at that strength? Five runs in the box and on the grid of
 `steep3d`, with Alfvén waves that have its |k|, directions and phases
 (`turb_mix = 0, 1, 0, 0`):
 
@@ -408,31 +408,41 @@ still give the ripple at that strength? Three runs in the box and on the grid of
 |---|---|---|---|
 | `alfven10` | 0.1 | 0.17305 | 1.9° |
 | `alfven20` | 0.2 | 0.34609 | 3.8° |
-| `alfven_weak` | 10⁻⁴ | 1.7305·10⁻⁴ | the linear twin |
+| `alfven_weak` | 10⁻⁴ | 1.7305·10⁻⁴ | the linear twin of both |
+| `alfven20_away` | 0.2 | 0.34609 | 4.7°: the waves of `alfven20`, all turned to run away from the front |
+| `alfven_away_weak` | 10⁻⁴ | 1.7305·10⁻⁴ | the linear twin of that one |
 | `alfven20_n16`, `alfven_weak_n16` | 0.2, 10⁻⁴ | the same | at 16 cells per 0.1, here, 1 h each |
 
 (`steep3d` had 1.1°.) For an Alfvén wave δB/B is |cos(k, B)| times |δv|/v_ph, whose rms
 is `turb_amp`; a run prints both. Half of these waves run along B, towards the front,
-and half against it, so they collide on their way in.
+and half against it, so they collide on their way in. In `alfven20_away` all run against
+it, like the waves from the Sun ahead of a shock that overtakes the wind: the plasma
+carries them to the front, and they do not collide. Its waves are those of `alfven20`
+with k turned to −k in 994 of the 2000 (`away.py`); |k|, amplitude and phase stay. A wave
+that runs the other way ripples the front differently, hence the twin of its own.
 
 Two questions are kept apart. The waves change before they arrive, and their pressure
 makes compressions, which ripple the front too. So: is the ripple the linear one for the
 waves as they are sent, and is it the linear one for what arrives?
 
-**The three have not run yet.** What they should show is in
-[`expectations_alfven.txt`](expectations_alfven.txt), by the linear theory and by the
-nonlinear equations with the front as a surface. On the lines 1 to 8 together at t = 0.6
-to 1.1, over the ripple of the twin:
+**None of the five has been read yet.** What they should show is in
+[`expectations_alfven.txt`](expectations_alfven.txt) and
+[`expectations_alfven_away.txt`](expectations_alfven_away.txt), by the linear theory and
+by the nonlinear equations with the front as a surface. On the lines 1 to 8 together at
+t = 0.6 to 1.1, over the ripple of the twin:
 
-| expected | `alfven10` | `alfven20` |
-|---|---|---|
-| for the waves as they are sent: the ripple | 1.01 | 1.08 |
-| the ripple less the linear one, as displacements in time | 0.39 | 0.71 |
-| for what arrives: the ripple over the linear one | 1.00 | 1.02 |
-| the ripple less the linear one | 0.23 | 0.44 |
-| rms ahead of the front: δB/B | 0.105 | 0.206 |
-| the strength of the field, \|B\|/B | 0.008 | 0.029 |
-| the density | 0.010 | 0.036 |
+| expected | `alfven10` | `alfven20` | `alfven20_away` |
+|---|---|---|---|
+| for the waves as they are sent: the ripple | 1.01 | 1.08 | 1.01 |
+| the ripple less the linear one, as displacements in time | 0.39 | 0.71 | 0.39 |
+| of this from the way in, and made at the front | 0.25 + 0.14 | 0.46 + 0.25 | 0.18 + 0.21 |
+| for what arrives: the ripple over the linear one | 1.00 | 1.02 | 1.01 |
+| the ripple less the linear one | 0.23 | 0.44 | 0.28 |
+| rms angle of the front as captured on these cells | 2.0° | 4.4° | 5.0° |
+| rms ahead of the front: δB/B | 0.105 | 0.206 | 0.199 |
+| the strength of the field, \|B\|/B | 0.008 | 0.029 | 0.015 |
+| the density | 0.010 | 0.036 | 0.024 |
+| σ of the trapped waves at t = 0.9, rms over the front where it is largest | 0.67 | 1.34 | 1.76 |
 
 **At half the resolution the forecast holds.** `alfven20_n16` over its twin, with what was
 expected on those cells in brackets: for the waves as they are sent the ripple is 1.12
@@ -440,8 +450,8 @@ expected on those cells in brackets: for the waves as they are sent the ripple i
 Line by line, what the amplitude changes has a correlation of 0.95 with the forecast.
 Ahead of the front |B|/B is 0.028 (0.027) and the density 0.033 (0.032). The front tilts by
 4.5° (4.1°) and its twin by 4.0° (3.7°): the front of the forecast is sharp, and a captured
-one ripples 1.08 times as much on these cells. At 32 that should be 1.03 times, so expect
-4.4° for `alfven20` and 2.0° for `alfven10`
+one ripples 1.08 times as much on these cells. At 32 it should be 1.03 to 1.04 times as much,
+as the angles in the table have it
 ([`expectations_alfven_addendum.txt`](expectations_alfven_addendum.txt)).
 
 What the forecast says:
@@ -455,11 +465,18 @@ What the forecast says:
   δB/B = 0.2, with an rms of |B|/B of 0.002, the ripple is off the linear one by 0.49 of it
   instead of 0.62 for waves that run towards the front, and by 0.34 instead of 0.40 for waves
   that run away from it and are carried to it.
-- **Which way the waves run matters more.** All turned to run away from the front, like the
-  waves from the Sun ahead of a shock that overtakes the wind, those of `alfven20` do not
-  collide: the front tilts by 4.7° (linear theory: 4.7°), and the ripple is off the linear
-  one by 0.40 of it instead of 0.71. All turned towards the front, as at the bow shock of a
-  planet, they tilt it by 2.1° (1.8°) and are off by 0.63.
+- **Which way the waves run matters more.** All turned to run away from the front
+  (`alfven20_away`), the ripple is off the linear one by 0.39 of it instead of 0.71. All
+  turned towards the front, as at the bow shock of a planet, they tilt it by 2.1° (linear
+  theory: 1.8°) and are off by 0.63.
+- **What is made at the front is the same in both.** As an rms angle, the front of
+  `alfven20` is off the linear one by 3.0°, 1.8° from the way in and 1.2° made at the front;
+  that of `alfven20_away` by 2.1°, 0.9° and 1.2°.
+- **The trapped waves get old, but should not flatten the ripple.** σ per direction
+  ([above](#in-space)) is 1.34 in `alfven20` and 1.76 in `alfven20_away` at t = 0.9, and 0.92
+  in `round`, which loses 0.09 of its ripple on the lines 5 to 8. By the nonlinear equations
+  those lines keep 1.15 and 1.13 of the linear ripple for what arrives within 45° of −y, where
+  the waves are oldest, and 1.12 and 1.13 in all directions.
 
 **How waves of nearly constant |B| could be sent in** (not built):
 
@@ -598,7 +615,9 @@ python critical.py                        # the lists of critical waves that fan
 python crowd.py                           # what the waves of the runs that have ended keep of their linear ripple; crowd.png
 python trapped.py                         # the damping that their twins have, and the runs next to the forecast for it
 ./run_study.sh alfven20_n16 alfven_weak_n16    # Alfven waves of delta B/B = 0.2, at half the resolution: 1 h each on 6 cores
-python alfven.py alfven20_n16             # those next to the forecast; without a name: alfven10 and alfven20
+python alfven.py alfven20_n16             # those next to the forecast; without a name: alfven10, alfven20 and alfven20_away
+python outlook.py --clock alfven10 alfven20 alfven20_away    # how old their trapped waves get, per direction
+python away.py                            # the list of waves that alfven20_away and alfven_away_weak read
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
@@ -631,9 +650,12 @@ python alfven.py alfven20_n16             # those next to the forecast; without 
 - `trapped.py` has how strongly the scheme damps the waves behind the front of the
   linear twins, and the tables of `crowd.py` next to the forecast of the addendum.
 - `alfven.py` reads the runs with Alfvén waves: the ripple for the waves as they are sent
-  and for what arrives, and δB/B, |B|, density and pressure ahead of the front. The front
-  of `alfven20` is up to 5 cells off its plane. `box.py`, which goes line by line, is off
-  by 0.16 of such a ripple, so there the front is read column by column (0.08).
+  and for what arrives, and δB/B, |B|, density and pressure ahead of the front. For
+  `alfven20` next to `alfven20_away` it has how much of what the linear theory misses comes
+  from the way in and how much is made at the front. Their fronts are up to 5 and 6 cells off
+  their planes. `box.py`, which goes line by line, is off by 0.16 of such a ripple, so there
+  the front is read column by column (0.08).
+- `away.py` turns the waves of `alfven20` that run towards the front.
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
   per 0.1, `fan`, `crowd`, `round` and their twins, `steep3d`, `weak3d`, the runs with
   Alfvén waves and `strong3d`, and the test that goes before them: the turbulence on that machine
