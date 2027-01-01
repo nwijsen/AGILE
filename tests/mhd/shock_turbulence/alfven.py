@@ -21,8 +21,12 @@ prints, next to what expectations_alfven.json and expectations_alfven_away.json 
     came    the change of the linear ripple for what arrives: of off the part that the waves have from their way to the front
     press   the linear ripple of the fast and slow waves in what arrives: what the pressure of the Alfven waves has made of them
 
+  how much of the linear ripple the front keeps, for both questions, and how much other ripple it has next to that (keeps), by the
+  direction in which the ripple runs along the front: size and share count both, so a loss may not show in them;
+
   and for alfven20, whose waves run both ways along B, next to alfven20_away, the same waves all turned to run away from the front:
-  how much of off comes from the way in, and how much is made at the front (split), over the ripple of the twin and as rms angles;
+  how much of off comes from the way in, and how much is made at the front (split), over the ripple of the twin and as rms angles,
+  and how much of the difference of the two runs, in squares, which add up where rms angles do not;
 
 and draws <run>/<run>.png. box.py has the linear ripple, and reads that of the runs, but for those at delta B/B = 0.2, whose fronts are up
 to 5 and 6 cells off their planes: there it is read column by column (columns). What is read is kept in <run>/alfven.npz.
@@ -50,6 +54,7 @@ EXPECTED = [os.path.join(F.HERE, f'expectations_alfven{name}.json') for name in 
 STATE = ('delta B/B', '|B|/B', 'B along the mean field', 'density', 'pressure')
 NAMES = ('size', 'off', 'share', 'rest', 'came', 'press')
 GRID = 48                       # points along y and z for what arrives
+WAYS = {'+y': 0, '+z': 90, '-y': 180, '-z': 270, 'all': None}          # directions along the front, degrees from y, 45 to each side
 
 
 def kinds(args):
@@ -121,7 +126,7 @@ class Run:
             np.savez(kept, t=b.t, m=b.m, k=b.k, amp=b.amp, dx=b.rec.dx, z=z / b.amp, cap=b.cap / b.amp, press=press / b.amp, ahead=state(b))
         v = np.load(kept)
         self.t, self.m, self.k, self.z, self.cap, self.press, self.ahead = (v[key] for key in ('t', 'm', 'k', 'z', 'cap', 'press', 'ahead'))
-        self.amp, self.dx = float(v['amp']), float(v['dx'])
+        self.amp, self.dx, self.u2 = float(v['amp']), float(v['dx']), B.waves_of(self.dir)[1].u2
 
 
 def ended(name):
@@ -175,6 +180,34 @@ def split(v):
     return off, (off**2 + came**2 - rest**2) / (2 * off), (off**2 + rest**2 - came**2) / (2 * off)
 
 
+def ways(r, c):
+    """The displacements c of the lines of a run, apart by the way in which they run along the front, towards k_t and towards -k_t
+    (2, lines, t): by the sign of their frequency in the frame of the shock, as in box.Theory.parts"""
+    spec, out = em.Spectrum(np.arange(len(r.t) + int(round(F.LONGER / r.t[1]))) * r.t[1], B.BAND), []
+    for k, y in zip(r.k, c):
+        q, up = spec(F.go_on(y.astype(complex)[:, None], r.t[1]))[:, 0], 0.5 * (1 + np.tanh(spec.om.real / (em.WIDTH * k * r.u2)))
+        out.append([spec.back(q * share)[:len(r.t)] for share in (up, 1 - up)])
+    return np.swapaxes(np.array(out), 0, 1)
+
+
+def keeps(r, w):
+    """Of the ripple of the run r the part along the linear one, and the rms of what is left, over that of the linear one, |m| = 1 to 8: with
+    the ripple of the twin w as the linear one, and with that for what arrives, where the part is over the same of the twin. Each per
+    direction of WAYS, and for -y in time"""
+    n, ring = min(len(r.t), len(w.t)), np.hypot(*r.m.T) < 8.5
+    angle = np.degrees(np.arctan2(r.m[:, 1], r.m[:, 0])) + np.array([[0], [180]])
+    z, cap, z0, cap0 = (r.k[:, None] * ways(v, c)[..., :n] for v, c in ((r, r.z), (r, r.cap), (w, w.z), (w, w.cap)))
+    out = []
+    for way, span in [(a, F.SPAN) for a in WAYS.values()] + [(WAYS['-y'], span) for span in F.WINDOWS]:
+        on = np.broadcast_to(ring & (way is None or np.abs((angle - way + 180) % 360 - 180) <= 45), angle.shape)
+        t = (r.t[:n] >= span[0] - 1e-9) & (r.t[:n] <= span[1] + 1e-9)
+        a, b, a0, b0 = (c[on][:, t] for c in (z, cap, z0, cap0))
+        part = lambda c, d: np.vdot(d, c).real / np.vdot(d, d).real                                                    # noqa: E731
+        left = lambda c, d: np.linalg.norm(c - part(c, d) * d) / np.linalg.norm(d)                                     # noqa: E731
+        out.append([part(a, a0), left(a, a0), part(a, b) / part(a0, b0), left(a, b)])
+    return np.array(out).T
+
+
 def tilt(r, w):
     """The rms angle (degrees) of the front of a run, and of that of its twin at the strength of the run"""
     return [math.degrees(math.atan(r.amp * np.linalg.norm(v.k * F.size(v.t, v.z)) / math.sqrt(2))) for v in (r, w)]
@@ -198,8 +231,8 @@ def head(v):
     return '  |m|                    ' + ''.join(f'{k:>7s}' for k in v['ripple']) + '    all, t = ' + ' '.join(f'{lo:g}-{hi:g}' for lo, hi in F.WINDOWS)
 
 
-def report(r, v, want):
-    """The tables of a run"""
+def report(r, v, want, kept):
+    """The tables of a run; kept: what keeps has"""
     print(f'\n{r.name}: {B.D} cells ahead of the front, t = {F.SPAN[0]} to {F.SPAN[1]}, rms over the plane\n\n'
           '                              as it arrives  expected     waves as they start')
     for j, name in enumerate((*STATE, 'mean of |B|/B - 1')):
@@ -210,6 +243,10 @@ def report(r, v, want):
         for label, d in ((name, v), ('   expected', want)):
             if d:
                 print(f'  {label:23s}' + ''.join(f'{x[j]:7.3f}' for x in d['ripple'].values()) + '             ' + ' '.join(f'{x[j]:7.3f}' for x in d['time']))
+    print('\n  Of the linear ripple the front keeps, and has other ripple next to it, over the linear one, |m| = 1 to 8, by direction\n' + 25 * ' '
+          + ''.join(f'{way:>7s}' for way in WAYS) + '     -y, t = ' + ' '.join(f'{lo:g}-{hi:g}' for lo, hi in F.WINDOWS))
+    for label, x in zip(('as sent: keeps', '   other', 'what arrives: keeps', '   other'), kept):
+        print(f'  {label:23s}' + ''.join(f'{y:7.3f}' for y in x[:len(WAYS)]) + '             ' + ' '.join(f'{y:7.3f}' for y in x[len(WAYS):]))
 
 
 def compare(got, want):
@@ -224,15 +261,25 @@ def compare(got, want):
             for j, part in enumerate(parts):
                 for label, v in rows:
                     print(f'    {"   " + label if label else part:21s}' + ''.join(f'{x:7.3f}' for x in v[j][:-len(F.WINDOWS)]) + '             ' + ' '.join(f'{x:7.3f}' for x in v[j][-len(F.WINDOWS):]))
-    angles = []
+    angles, less, squares = [], 'the first less the second', 'the same of their squares'
     for d, tilts in ((got, ('tilt',)), (want, ('captured', 'tilt'))):       # the ripple of the twin, as the rms angle that it gives, times these
-        angles.append({name: np.array(split(d[name]['ripple']['all'])) * next(d[name][key] for key in tilts if key in d[name])[1] for name in PAIR if name in d})
-        if len(angles[-1]) == len(PAIR):
-            angles[-1]['the first less the second'] = angles[-1][PAIR[0]] - angles[-1][PAIR[1]]
-    print('\nAs rms angles of the front, degrees, all lines\n' + 66 * ' ' + 'expected\n' + 30 * ' ' + 2 * ''.join(f'{part:>12s}' for part in parts))
-    for name in (*PAIR, 'the first less the second'):
+        one = {}
+        for name in PAIR:
+            if name in d:
+                v = d[name]['ripple']['all']
+                one[name] = np.array([*split(v), v[NAMES.index('came')], v[NAMES.index('rest')]]) * next(d[name][key] for key in tilts if key in d[name])[1]
+        if len(one) == len(PAIR):
+            x, y = (one[name][:3] for name in PAIR)
+            one[less], one[squares] = x - y, x[0] * x - y[0] * y
+        angles.append(one)
+    print('\nAs rms angles of the front, degrees, all lines, with the two displacements, came and rest, by themselves\n' + 86 * ' ' + 'expected\n' + 30 * ' '
+          + (2 * (''.join(f'{part:>12s}' for part in parts) + f'{"came":>8s}{"rest":>8s}' + 4 * ' ')).rstrip())
+    for name in (*PAIR, less, squares):
         if name in angles[0]:
-            print(f'  {name:28s}' + ''.join(f'{x:12.2f}' for d in angles if name in d for x in d[name]))
+            print(f'  {name:28s}' + ''.join(''.join(f'{x:{12 if i < 3 else 8}.2f}' for i, x in enumerate(d[name])) + (5 - len(d[name])) * 8 * ' ' + 4 * ' ' for d in angles if name in d).rstrip())
+    if squares in angles[0]:
+        print('  Squares add up where rms angles do not. Of the difference in squares the way in makes '
+              + ', expected '.join(f'{d[squares][1] / d[squares][0]:.2f}' for d in angles if squares in d))
 
 
 def figure(r, w, v, want, path, when=1.0):
@@ -283,7 +330,7 @@ def main():
     out = {name: got(runs[name], runs[TWIN[name]]) for name in names}
     for name, v in out.items():
         r, w = runs[name], runs[TWIN[name]]
-        report(r, v, want.get(name))
+        report(r, v, want.get(name), keeps(r, w))
         figure(r, w, v, want.get(name), os.path.join(r.dir, f'{name}.png'))
     if set(PAIR) & set(out):
         compare(out, want)

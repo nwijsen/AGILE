@@ -691,16 +691,26 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   many. These 21 have 1.02 times the ripple among 216 that they have by themselves, and
   1.14 times at 16 cells. A forecast of critical waves with a lone wave's damping
   (`wave_damping`) gives them too large a share (`trapped.py`).
-- `alfven10`, `alfven20` and `alfven_weak` (Hortense) are 2000 Alfvén waves of rms δB/B 0.1,
-  0.2 and 10⁻⁴, which is 0.578 of `turb_amp` for this draw; a run prints both. `alfven.py`
-  reads them next to `expectations_alfven.txt` and keeps two questions apart: the ripple over
-  the linear one for the waves as they are sent, and over that for what arrives. At 16 cells
-  (`alfven20_n16`) it came out as forecast, to 0.03 of the ripple: 1.12 of the linear one and
-  off it by 0.74 as they are sent, 1.07 and 0.49 for what arrives.
-- `alfven20_away` has the waves of `alfven20`, all turned to run away from the front
-  (`away.py`), so that they do not collide on their way in: next to `alfven20` it tells what
-  comes from the way in from what is made at the front. A wave that runs the other way ripples
-  the front differently, so it has a weak twin of its own, `alfven_away_weak`.
+- `alfven10`, `alfven20` and `alfven20_away` (Hortense) are 2000 Alfvén waves of rms δB/B 0.1,
+  0.2 and 0.2 in that box, the last all turned to run away from the front (`away.py`), so that
+  they do not collide on their way in. `alfven_weak` and `alfven_away_weak` are their twins at
+  10⁻⁴: a wave that runs the other way ripples the front differently. δB/B is 0.578 of
+  `turb_amp` for this draw; a run prints both. `alfven.py` reads them and keeps two questions
+  apart: the ripple over the linear one for the waves as they are sent, and over that for what
+  arrives.
+- At that strength the linear theory still gives how rough the front is (an rms angle of 2.0°,
+  4.4° and 5.0°, 1.01, 1.12 and 1.04 times the linear one), but not its shape: the front is off
+  the linear one by 0.41, 0.73 and 0.41 of the ripple for the waves as they are sent, and by
+  0.25, 0.46 and 0.30 for what arrives. The nonlinear equations with the front as a surface
+  gave these numbers to 0.01 before the runs, and what the amplitude does to each line with a
+  correlation of 0.98 to 0.99.
+- New ripple fills in for what the front loses, so next to how large the ripple is, take the
+  part of it along the linear one (`alfven.keeps`). Towards −y, where the trapped waves are
+  oldest, the front keeps 0.90 of the linear ripple at δB/B = 0.2, and 0.93 to 1.06 elsewhere;
+  the size does not show it.
+- To tell two causes of a displacement apart, compare squares: rms angles do not add up. Of what
+  `alfven20` is off more than `alfven20_away`, 78% comes from the way in and 22% is made at the
+  front, though the parts of the rms angles are +0.92° and −0.03°.
 - `box.py` is off by 0.16 of a ripple of 5 cells, and can lose a front that is 6 cells off its
   plane, so `alfven.py` reads such fronts column by column. Try a new reading on a record of
   AGILE too, not only on a made-up one: just behind a captured front the density scatters by 2

@@ -425,58 +425,72 @@ Two questions are kept apart. The waves change before they arrive, and their pre
 makes compressions, which ripple the front too. So: is the ripple the linear one for the
 waves as they are sent, and is it the linear one for what arrives?
 
-**None of the five has been read yet.** What they should show is in
-[`expectations_alfven.txt`](expectations_alfven.txt) and
-[`expectations_alfven_away.txt`](expectations_alfven_away.txt), by the linear theory and
-by the nonlinear equations with the front as a surface. On the lines 1 to 8 together at
-t = 0.6 to 1.1, over the ripple of the twin:
+**The runs next to the forecast,** which was frozen before they ran
+([`expectations_alfven.txt`](expectations_alfven.txt) with its
+[addendum](expectations_alfven_addendum.txt), and
+[`expectations_alfven_away.txt`](expectations_alfven_away.txt)): the linear theory, and the
+nonlinear equations with the front as a surface. On the lines 1 to 8 together at
+t = 0.6 to 1.1, over the ripple of the twin, with what `alfven.py` reads from the solution
+of these equations in brackets:
 
-| expected | `alfven10` | `alfven20` | `alfven20_away` |
+| | `alfven10` | `alfven20` | `alfven20_away` |
 |---|---|---|---|
-| for the waves as they are sent: the ripple | 1.01 | 1.08 | 1.01 |
-| the ripple less the linear one, as displacements in time | 0.39 | 0.71 | 0.39 |
-| of this from the way in, and made at the front | 0.25 + 0.14 | 0.46 + 0.25 | 0.18 + 0.21 |
-| for what arrives: the ripple over the linear one | 1.00 | 1.02 | 1.01 |
-| the ripple less the linear one | 0.23 | 0.44 | 0.28 |
-| rms angle of the front as captured on these cells | 2.0° | 4.4° | 5.0° |
-| rms ahead of the front: δB/B | 0.105 | 0.206 | 0.199 |
-| the strength of the field, \|B\|/B | 0.008 | 0.029 | 0.015 |
-| the density | 0.010 | 0.036 | 0.024 |
-| σ of the trapped waves at t = 0.9, rms over the front where it is largest | 0.67 | 1.34 | 1.76 |
+| for the waves as they are sent: the ripple | 1.005 (1.008) | 1.102 (1.100) | 1.027 (1.027) |
+| the ripple less the linear one, as displacements in time | 0.405 (0.405) | 0.734 (0.732) | 0.408 (0.406) |
+| for what arrives: the ripple over the linear one | 0.993 (0.999) | 1.037 (1.043) | 1.026 (1.031) |
+| the ripple less the linear one | 0.250 (0.252) | 0.460 (0.463) | 0.295 (0.294) |
+| rms angle of the front | 1.99° (1.98°) | 4.41° (4.40°) | 4.99° (5.00°) |
+| rms ahead of the front: δB/B | 0.105 (0.105) | 0.205 (0.205) | 0.199 (0.199) |
+| the strength of the field, \|B\|/B | 0.008 (0.008) | 0.030 (0.029) | 0.015 (0.015) |
+| the density | 0.010 (0.010) | 0.035 (0.035) | 0.024 (0.024) |
+| σ of the trapped waves at t = 0.9 in the direction where it is largest (rms over the front, linear theory) | 0.67 | 1.34 | 1.76 |
 
-**At half the resolution the forecast holds.** `alfven20_n16` over its twin, with what was
-expected on those cells in brackets: for the waves as they are sent the ripple is 1.12
-(1.11) and off the linear one by 0.74 (0.71), for what arrives 1.07 (1.06) and 0.49 (0.46).
-Line by line, what the amplitude changes has a correlation of 0.95 with the forecast.
-Ahead of the front |B|/B is 0.028 (0.027) and the density 0.033 (0.032). The front tilts by
-4.5° (4.1°) and its twin by 4.0° (3.7°): the front of the forecast is sharp, and a captured
-one ripples 1.08 times as much on these cells. At 32 it should be 1.03 to 1.04 times as much,
-as the angles in the table have it
-([`expectations_alfven_addendum.txt`](expectations_alfven_addendum.txt)).
-
-What the forecast says:
-
-- **The front is about as rough as the linear theory says, but has another shape.**
-- **|B| varies little at this strength.** The field along B has 0.6 and 2% of the power
-  of the waves that arrive; in the solar wind it has about 10% (Belcher and Davis 1971,
+- **The linear theory gives how rough the front is, but not its shape.** For the waves as
+  they are sent the rms angle is 1.01, 1.12 and 1.04 times the linear one. But the front
+  keeps only 0.92, 0.83 and 0.94 of the linear ripple itself (the part of its ripple along
+  the linear one, line by line and in time), and has other ripple next to that, 0.40, 0.72
+  and 0.40 of the linear one. As an angle it is off the linear front by 0.8° at δB/B = 0.1,
+  and by 3.0° and 2.1° at 0.2.
+- **The nonlinear equations give the rest.** Line by line, what the amplitude changes has a
+  correlation of 0.99, 0.99 and 0.98 with the forecast, and the two differ by 0.06, 0.13 and
+  0.07 of the linear ripple (0.95 and 0.24 in `alfven20_n16`, at 16 cells per 0.1). On the
+  lines 5 to 8 the ripple over the linear one for what arrives is 0.02 to 0.03 below the
+  forecast in all three.
+- **What `alfven20` is off more than `alfven20_away` comes mostly from the way in.** What the
+  waves change on their way in moves the front by 2.4° (rms angle) and by 1.3°, what is made
+  at the front by 1.9° and 1.6°. The two are nearly uncorrelated, so their squares add up, to
+  3.0° and 2.1°. Of the difference in squares 78% comes from the way in and 22% is made at
+  the front, as in the forecast.
+- **Where the trapped waves are oldest, the front keeps least of its linear ripple.** That is
+  close to −y, by σ per direction ([above](#in-space)). There it keeps 0.95, 0.90 and 0.90 of
+  the linear ripple for what arrives, and 0.96, 0.93 to 0.95 and 1.00 to 1.06 in the other
+  directions; at δB/B = 0.2 it falls from 0.97 at t = 0.2 to 0.4 to 0.88 and 0.90 at 0.8 to
+  1.05. How large the ripple is does not show this, because other ripple comes in: within 45°
+  of −y it is 1.01, 1.07 and 0.97 times the linear one. So the text of the forecast, which goes
+  by that, says that nothing is lost, while its solution keeps the same as the runs, to 0.01.
+  With a linear plasma behind the front that solution has only 0.5 (`alfven20`) and 0.3
+  (`alfven20_away`) of the gap to the other directions, and with all waves turned towards the
+  front, where the trapped waves are youngest close to −y, it keeps most there (0.98, and 0.91
+  towards +y). So much of the loss is made behind the front, where the trapped waves steepen.
+  This was read after the runs, not forecast.
+- **The error of a captured front** is of first order for these waves too: the twins ask for
+  c0 = −0.62 − 0.32i here and −0.60 − 0.33i at 16 cells (`box.py --fit`). With it the front
+  ripples 1.04 times as much as a sharp one, 1.08 times at 16 cells. `box.py` has the C of fast
+  waves, and there the twins have 1.02 of the linear ripple (expected 1.013) with 0.05 left;
+  with the C from 16 cells they have 1.006 and 0.03.
+- **|B| varies little at this strength.** The field along B has 0.6, 2 and 1% of the power of
+  the waves that arrive; in the solar wind it has about 10% (Belcher and Davis 1971,
   after [Watson et al. 2022](https://doi.org/10.3847/1538-4357/ac4588)).
+
+By the forecast alone, at δB/B = 0.2:
+
 - **A constant |B| would take away a fifth of what the linear theory misses, or less.**
-  Waves that all run one way along B and have a constant |B| are an exact solution. At
-  δB/B = 0.2, with an rms of |B|/B of 0.002, the ripple is off the linear one by 0.49 of it
+  Waves that all run one way along B and have a constant |B| are an exact solution.
+  With an rms of |B|/B of 0.002 the ripple is off the linear one by 0.49 of it
   instead of 0.62 for waves that run towards the front, and by 0.34 instead of 0.40 for waves
   that run away from it and are carried to it.
-- **Which way the waves run matters more.** All turned to run away from the front
-  (`alfven20_away`), the ripple is off the linear one by 0.39 of it instead of 0.71. All
-  turned towards the front, as at the bow shock of a planet, they tilt it by 2.1° (linear
-  theory: 1.8°) and are off by 0.63.
-- **What is made at the front is the same in both.** As an rms angle, the front of
-  `alfven20` is off the linear one by 3.0°, 1.8° from the way in and 1.2° made at the front;
-  that of `alfven20_away` by 2.1°, 0.9° and 1.2°.
-- **The trapped waves get old, but should not flatten the ripple.** σ per direction
-  ([above](#in-space)) is 1.34 in `alfven20` and 1.76 in `alfven20_away` at t = 0.9, and 0.92
-  in `round`, which loses 0.09 of its ripple on the lines 5 to 8. By the nonlinear equations
-  those lines keep 1.15 and 1.13 of the linear ripple for what arrives within 45° of −y, where
-  the waves are oldest, and 1.12 and 1.13 in all directions.
+- **All turned towards the front,** as at the bow shock of a planet, the waves tilt it by 2.1°
+  (linear theory: 1.8°), and the ripple is off the linear one by 0.63 of it.
 
 **How waves of nearly constant |B| could be sent in** (not built):
 
@@ -592,7 +606,8 @@ plane x–y (500 waves) or in space (2000). Medians of twenty draws:
 
 ## Run
 
-With `AGILE_DIR` set and the venv active:
+With `AGILE_DIR` set and the venv active (`source $AGILE_DIR/.venv/bin/activate`; the scripts
+need its Python, 3.13 or later):
 
 ```bash
 ./run_study.sh                    # the four runs, one after another: 1.5 to 2 h each on 6 cores
@@ -639,7 +654,7 @@ python away.py                            # the list of waves that alfven20_away
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
   wavelength; `--against` what the amplitude does to each line. The C that it uses is
-  that of fast waves; Alfvén waves ask for nearly twice as much (c0 = −0.60 − 0.33i).
+  that of fast waves; Alfvén waves ask for nearly twice as much (c0 = −0.62 − 0.32i).
 - `steep.py` has the numbers of `--against` for `steep3d` over `weak3d` per ring and
   in time, next to the tables of `expectations_steep3d.txt`, and draws them. It also
   has how steep the waves are on their way in: just ahead of the front from its record,
@@ -654,7 +669,9 @@ python away.py                            # the list of waves that alfven20_away
   `alfven20` next to `alfven20_away` it has how much of what the linear theory misses comes
   from the way in and how much is made at the front. Their fronts are up to 5 and 6 cells off
   their planes. `box.py`, which goes line by line, is off by 0.16 of such a ripple, so there
-  the front is read column by column (0.08).
+  the front is read column by column (0.08). What the front keeps of its linear ripple, per
+  direction, and the split in squares came in after the forecasts, which cite the version
+  before (734dd995, now 9cc6b64c); the other tables are the same to the last digit.
 - `away.py` turns the waves of `alfven20` that run towards the front.
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
   per 0.1, `fan`, `crowd`, `round` and their twins, `steep3d`, `weak3d`, the runs with
