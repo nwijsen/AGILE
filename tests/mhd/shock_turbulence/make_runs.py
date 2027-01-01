@@ -28,6 +28,10 @@ IN 3D (cluster/README.txt), a box of L along y and z:
   steep3d       the waves and the grid of strong3d at turb_amp = 0.02
   weak3d        and at turb_amp = 1e-4
   steep3d_n16   steep3d at 16 cells per 0.1
+  alfven20      Alfven waves of rms delta B/B = 0.2, with the |k|, the directions and the phases of the waves of steep3d, on its grid
+  alfven10      and of 0.1
+  alfven_weak   and of 1e-4
+  alfven20_n16, alfven_weak_n16    two of these at 16 cells per 0.1
   fan           21 critical waves within 16 degrees of +y, rms 0.01, in the box and on the grid of strong3d (critical.py)
   crowd         critical waves in all directions, 216, those of fan among them as strong as there: rms 0.033
   round         the waves of crowd at rms 0.01, together as strong as fan
@@ -56,9 +60,10 @@ RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space', 'seven_n16', 'seven_n16_weak']
 CRITICAL = ['fan', 'crowd', 'round', 'fan_weak', 'round_weak']
 CRITICAL_N16 = [run + '_n16' for run in CRITICAL if run != 'crowd']
-IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'weak3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16]
+ALFVEN = dict(alfven10=0.1, alfven20=0.2, alfven_weak=1.0e-4, alfven20_n16=0.2, alfven_weak_n16=1.0e-4)     # rms delta B/B
+IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'weak3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16, *ALFVEN]
 CLUSTER = ['strong3d', 'test3d']
-CPU_ONLY = [*CRITICAL, 'steep3d', 'weak3d']
+CPU_ONLY = [*CRITICAL, 'steep3d', 'weak3d', *(run for run in ALFVEN if not run.endswith('n16'))]
 SHOCK = dict(theta_bn=45.0, mach_a=3.0)
 GAMMA = 1.6666666666666667
 L = 0.85
@@ -66,6 +71,9 @@ DX = 0.1 / 64
 # between lines 1.5 and 8.5, so that lines 2 to 8 have their whole strips
 TURB = dict(turb_nmodes=500, turb_seed=1, turb_kmin=1.5 / L, turb_kmax=8.5 / L)
 RMS = dict(strong=0.01, steep=0.02)     # turb_amp of the runs by the start of their names; the others: 1e-4
+# rms delta B/B of the 2000 Alfven waves of this draw over their turb_amp, the rms of |dv|/v_ph: for one wave it is |cos(k, B)|. A run
+# prints both (rms dp/p1, |dB|/|B1|)
+DB_PER_AMP = 0.5778811145196964
 LINES = np.arange(2, 9)
 # the phases (degrees) of the seven waves at x = y = 0, t = 0. They are chosen, by the rule of expect.phases
 PHASES = [289.8490, 68.4612, 33.4445, 6.4663, 105.4710, 261.7602, 177.5444]
@@ -143,6 +151,8 @@ def par_text(run, which=range(7), gpu=False):
         usr.update(front_length=0.3125, front_lines=12.0, turb_nmodes=len(rows), turb_file=name, turb_dims=3, turb_amp=amp)
     elif run in IN_3D:
         usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=rms)
+        if run in ALFVEN:                       # the record of the front also has the lines that these waves only fill on their way in
+            usr.update(front_lines=12.0, turb_mix=[0.0, 1.0, 0.0, 0.0], turb_amp=ALFVEN[run] / DB_PER_AMP)
     if run == 'test3d':
         usr.update(x_shock0=0.6, check_rh=True, front_dt=0.01, front_length=0.05, turb_kmin=1.5 / box)
     elif run in IN_3D:
@@ -158,11 +168,13 @@ def par_text(run, which=range(7), gpu=False):
         usr.update(TURB, turb_amp=rms)
     blocks = math.prod(n) // math.prod(block)
     title = run + (', phases chosen, not random (README.md)' if run.startswith('seven') else '')
+    if run in ALFVEN:
+        title += f', Alfven waves of rms delta B/B = {ALFVEN[run]:g}'
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())
     single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
     if run in IN_3D:                            # snapshots in single precision, and the state only at the end
         single = '   snap_size_real   = 4\n'
-        every = {'test3d': tmax, 'fan': 0.6, 'crowd': 0.6, 'steep3d': 0.6}.get(run, None if run in (*CPU_ONLY, *CRITICAL_N16) else 0.2)
+        every = {'test3d': tmax, 'fan': 0.6, 'crowd': 0.6, 'steep3d': 0.6, 'alfven20': 0.6}.get(run, None if run in (*CPU_ONLY, *CRITICAL_N16, *ALFVEN) else 0.2)
         save = '   dtsave_log       = 0.025d0\n' + (f'   dtsave_snap      = {value(every)}\n' if every else '')
     layout = '' if gpu else """\
    ! the same bits as the defaults, twice as fast on a CPU
