@@ -409,6 +409,7 @@ still give the ripple at that strength? Three runs in the box and on the grid of
 | `alfven10` | 0.1 | 0.17305 | 1.9° |
 | `alfven20` | 0.2 | 0.34609 | 3.8° |
 | `alfven_weak` | 10⁻⁴ | 1.7305·10⁻⁴ | the linear twin |
+| `alfven20_n16`, `alfven_weak_n16` | 0.2, 10⁻⁴ | the same | at 16 cells per 0.1, here, 1 h each |
 
 (`steep3d` had 1.1°.) For an Alfvén wave δB/B is |cos(k, B)| times |δv|/v_ph, whose rms
 is `turb_amp`; a run prints both. Half of these waves run along B, towards the front,
@@ -432,6 +433,18 @@ to 1.1, over the ripple of the twin:
 | rms ahead of the front: δB/B | 0.105 | 0.206 |
 | the strength of the field, \|B\|/B | 0.008 | 0.029 |
 | the density | 0.010 | 0.036 |
+
+**At half the resolution the forecast holds.** `alfven20_n16` over its twin, with what was
+expected on those cells in brackets: for the waves as they are sent the ripple is 1.12
+(1.11) and off the linear one by 0.74 (0.71), for what arrives 1.07 (1.06) and 0.49 (0.46).
+Line by line, what the amplitude changes has a correlation of 0.95 with the forecast.
+Ahead of the front |B|/B is 0.028 (0.027) and the density 0.033 (0.032). The front tilts by
+4.5° (4.1°) and its twin by 4.0° (3.7°): the front of the forecast is sharp, and a captured
+one ripples 1.08 times as much on these cells. At 32 that should be 1.03 times, so expect
+4.4° for `alfven20` and 2.0° for `alfven10`
+([`expectations_alfven_addendum.txt`](expectations_alfven_addendum.txt)).
+
+What the forecast says:
 
 - **The front is about as rough as the linear theory says, but has another shape.**
 - **|B| varies little at this strength.** The field along B has 0.6 and 2% of the power
@@ -606,7 +619,8 @@ python alfven.py alfven20_n16             # those next to the forecast; without 
   their σ per direction along the front, and that of the waves on their way in.
 - `box.py` is `fronts.py` for a run in space. `--fit` gives the error C of the
   captured front that the run asks for, on its lines with 30 or more cells per
-  wavelength; `--against` what the amplitude does to each line.
+  wavelength; `--against` what the amplitude does to each line. The C that it uses is
+  that of fast waves; Alfvén waves ask for nearly twice as much (c0 = −0.60 − 0.33i).
 - `steep.py` has the numbers of `--against` for `steep3d` over `weak3d` per ring and
   in time, next to the tables of `expectations_steep3d.txt`, and draws them. It also
   has how steep the waves are on their way in: just ahead of the front from its record,

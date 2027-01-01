@@ -8,8 +8,8 @@ All have the shock of ../README.md in a box of 800 x 272 x 272 cells, 32 per 0.1
   alfven10, alfven20, alfven_weak            Alfven waves of rms delta B/B = 0.1, 0.2 and 1e-4, on Hortense (the same, "Alfven waves")
   strong3d                                   turbulence of rms 0.01, on Hortense or wICE (the same)
 
-What they should show was written before they ran: in ../expectations_crowd.txt and ../expectations_3d.txt, each with an addendum,
-in ../expectations_steep3d.txt and in ../expectations_alfven.txt.
+What they should show was written before they ran: in ../expectations_crowd.txt, ../expectations_3d.txt and ../expectations_alfven.txt,
+each with an addendum, and in ../expectations_steep3d.txt.
 
 
 MANY CRITICAL WAVES, ON HORTENSE (Tier-1)
