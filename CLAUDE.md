@@ -690,6 +690,14 @@ space` runs two checks (20 minutes), a small 3D box for `space.py` among them.
   many. These 21 have 1.02 times the ripple among 216 that they have by themselves, and
   1.14 times at 16 cells. A forecast of critical waves with a lone wave's damping
   (`wave_damping`) gives them too large a share (`trapped.py`).
+- `alfven10`, `alfven20` and `alfven_weak` (Hortense) are 2000 Alfvén waves of rms δB/B 0.1,
+  0.2 and 10⁻⁴, which is 0.578 of `turb_amp` for this draw; a run prints both. `alfven.py`
+  reads them next to `expectations_alfven.txt` and keeps two questions apart: the ripple over
+  the linear one for the waves as they are sent, and over that for what arrives.
+- `box.py` is off by 0.16 of a ripple of 5 cells, so `alfven.py` reads such a front column by
+  column. Try a new reading on a record of AGILE too, not only on a made-up one: just behind a
+  captured front the density scatters by 2 to 3% of the jump.
+- k_t|ζ| in the tables is an rms over amplitudes, √2 times the rms slope of the front.
 - Before any batch with `turb_nmodes` on a new machine, run `cluster/test.sh`
   (`wice_test.slurm`, `hortense_test.slurm`): it holds the turbulence against CPU
   runs, in 3D and on a GPU in 2D too, and times the box.

@@ -5,10 +5,11 @@ All have the shock of ../README.md in a box of 800 x 272 x 272 cells, 32 per 0.1
 
   fan, crowd, round, fan_weak, round_weak    many critical waves, on Hortense (../README.md, "Many critical waves")
   steep3d, weak3d                            turbulence of rms 0.02 and of 1e-4, on Hortense (../README.md, "In space")
+  alfven10, alfven20, alfven_weak            Alfven waves of rms delta B/B = 0.1, 0.2 and 1e-4, on Hortense (the same, "Alfven waves")
   strong3d                                   turbulence of rms 0.01, on Hortense or wICE (the same)
 
 What they should show was written before they ran: in ../expectations_crowd.txt and ../expectations_3d.txt, each with an addendum,
-and in ../expectations_steep3d.txt.
+in ../expectations_steep3d.txt and in ../expectations_alfven.txt.
 
 
 MANY CRITICAL WAVES, ON HORTENSE (Tier-1)
@@ -115,6 +116,46 @@ TURBULENCE OF RMS 0.02 AND OF 1E-4, steep3d AND weak3d, ON HORTENSE
 
 The first prints the share per ring and in time next to the forecast and draws it, the second has every line. Half a minute each on
 5 cores.
+
+
+ALFVEN WAVES, alfven10, alfven20 AND alfven_weak, ON HORTENSE
+
+2000 Alfven waves as strong as in the solar wind, and the same ones so weak that they are linear. On the 5 nodes of the runs above,
+by the time that those took and the time step of alfven20_n16:
+
+              time                 core-hours     disk there                      to bring back
+  a run       30 to 35 minutes     320 to 370     6 GB, alfven20 10 GB            1.6 GB
+  all three                        1000           22 GB                           4.8 GB
+
+1. On your own computer, in the clone:
+
+    git push origin science/shock-study
+
+2. On a login node of Hortense, in the folder with the clone:
+
+    cd AGILE && git pull
+    cd tests/mhd/shock_turbulence/cluster
+    . ./hortense_env.sh
+    export SBATCH_ACCOUNT=PROJECT
+    for run in alfven20 alfven10 alfven_weak; do sbatch --job-name=$run hortense_run.slurm; done
+
+   They take the executable that hortense_test.slurm built and tested for the runs above; the code is the same. If a job says that
+   the test has not passed with it, send "sbatch hortense_test.slurm alfven20" first. How far they are, and the delta B/B of the
+   waves as they are sent:
+
+    tail -n 2 $OUT/cluster/alfven*/run.out
+    grep -A 1 "rms drho/rho1" $OUT/cluster/alfven*/run.out
+
+3. On your own computer, in the clone, as above:
+
+    rsync -av --exclude='*[0-9].dat' HORTENSE:FOLDER/AGILE/tests/mhd/output/shock_turbulence/cluster/ tests/mhd/output/shock_turbulence/
+
+   This leaves the snapshots of alfven20 at t = 0.6 and 1.2 (2.1 GB each) and the last states (4.3 GB each) there, and skips the
+   runs that are here already. Then
+
+    cd tests/mhd/shock_turbulence && python alfven.py
+
+prints the two runs next to their forecast, and draws them: two minutes on 5 cores.
 
 
 TURBULENCE OF RMS 0.01, strong3d

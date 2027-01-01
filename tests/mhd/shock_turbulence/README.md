@@ -397,6 +397,70 @@ are the lists that the runs read (`turb_file` of shock_wall). The front records 
   from 1.02 towards +y to 0.97 towards −y, which the damping does not do: that theory
   is off by as much as the damping changes there.
 
+## Alfvén waves
+
+The solar wind is mostly Alfvénic, with δB/B of 0.1 and more. Does the linear theory
+still give the ripple at that strength? Three runs in the box and on the grid of
+`steep3d`, with Alfvén waves that have its |k|, directions and phases
+(`turb_mix = 0, 1, 0, 0`):
+
+| run | rms δB/B | `turb_amp` | rms angle of the front to its plane, linear theory |
+|---|---|---|---|
+| `alfven10` | 0.1 | 0.17305 | 1.9° |
+| `alfven20` | 0.2 | 0.34609 | 3.8° |
+| `alfven_weak` | 10⁻⁴ | 1.7305·10⁻⁴ | the linear twin |
+
+(`steep3d` had 1.1°.) For an Alfvén wave δB/B is |cos(k, B)| times |δv|/v_ph, whose rms
+is `turb_amp`; a run prints both. Half of these waves run along B, towards the front,
+and half against it, so they collide on their way in.
+
+Two questions are kept apart. The waves change before they arrive, and their pressure
+makes compressions, which ripple the front too. So: is the ripple the linear one for the
+waves as they are sent, and is it the linear one for what arrives?
+
+**The three have not run yet.** What they should show is in
+[`expectations_alfven.txt`](expectations_alfven.txt), by the linear theory and by the
+nonlinear equations with the front as a surface. On the lines 1 to 8 together at t = 0.6
+to 1.1, over the ripple of the twin:
+
+| expected | `alfven10` | `alfven20` |
+|---|---|---|
+| for the waves as they are sent: the ripple | 1.01 | 1.08 |
+| the ripple less the linear one, as displacements in time | 0.39 | 0.71 |
+| for what arrives: the ripple over the linear one | 1.00 | 1.02 |
+| the ripple less the linear one | 0.23 | 0.44 |
+| rms ahead of the front: δB/B | 0.105 | 0.206 |
+| the strength of the field, \|B\|/B | 0.008 | 0.029 |
+| the density | 0.010 | 0.036 |
+
+- **The front is about as rough as the linear theory says, but has another shape.**
+- **|B| varies little at this strength.** The field along B has 0.6 and 2% of the power
+  of the waves that arrive; in the solar wind it has about 10% (Belcher and Davis 1971,
+  after [Watson et al. 2022](https://doi.org/10.3847/1538-4357/ac4588)).
+- **A constant |B| would take away a fifth of what the linear theory misses, or less.**
+  Waves that all run one way along B and have a constant |B| are an exact solution. At
+  δB/B = 0.2, with an rms of |B|/B of 0.002, the ripple is off the linear one by 0.49 of it
+  instead of 0.62 for waves that run towards the front, and by 0.34 instead of 0.40 for waves
+  that run away from it and are carried to it.
+- **Which way the waves run matters more.** All turned to run away from the front, like the
+  waves from the Sun ahead of a shock that overtakes the wind, those of `alfven20` do not
+  collide: the front tilts by 4.7° (linear theory: 4.7°), and the ripple is off the linear
+  one by 0.40 of it instead of 0.71. All turned towards the front, as at the bow shock of a
+  planet, they tilt it by 2.1° (1.8°) and are off by 0.63.
+
+**How waves of nearly constant |B| could be sent in** (not built):
+
+1. Waves that run one way need nothing new, only a list for `turb_file`.
+2. Move their k_x to multiples of 2π/(7L) (4L if they run away from the front), so that the
+   field is periodic along x too and lasts to t = 1.2. Then, in turn, set |B| to its rms and
+   take out what has a divergence or |k|L/2π above 12. After 50 rounds |B| varies by 0.002
+   (rms), and a fifth of the field has changed.
+3. Such a field moves as one pattern, with δv = ∓δB/√ρ and ω = k·(u ± v_A b) in each of its
+   waves. So `turb_file` needs a family whose δB is taken from the list, two rows per k with
+   phases 90° apart: 10,000 rows for 0.005 to 0.007, 30,000 to 50,000 for 0.002, where
+   `turb_nmodes` ends at 2000 now. On a CPU the sum stays cheap, as it goes by (k_y, k_z);
+   a GPU would have to add up that way too.
+
 ## The linear theory for other turbulence
 
 `outlook.py` has the linear theory for turbulence as that
@@ -520,6 +584,8 @@ python critical.py                        # the lists of critical waves that fan
 ./run_study.sh fan_n16 fan_weak_n16 round_n16 round_weak_n16   # 1.1 to 1.2 h each on 6 cores; without _n16: cluster/
 python crowd.py                           # what the waves of the runs that have ended keep of their linear ripple; crowd.png
 python trapped.py                         # the damping that their twins have, and the runs next to the forecast for it
+./run_study.sh alfven20_n16 alfven_weak_n16    # Alfven waves of delta B/B = 0.2, at half the resolution: 1 h each on 6 cores
+python alfven.py alfven20_n16             # those next to the forecast; without a name: alfven10 and alfven20
 ```
 
 - `make_runs.py` writes the par files. `fv_face_flux = 'shared'` and
@@ -550,9 +616,13 @@ python trapped.py                         # the damping that their twins have, a
   their frequencies.
 - `trapped.py` has how strongly the scheme damps the waves behind the front of the
   linear twins, and the tables of `crowd.py` next to the forecast of the addendum.
+- `alfven.py` reads the runs with Alfvén waves: the ripple for the waves as they are sent
+  and for what arrives, and δB/B, |B|, density and pressure ahead of the front. The front
+  of `alfven20` is up to 5 cells off its plane. `box.py`, which goes line by line, is off
+  by 0.16 of such a ripple, so there the front is read column by column (0.08).
 - [`cluster/`](cluster/README.txt) has the jobs of the runs in space at 32 cells
-  per 0.1, `fan`, `crowd`, `round` and their twins, `steep3d`, `weak3d` and
-  `strong3d`, and the test that goes before them: the turbulence on that machine
+  per 0.1, `fan`, `crowd`, `round` and their twins, `steep3d`, `weak3d`, the runs with
+  Alfvén waves and `strong3d`, and the test that goes before them: the turbulence on that machine
   against the same runs on a CPU here, in 3D and on a GPU in 2D too (the record of
   the front to 10⁻⁶ of the ripple's signal, the upstream digit by digit), and the
   time per step. The turbulence has not run on a GPU yet: all numbers here are from
