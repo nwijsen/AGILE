@@ -6,10 +6,11 @@ All have the shock of ../README.md in a box of 800 x 272 x 272 cells, 32 per 0.1
   fan, crowd, round, fan_weak, round_weak    many critical waves, on Hortense (../README.md, "Many critical waves")
   steep3d, weak3d                            turbulence of rms 0.02 and of 1e-4, on Hortense (../README.md, "In space")
   alfven10, alfven20, alfven_weak            Alfven waves of rms delta B/B = 0.1, 0.2 and 1e-4, on Hortense (the same, "Alfven waves")
+  alfven20_away, alfven_away_weak            those of 0.2 and 1e-4, all turned to run away from the front, likewise
   strong3d                                   turbulence of rms 0.01, on Hortense or wICE (the same)
 
 What they should show was written before they ran: in ../expectations_crowd.txt, ../expectations_3d.txt and ../expectations_alfven.txt,
-each with an addendum, and in ../expectations_steep3d.txt.
+each with an addendum, in ../expectations_alfven_away.txt and in ../expectations_steep3d.txt.
 
 
 MANY CRITICAL WAVES, ON HORTENSE (Tier-1)
@@ -118,14 +119,15 @@ The first prints the share per ring and in time next to the forecast and draws i
 5 cores.
 
 
-ALFVEN WAVES, alfven10, alfven20 AND alfven_weak, ON HORTENSE
+ALFVEN WAVES, alfven10, alfven20, alfven_weak, alfven20_away AND alfven_away_weak, ON HORTENSE
 
-2000 Alfven waves as strong as in the solar wind, and the same ones so weak that they are linear. On the 5 nodes of the runs above,
-by the time that those took and the time step of alfven20_n16:
+2000 Alfven waves as strong as in the solar wind, and the same ones so weak that they are linear; and the same with all of them
+turned to run away from the front, which have a weak twin of their own. On the 5 nodes of the runs above, by the time that those took
+and the time step of alfven20_n16:
 
               time                 core-hours     disk there                      to bring back
   a run       30 to 35 minutes     320 to 370     6 GB, alfven20 10 GB            1.6 GB
-  all three                        1000           22 GB                           4.8 GB
+  all five                         1700           34 GB                           8 GB
 
 1. On your own computer, in the clone:
 
@@ -138,10 +140,11 @@ by the time that those took and the time step of alfven20_n16:
     . ./hortense_env.sh
     export SBATCH_ACCOUNT=PROJECT
     for run in alfven20 alfven10 alfven_weak; do sbatch --job-name=$run hortense_run.slurm; done
+    for run in alfven20_away alfven_away_weak; do sbatch --job-name=$run hortense_run.slurm; done
 
-   They take the executable that hortense_test.slurm built and tested for the runs above; the code is the same. If a job says that
-   the test has not passed with it, send "sbatch hortense_test.slurm alfven20" first. How far they are, and the delta B/B of the
-   waves as they are sent:
+   The two of the second line read their waves from ../alfven_away.txt, which the job copies for them. All five take the executable
+   that hortense_test.slurm built and tested for the runs above; the code is the same. If a job says that the test has not passed
+   with it, send "sbatch hortense_test.slurm alfven20" first. How far they are, and the delta B/B of the waves as they are sent:
 
     tail -n 2 $OUT/cluster/alfven*/run.out
     grep -A 1 "rms drho/rho1" $OUT/cluster/alfven*/run.out
@@ -155,7 +158,9 @@ by the time that those took and the time step of alfven20_n16:
 
     cd tests/mhd/shock_turbulence && python alfven.py
 
-prints the two runs next to their forecast, and draws them: two minutes on 5 cores.
+prints the strong runs that have ended and are here with their twins, next to their forecast, and draws them; and then, for alfven20
+next to alfven20_away, how much of what the linear theory misses comes from the way in and how much is made at the front. Three
+minutes on 5 cores.
 
 
 TURBULENCE OF RMS 0.01, strong3d

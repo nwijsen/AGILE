@@ -31,6 +31,8 @@ IN 3D (cluster/README.txt), a box of L along y and z:
   alfven20      Alfven waves of rms delta B/B = 0.2, with the |k|, the directions and the phases of the waves of steep3d, on its grid
   alfven10      and of 0.1
   alfven_weak   and of 1e-4
+  alfven20_away      the waves of alfven20, all turned to run away from the front (away.py)
+  alfven_away_weak   and those of 1e-4
   alfven20_n16, alfven_weak_n16    two of these at 16 cells per 0.1
   fan           21 critical waves within 16 degrees of +y, rms 0.01, in the box and on the grid of strong3d (critical.py)
   crowd         critical waves in all directions, 216, those of fan among them as strong as there: rms 0.033
@@ -47,6 +49,7 @@ IN 3D (cluster/README.txt), a box of L along y and z:
 import argparse
 import math
 import os
+import shutil
 import sys
 
 import numpy as np
@@ -60,7 +63,9 @@ RUNS = ['seven', 'strong', 'weak', 'alone']
 CHECKS = ['half', 'space', 'seven_n16', 'seven_n16_weak']
 CRITICAL = ['fan', 'crowd', 'round', 'fan_weak', 'round_weak']
 CRITICAL_N16 = [run + '_n16' for run in CRITICAL if run != 'crowd']
-ALFVEN = dict(alfven10=0.1, alfven20=0.2, alfven_weak=1.0e-4, alfven20_n16=0.2, alfven_weak_n16=1.0e-4)     # rms delta B/B
+ALFVEN = dict(alfven10=0.1, alfven20=0.2, alfven_weak=1.0e-4, alfven20_away=0.2, alfven_away_weak=1.0e-4,
+              alfven20_n16=0.2, alfven_weak_n16=1.0e-4)     # rms delta B/B
+AWAY = 'alfven_away.txt'        # the waves of the two runs with away in their names
 IN_3D = ['strong3d', 'strong3d_n16', 'weak3d_n16', 'steep3d', 'weak3d', 'steep3d_n16', 'test3d', *CRITICAL, *CRITICAL_N16, *ALFVEN]
 CLUSTER = ['strong3d', 'test3d']
 CPU_ONLY = [*CRITICAL, 'steep3d', 'weak3d', *(run for run in ALFVEN if not run.endswith('n16'))]
@@ -153,6 +158,10 @@ def par_text(run, which=range(7), gpu=False):
         usr.update(TURB, front_length=0.3125, turb_nmodes=2000, turb_dims=3, turb_amp=rms)
         if run in ALFVEN:                       # the record of the front also has the lines that these waves only fill on their way in
             usr.update(front_lines=12.0, turb_mix=[0.0, 1.0, 0.0, 0.0], turb_amp=ALFVEN[run] / DB_PER_AMP)
+        if 'away' in run:
+            for key in ('turb_seed', 'turb_kmin', 'turb_kmax', 'turb_mix'):
+                del usr[key]
+            usr.update(turb_file=AWAY)
     if run == 'test3d':
         usr.update(x_shock0=0.6, check_rh=True, front_dt=0.01, front_length=0.05, turb_kmin=1.5 / box)
     elif run in IN_3D:
@@ -169,7 +178,7 @@ def par_text(run, which=range(7), gpu=False):
     blocks = math.prod(n) // math.prod(block)
     title = run + (', phases chosen, not random (README.md)' if run.startswith('seven') else '')
     if run in ALFVEN:
-        title += f', Alfven waves of rms delta B/B = {ALFVEN[run]:g}'
+        title += f', Alfven waves of rms delta B/B = {ALFVEN[run]:g}' + (', all running away from the front' if 'away' in run else '')
     usr = ''.join(f'   {k:<12s} = {value(v)}\n' for k, v in usr.items())
     single, save = '', '   itsave(1,2)      = 0\n   dtsave_log       = 0.025d0\n   dtsave_dat       = 0.2d0\n'
     if run in IN_3D:                            # snapshots in single precision, and the state only at the end
@@ -268,6 +277,8 @@ def main():
             name, rows, _ = critical_waves(run)
             with open(os.path.join(args.out, run, name), 'w') as f:
                 f.writelines(rows)
+        elif 'away' in run:
+            shutil.copy(os.path.join(HERE, AWAY), os.path.join(args.out, run))
         print(run)
 
 
